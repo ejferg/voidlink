@@ -33,6 +33,7 @@ function randomPin() {
 export function createWsGatewayTransport(hostProfile, options) {
   const opts = options || {};
   const log = typeof opts.log === "function" ? opts.log : function () {};
+  const profileStore = opts.profileStore || null;
   const onCredentialsUpdated =
     typeof opts.onCredentialsUpdated === "function" ? opts.onCredentialsUpdated : function () {};
   const onPairingPin =
@@ -248,6 +249,7 @@ export function createWsGatewayTransport(hostProfile, options) {
 
     gamepadEngine = createGamepadEngine({
       mode: "ws-gateway",
+      profileStore: profileStore,
       getControlChannel: function () { return controlChannel; },
       getGamepadChannel: function () { return gamepadChannel; },
       isSuspended: cb.isInputSuspended,

@@ -4,10 +4,11 @@
  * Implements Vibepollo's native REST + libwebrtc streaming API:
  *  - Scoped API Token authentication (`Authorization: Bearer <token>`)
  *  - Automatic `GET /api/csrf-token` caching + `X-CSRF-Token` attachment on POST/DELETE
- *  - `GET /api/webrtc/capabilities`, `GET /api/apps`, `GET /api/session/status`
+ *  - Smart `resume` detection via `GET /api/session/status` + `GET /api/apps` (`current_app` UUID)
+ *  - Active-session / RTSP conflict detection (`isSessionConflict`) + `forceQuitActiveSession()`
  *  - Authenticated cover art fetching (`GET /api/apps/:uuid/cover` -> Blob -> ObjectURL + IndexedDB cache)
  *  - Client-initiated SDP Offer (`POST /api/webrtc/sessions` -> `/offer` -> `/answer` + `/ice` polling)
- *  - Single `"input"` RTCDataChannel (Limelight gamepad bitmask, rumble feedback, mouse/keyboard, `latency_resync`)
+ *  - Single `"input"` RTCDataChannel (Limelight gamepad bitmask, rumble feedback, stick-mouse, `latency_resync`)
  *  - Clean disconnect (`DELETE /api/webrtc/sessions/:id`) vs. Quit Host App (`POST /api/apps/close`)
  */
 
@@ -28,6 +29,8 @@ const ANSWER_POLL_INTERVAL_MS = 250;
 const ANSWER_TIMEOUT_MS = 30000;
 const ICE_POLL_INTERVAL_MS = 250;
 const ICE_FLUSH_DELAY_MS = 60;
+const IDLE_POLL_INTERVAL_MS = 250;
+const IDLE_WAIT_TIMEOUT_MS = 6000;
 
 const DEFAULT_VIDEO_MODES = [
   { width: 1280, height: 720, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 12000, hdrSupported: false },
@@ -60,6 +63,26 @@ function isNetworkOrTlsFailure(err) {
   );
 }
 
+export function isSessionConflictMessage(message) {
+  const lower = String(message || "").toLowerCase();
+  return (
+    lower.indexOf("rtsp session already active") !== -1 ||
+    lower.indexOf("session already active") !== -1 ||
+    lower.indexOf("already streaming") !== -1 ||
+    lower.indexOf("another application is already running") !== -1 ||
+    lower.indexOf("different application") !== -1
+  );
+}
+
+function makeConflictError(serverError, activeAppName, activeSessions) {
+  const err = new Error(serverError || "Another session is already active on Vibepollo.");
+  err.isSessionConflict = true;
+  err.serverError = serverError || err.message;
+  err.activeAppName = activeAppName || "";
+  err.activeSessions = typeof activeSessions === "number" ? activeSessions : 1;
+  return err;
+}
+
 export function createVibepolloNativeTransport(hostProfile, options) {
   const opts = options || {};
   const log = typeof opts.log === "function" ? opts.log : function () {};
@@ -67,6 +90,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
   const apiToken = String(hostProfile.apiToken || "").trim();
   const clientUuid = String(hostProfile.clientUuid || "").trim();
   const coverCache = opts.coverCache || createCoverCache();
+  const profileStore = opts.profileStore || null;
 
   let csrfToken = "";
   let sessionId = "";
@@ -108,7 +132,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         }
       }
     } catch (_err) {
-      // Continue; LAN bridge / dev proxy strips Origin so CSRF may not be needed.
+      // LAN bridge / dev proxy strips Origin so CSRF may not be required.
     }
     return csrfToken;
   }
@@ -181,7 +205,10 @@ export function createVibepolloNativeTransport(hostProfile, options) {
             ". Check your Bearer API Token and scopes."
         );
       }
-      throw new Error(detail);
+      const err = new Error(detail);
+      err.httpStatus = response.status;
+      err.payload = payload;
+      throw err;
     }
 
     return payload;
@@ -261,40 +288,84 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     };
   }
 
-  function normalizeApps(appsPayload, runningAppId) {
+  function normalizeSessionStatus(raw) {
+    if (!raw || typeof raw !== "object") {
+      return { activeSessions: 0, appRunning: false, appName: "", paused: false };
+    }
+    return {
+      activeSessions: Number(raw.activeSessions) || 0,
+      appRunning: Boolean(raw.appRunning),
+      appName: typeof raw.appName === "string" ? raw.appName : "",
+      paused: Boolean(raw.paused),
+    };
+  }
+
+  function normalizeApps(appsPayload, sessionStatus) {
     const rawApps =
       appsPayload && Array.isArray(appsPayload.apps) ? appsPayload.apps : [];
-    const runningStr = runningAppId ? String(runningAppId) : "";
+    const currentAppUuid =
+      appsPayload && typeof appsPayload.current_app === "string"
+        ? appsPayload.current_app.trim()
+        : "";
+    const status = normalizeSessionStatus(sessionStatus);
+
     const result = [];
+    let runningAppId = null;
     for (let i = 0; i < rawApps.length; i += 1) {
       const entry = rawApps[i];
       if (!entry || typeof entry !== "object") continue;
-      // Skip synthetic remote-input/remote-monitor profiles that require Moonlight pairing.
       if (entry["remote-session"]) continue;
+
       const numericId =
         entry.id !== undefined && entry.id !== null ? String(entry.id) : String(i + 1);
-      const uuid = typeof entry.uuid === "string" ? entry.uuid : "";
+      const uuid = typeof entry.uuid === "string" ? entry.uuid.trim() : "";
+      const title = String(entry.name || "App " + numericId);
       const coverVersion =
         entry["image-version"] ||
         entry["cover-version"] ||
         entry["playnite-icon-version"] ||
         "";
+
+      const matchesUuid = Boolean(currentAppUuid && uuid && uuid === currentAppUuid);
+      const matchesName = Boolean(
+        !currentAppUuid && status.appRunning && status.appName && title === status.appName
+      );
+      const isRunning = matchesUuid || matchesName;
+      if (isRunning) {
+        runningAppId = numericId;
+      }
+
       result.push({
         id: numericId,
         uuid: uuid,
         index: i,
-        title: String(entry.name || "App " + numericId),
-        running: Boolean(runningStr && runningStr === numericId),
+        title: title,
+        running: isRunning,
+        paused: Boolean(isRunning && status.paused),
         coverVersion: String(coverVersion || ""),
         artworkAvailable: Boolean(uuid || entry["image-path"]),
       });
     }
-    return result;
+    return {
+      apps: result,
+      runningAppId: runningAppId,
+      currentAppUuid: currentAppUuid,
+      sessionStatus: status,
+    };
+  }
+
+  async function getSessionStatus() {
+    try {
+      const raw = await apiRequest("GET", "/api/session/status");
+      return normalizeSessionStatus(raw);
+    } catch (_err) {
+      return { activeSessions: 0, appRunning: false, appName: "", paused: false };
+    }
   }
 
   async function connect() {
     log("Connecting to Vibepollo Native at " + baseUrl);
-    const [rawCaps, appsPayload, sessionStatus] = await Promise.all([
+    const [rawCaps, appsPayload, rawStatus] = await Promise.all([
       apiRequest("GET", "/api/webrtc/capabilities"),
       apiRequest("GET", "/api/apps"),
       apiRequest("GET", "/api/session/status").catch(function () { return null; }),
@@ -308,35 +379,24 @@ export function createVibepolloNativeTransport(hostProfile, options) {
       );
     }
 
-    const runningAppId =
-      sessionStatus && sessionStatus.current_app_id && Number(sessionStatus.current_app_id) > 0
-        ? String(sessionStatus.current_app_id)
-        : null;
-
-    const apps = normalizeApps(appsPayload, runningAppId);
+    const parsed = normalizeApps(appsPayload, rawStatus);
     return {
       backend: "vibepollo-native",
       protocolLabel: "Vibepollo Native WebRTC",
       hostName: hostProfile.name || "Vibepollo PC",
       capabilities: capabilities,
-      apps: apps,
-      runningAppId: runningAppId,
+      apps: parsed.apps,
+      runningAppId: parsed.runningAppId,
+      sessionStatus: parsed.sessionStatus,
     };
   }
 
   async function getApps() {
-    const [appsPayload, sessionStatus] = await Promise.all([
+    const [appsPayload, rawStatus] = await Promise.all([
       apiRequest("GET", "/api/apps"),
       apiRequest("GET", "/api/session/status").catch(function () { return null; }),
     ]);
-    const runningAppId =
-      sessionStatus && sessionStatus.current_app_id && Number(sessionStatus.current_app_id) > 0
-        ? String(sessionStatus.current_app_id)
-        : null;
-    return {
-      apps: normalizeApps(appsPayload, runningAppId),
-      runningAppId: runningAppId,
-    };
+    return normalizeApps(appsPayload, rawStatus);
   }
 
   async function fetchAppCover(app) {
@@ -364,6 +424,24 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     }
   }
 
+  async function deleteRemoteSessionQuietly(activeId) {
+    if (!activeId) return;
+    try {
+      const resp = await apiRequest(
+        "DELETE",
+        "/api/webrtc/sessions/" + encodeURIComponent(activeId)
+      );
+      if (resp && resp.error === "Session not found") {
+        log("WebRTC session already closed on host (" + activeId + ")");
+      }
+    } catch (err) {
+      const msg = String((err && err.message) || "");
+      if (msg.toLowerCase().indexOf("session not found") === -1) {
+        log("Ignoring session delete error during teardown: " + msg);
+      }
+    }
+  }
+
   async function teardownLocalPeer(deleteRemote) {
     const activeId = sessionId;
     sessionId = "";
@@ -384,35 +462,23 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     if (inputChannel) {
       try {
         inputChannel.close();
-      } catch (_err) {
-        // Ignored.
-      }
+      } catch (_err) {}
       inputChannel = null;
     }
     if (peerConnection) {
       try {
         peerConnection.close();
-      } catch (_err) {
-        // Ignored.
-      }
+      } catch (_err) {}
       peerConnection = null;
     }
     if (remoteStream) {
       remoteStream.getTracks().forEach(function (t) {
-        try {
-          t.stop();
-        } catch (_err) {
-          // Ignored.
-        }
+        try { t.stop(); } catch (_err) {}
       });
       remoteStream = null;
     }
     if (deleteRemote && activeId) {
-      try {
-        await apiRequest("DELETE", "/api/webrtc/sessions/" + encodeURIComponent(activeId));
-      } catch (_err) {
-        // Host may have already cleaned up the session.
-      }
+      await deleteRemoteSessionQuietly(activeId);
     }
   }
 
@@ -437,9 +503,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         "/api/webrtc/sessions/" + encodeURIComponent(sessionId) + "/ice",
         { candidates: filtered }
       );
-    } catch (_err) {
-      // Later ICE batches can still establish connectivity.
-    }
+    } catch (_err) {}
   }
 
   function scheduleRemoteIcePoll(gen) {
@@ -478,9 +542,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         if (res && typeof res.next_since === "number") {
           remoteCandidateIndex = Math.max(remoteCandidateIndex, res.next_since);
         }
-      } catch (_err) {
-        // Keep polling while peer is negotiating.
-      }
+      } catch (_err) {}
       if (
         gen === sessionGeneration &&
         peerConnection &&
@@ -514,28 +576,85 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     throw new Error("Timed out waiting for Vibepollo WebRTC SDP answer.");
   }
 
+  async function forceQuitActiveSession() {
+    sessionGeneration += 1;
+    await teardownLocalPeer(true);
+    await apiRequest("POST", "/api/apps/close", {});
+
+    const deadline = Date.now() + IDLE_WAIT_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const status = await getSessionStatus();
+      if (status.activeSessions === 0 && !status.appRunning) {
+        return status;
+      }
+      await delay(IDLE_POLL_INTERVAL_MS);
+    }
+    return getSessionStatus();
+  }
+
   async function startSession(app, streamConfig, callbacks) {
     const cb = callbacks || {};
     const onStatus = typeof cb.onStatus === "function" ? cb.onStatus : function () {};
     const gen = ++sessionGeneration;
     await teardownLocalPeer(true);
 
-    onStatus("starting", "Creating Vibepollo WebRTC session…");
+    onStatus("starting", "Checking host session status…");
+
+    // Smart resume & active-session conflict pre-check via /api/session/status + /api/apps
+    let shouldResume = Boolean(streamConfig.resume || app.running);
+    let precheckStatus = { activeSessions: 0, appRunning: false, appName: "", paused: false };
+    try {
+      const live = await getApps();
+      if (gen !== sessionGeneration) return;
+      precheckStatus = live.sessionStatus;
+      const currentUuid = live.currentAppUuid || "";
+      const isSameApp = Boolean(
+        (currentUuid && app.uuid && app.uuid === currentUuid) ||
+          (precheckStatus.appRunning && precheckStatus.appName && precheckStatus.appName === app.title)
+      );
+      if (isSameApp) {
+        shouldResume = true;
+      } else if (
+        !streamConfig.forceLaunch &&
+        (precheckStatus.appRunning || precheckStatus.activeSessions > 0)
+      ) {
+        const runningLabel = precheckStatus.appName || "another session";
+        throw makeConflictError(
+          precheckStatus.activeSessions > 0
+            ? "Another session is already active (" + runningLabel + ")"
+            : "Another application is currently running (" + runningLabel + ")",
+          runningLabel,
+          precheckStatus.activeSessions
+        );
+      }
+    } catch (err) {
+      if (err && err.isSessionConflict) {
+        throw err;
+      }
+      // If status pre-check fails transiently, proceed to POST /api/webrtc/sessions
+      // so the server remains the authoritative arbiter.
+    }
+
+    onStatus(
+      "starting",
+      shouldResume ? "Resuming " + app.title + "…" : "Creating Vibepollo WebRTC session…"
+    );
 
     const pacingMode =
-      streamConfig.videoPath === "smooth"
+      streamConfig.videoPacingMode ||
+      (streamConfig.videoPath === "smooth"
         ? "smoothness"
         : streamConfig.videoPath === "queue"
           ? "balanced"
-          : "latency";
+          : "latency");
     const maxFrameAgeMs =
-      streamConfig.videoPath === "queue"
+      pacingMode === "balanced"
         ? Math.min(250, Math.max(5, Number(streamConfig.queueLimitMs) || 30))
         : Math.max(5, Math.min(33, Math.round(1000 / Math.max(30, Number(streamConfig.fps) || 60))));
 
     const createBody = {
       app_id: Number(app.id) || 0,
-      resume: Boolean(app.running),
+      resume: shouldResume,
       width: Number(streamConfig.width) || 1920,
       height: Number(streamConfig.height) || 1080,
       fps: Number(streamConfig.fps) || 60,
@@ -555,10 +674,23 @@ export function createVibepolloNativeTransport(hostProfile, options) {
       createBody.client_uuid = clientUuid;
     }
 
-    const created = await apiRequest("POST", "/api/webrtc/sessions", createBody);
+    let created;
+    try {
+      created = await apiRequest("POST", "/api/webrtc/sessions", createBody);
+    } catch (err) {
+      if (err && isSessionConflictMessage(err.message)) {
+        throw makeConflictError(
+          err.message,
+          precheckStatus.appName || "Active RTSP / Host Session",
+          Math.max(1, precheckStatus.activeSessions || 1)
+        );
+      }
+      throw err;
+    }
+
     if (gen !== sessionGeneration) {
       if (created && created.session && created.session.id) {
-        apiRequest("DELETE", "/api/webrtc/sessions/" + encodeURIComponent(created.session.id)).catch(function () {});
+        await deleteRemoteSessionQuietly(created.session.id);
       }
       return;
     }
@@ -585,13 +717,10 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         if (preferred.length > 0) {
           try {
             videoTransceiver.setCodecPreferences(preferred);
-          } catch (_err) {
-            // Let browser default codec preferences proceed.
-          }
+          } catch (_err) {}
         }
       }
 
-      // Single Vibepollo "input" DataChannel (ordered, 0 retransmits)
       const ch = pc.createDataChannel("input", {
         ordered: true,
         maxRetransmits: 0,
@@ -611,21 +740,17 @@ export function createVibepolloNativeTransport(hostProfile, options) {
           if (msg && msg.type === "gamepad_feedback" && gamepadEngine) {
             gamepadEngine.handleHostFeedback(msg);
           }
-        } catch (_err) {
-          // Ignore malformed feedback frames.
-        }
+        } catch (_err) {}
       };
 
-      const targetReceiverMs = streamConfig.videoPath === "smooth" ? 30 : 0;
+      const targetReceiverMs = pacingMode === "smoothness" ? 30 : 0;
 
       pc.ontrack = function (event) {
         if (gen !== sessionGeneration) return;
         if (event.track.kind === "video") {
           try {
             event.track.contentHint = "motion";
-          } catch (_err) {
-            // Ignored on browsers without contentHint.
-          }
+          } catch (_err) {}
           minimizeReceiverDelay(event.receiver, targetReceiverMs);
         } else if (event.track.kind === "audio") {
           minimizeReceiverDelay(event.receiver, 20);
@@ -680,7 +805,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         offerToReceiveVideo: true,
       });
       let offerSdp = enforceHevcMainTier(rawOffer.sdp || "");
-      if (streamConfig.videoPath === "smooth") {
+      if (pacingMode === "smoothness") {
         offerSdp = declinePlayoutDelay(offerSdp);
       }
       await pc.setLocalDescription({ type: rawOffer.type, sdp: offerSdp });
@@ -700,17 +825,15 @@ export function createVibepolloNativeTransport(hostProfile, options) {
 
       if (gen !== sessionGeneration) return;
 
-      let answerSdp = separateAudioSync(enforceHevcMainTier(answerDesc.sdp || ""));
+      const answerSdp = separateAudioSync(enforceHevcMainTier(answerDesc.sdp || ""));
       playoutDelayActive = hasPlayoutDelayExtension(answerSdp);
       await pc.setRemoteDescription({ type: answerDesc.type || "answer", sdp: answerSdp });
 
-      // Flush buffered remote ICE candidates.
       const buffered = pendingRemoteCandidates.splice(0);
       for (let i = 0; i < buffered.length; i += 1) {
         pc.addIceCandidate(buffered[i]).catch(function () {});
       }
 
-      // Periodically reinforce low-latency receiver hints (matches Vibepollo web client).
       receiverHintTimer = window.setInterval(function () {
         if (gen !== sessionGeneration || !peerConnection) return;
         const receivers = peerConnection.getReceivers();
@@ -724,11 +847,13 @@ export function createVibepolloNativeTransport(hostProfile, options) {
 
       gamepadEngine = createGamepadEngine({
         mode: "vibepollo",
+        profileStore: profileStore,
         getInputChannel: function () { return inputChannel; },
         isSuspended: cb.isInputSuspended,
         onToolboxChord: cb.onToolboxChord,
         onActivity: cb.onGamepadActivity,
         onControllerChange: cb.onControllerChange,
+        onStickMouseChange: cb.onStickMouseChange,
       });
       gamepadEngine.start();
 
@@ -785,8 +910,10 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     backend: "vibepollo-native",
     connect: connect,
     getApps: getApps,
+    getSessionStatus: getSessionStatus,
     fetchAppCover: fetchAppCover,
     startSession: startSession,
+    forceQuitActiveSession: forceQuitActiveSession,
     requestKeyframe: requestKeyframe,
     stopSession: stopSession,
     stopHostApp: stopHostApp,

@@ -38,22 +38,50 @@
       </nav>
       <div class="settings-content">
         <section class="settings-panel" data-settings-panel="video" aria-label="Video settings">
-          <label class="setting-row" for="resolution-select"><span>Resolution</span><select id="resolution-select" class="setting-select focusable"><option value="1920x1080">1920 × 1080</option></select></label>
-          <label class="setting-row" for="fps-select"><span>Frame rate</span><select id="fps-select" class="setting-select focusable"><option value="60">60 fps</option></select></label>
-          <label class="setting-row" for="codec-select"><span>Codec</span><select id="codec-select" class="setting-select focusable"><option value="h264">H.264</option><option value="hevc">HEVC (H.265)</option></select></label>
-          <label class="setting-row" for="hdr-select"><span>HDR</span><select id="hdr-select" class="setting-select focusable"><option value="false">Off</option></select></label>
-          <label class="setting-row" for="bitrate-select"><span>Bitrate</span><select id="bitrate-select" class="setting-select focusable"><option value="20000">20 Mbps</option></select></label>
-          <label class="setting-row" for="video-path-select"><span>Video pacing<small class="setting-note">Lowest latency uses playout-delay=0 &amp; immediate frame release</small></span><select id="video-path-select" class="setting-select focusable"><option value="webrtc">Lowest latency</option><option value="queue">Balanced queue</option><option value="smooth">Smoothed by TV</option></select></label>
-          <label class="setting-row" for="queue-limit-select"><span>Max frame age (balanced)</span><select id="queue-limit-select" class="setting-select focusable"><option value="20">20 ms</option><option value="30">30 ms</option><option value="50">50 ms</option><option value="100">100 ms</option></select></label>
-          <label class="setting-row" for="performance-overlay-select"><span>Telemetry HUD<small class="setting-note">1 Hz bitrate, FPS, RTT &amp; hardware decode stats</small></span><select id="performance-overlay-select" class="setting-select focusable"><option value="false">Off</option><option value="true">On</option></select></label>
+          <div class="setting-row">
+            <span>Resolution</span>
+            <button id="resolution-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">1920 × 1080</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          </div>
+          <div class="setting-row">
+            <span>Frame rate</span>
+            <button id="fps-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">60 fps</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          </div>
+          <div class="setting-row">
+            <span>Codec</span>
+            <button id="codec-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">HEVC (H.265)</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          </div>
+          <div class="setting-row">
+            <span>HDR</span>
+            <button id="hdr-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Off</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          </div>
+          <div class="setting-row">
+            <span>Bitrate</span>
+            <button id="bitrate-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">30 Mbps</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          </div>
+          <div class="setting-row">
+            <span>Video pacing mode<small class="setting-note">Maps directly to Vibepollo video_pacing_mode (latency / balanced / smoothness)</small></span>
+            <button id="video-path-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Latency (Lowest)</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          </div>
+          <div class="setting-row">
+            <span>Max frame age (balanced)</span>
+            <button id="queue-limit-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">30 ms</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          </div>
+          <div class="setting-row">
+            <span>1 Hz Telemetry HUD<small class="setting-note">Corner overlay: mode, codec/res, bitrate, RTT, FPS/drops &amp; decode time</small></span>
+            <button id="performance-overlay-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Off</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          </div>
         </section>
         <section class="settings-panel" data-settings-panel="audio" hidden aria-label="Audio settings">
           <div class="setting-row setting-row-readonly"><span>Audio</span><span class="setting-value"><strong>Stereo</strong><small>48 kHz Opus (independent A/V sync stream)</small></span></div>
         </section>
         <section class="settings-panel" data-settings-panel="input" hidden aria-label="Input settings">
           <div class="setting-row setting-row-readonly"><span>Controller</span><span id="input-controller-name" class="setting-value"><strong>Not connected</strong></span></div>
-          <div class="setting-row setting-row-readonly"><span>Tizen USB HID guard</span><span class="setting-value"><strong>Enabled</strong><small>Suppresses duplicate remote key events during gamepad polling</small></span></div>
-          <div class="setting-row setting-row-readonly"><span>In-stream menu</span><span class="setting-value"><strong>Start + Select (hold)</strong><small>Or Samsung Remote Back / Esc</small></span></div>
+          <div class="setting-row">
+            <span>2.4GHz USB Dongle &amp; Layout Remapper<small class="setting-note">Per-controller Razer Wolverine V3 Pro / Xbox / PS / Nintendo mapping, deadzones, rumble &amp; stick-mouse</small></span>
+            <button id="open-remapper-settings-btn" class="tb-btn-primary focusable" type="button">Configure Controller</button>
+          </div>
+          <div class="setting-row setting-row-readonly"><span>Tizen USB HID guard</span><span class="setting-value"><strong>Enabled</strong><small>Suppresses duplicate remote key events while gamepad polling is active</small></span></div>
+          <div class="setting-row setting-row-readonly"><span>VoidLink Toolbox shortcut</span><span class="setting-value"><strong>Start + Select (hold 0.75s)</strong><small>Or Samsung Remote Back (10009) / Esc</small></span></div>
         </section>
         <section class="settings-panel" data-settings-panel="connection" hidden aria-label="Connection settings">
           <div class="setting-row setting-row-readonly"><span>Active host</span><span id="connection-gateway-name" class="setting-value"><strong>-</strong></span></div>
@@ -63,7 +91,7 @@
         </section>
         <section class="settings-panel" data-settings-panel="about" hidden aria-label="About VoidLink-Tizen">
           <div class="setting-row setting-row-readonly"><span>Application</span><span class="setting-value"><strong>VoidLink-Tizen</strong></span></div>
-          <div class="setting-row setting-row-readonly"><span>Version</span><span class="setting-value"><strong id="app-version">0.1.0</strong></span></div>
+          <div class="setting-row setting-row-readonly"><span>Version</span><span class="setting-value"><strong id="app-version">0.2.0</strong></span></div>
           <div class="setting-row setting-row-readonly"><span>Primary transport</span><span class="setting-value"><strong>Native Vibepollo WebRTC (:47990)</strong></span></div>
           <div class="setting-row setting-row-readonly"><span>Secondary transport</span><span class="setting-value"><strong>WS 8000 (tsoas v1 / OpenstreamCo v2)</strong></span></div>
         </section>
@@ -74,13 +102,10 @@
       <section class="settings-selector-panel gateway-editor-panel">
         <h2 id="host-editor-heading">Add Host</h2>
         <div class="host-form">
-          <label class="host-field" for="host-backend-select">
+          <div class="host-field">
             <span>Backend</span>
-            <select id="host-backend-select" class="host-input focusable">
-              <option value="vibepollo-native">Vibepollo Native WebRTC (Recommended — :47990 / LAN Bridge :47991)</option>
-              <option value="ws-gateway">WS 8000 Gateway (tsoas v1 / OpenstreamCo Direct v2)</option>
-            </select>
-          </label>
+            <button id="host-backend-btn" class="picker-trigger picker-trigger-full focusable" type="button"><span class="picker-trigger-value">Vibepollo Native WebRTC (:47990 / LAN :47991)</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          </div>
           <label class="host-field" for="host-name-input">
             <span>Display Name</span>
             <input id="host-name-input" class="host-input focusable" type="text" placeholder="Gaming PC">
@@ -113,6 +138,19 @@
       </section>
     </div>
 
+    <div id="session-conflict-dialog" class="settings-selector-menu" hidden aria-label="Active session conflict">
+      <section class="settings-selector-panel gateway-editor-panel">
+        <h2>Active Session Conflict</h2>
+        <p id="conflict-summary" class="session-dialog-message">Another session is currently active on this host.</p>
+        <div id="conflict-server-error" class="conflict-error-box">RTSP session already active</div>
+        <div class="settings-selector-options gateway-editor-actions">
+          <button id="conflict-cancel-btn" class="settings-selector-option focusable" type="button">Cancel</button>
+          <button id="conflict-force-btn" class="settings-selector-option menu-button-danger focusable" type="button">Force Quit Active Session &amp; Launch</button>
+        </div>
+        <p class="menu-hint"><kbd>OK</kbd> Select &nbsp; <kbd class="back-key">&#8592;</kbd> Cancel</p>
+      </section>
+    </div>
+
     <div id="gateway-pair-dialog" class="settings-selector-menu" hidden aria-label="Pair with WS host">
       <section class="settings-selector-panel gateway-editor-panel">
         <h2>Pair with Host</h2>
@@ -142,33 +180,116 @@
   </section>
 
   <section id="streaming-screen" class="streaming-screen" hidden aria-label="Streaming session">
-    <aside id="hud-stats" class="hud-stats" hidden aria-label="Telemetry HUD">
+    <div id="stick-mouse-badge" class="stick-mouse-badge" hidden>Stick-Mouse ON (A=Left, B=Right, D-Pad=Scroll)</div>
+
+    <aside id="hud-stats" class="hud-stats" hidden aria-label="1 Hz Telemetry HUD">
       <dl>
-        <dt>Path</dt><dd id="hud-path">-</dd>
-        <dt>Codec</dt><dd id="hud-codec">-</dd>
+        <dt>Transport</dt><dd id="hud-path">-</dd>
+        <dt>Video</dt><dd id="hud-codec">-</dd>
         <dt>Bitrate</dt><dd id="hud-bitrate">-</dd>
-        <dt>FPS</dt><dd id="hud-fps">-</dd>
         <dt>RTT / Jitter</dt><dd id="hud-rtt">-</dd>
+        <dt>FPS / Drops</dt><dd id="hud-fps">-</dd>
         <dt>HW Decode</dt><dd id="hud-decode">-</dd>
-        <dt>Frames</dt><dd id="hud-dropped">-</dd>
         <dt>Playout</dt><dd id="hud-playout">-</dd>
       </dl>
     </aside>
 
-    <div id="stream-menu" class="stream-menu" hidden>
-      <section class="menu-panel" aria-label="Stream menu">
-        <h2>VoidLink Stream</h2>
-        <div class="menu-actions">
-          <button id="continue-button" class="menu-button focusable" type="button">Resume</button>
-          <button id="idr-resync-button" class="menu-button focusable" type="button">Request Instant IDR / Resync</button>
-          <button id="performance-overlay-button" class="menu-button focusable" type="button">Toggle telemetry HUD</button>
-          <button id="stop-button" class="menu-button menu-button-danger focusable" type="button">Disconnect (Keep App Running)</button>
-          <button id="stop-host-stream-button" class="menu-button menu-button-danger focusable" type="button">Quit Host App</button>
-        </div>
-        <p class="menu-hint"><kbd>OK</kbd> Select &nbsp; <kbd class="back-key">&#8592;</kbd> Resume</p>
-      </section>
+    <!-- VoidLink 10-Foot Controller-Driven Toolbox Drawer -->
+    <div id="stream-menu" class="tb-backdrop" hidden>
+      <aside class="tb-drawer" aria-label="VoidLink Toolbox">
+        <header class="tb-header">
+          <h2>VoidLink Toolbox</h2>
+          <p id="tb-subtitle" class="tb-subtitle">Stream</p>
+        </header>
+
+        <section class="tb-section">
+          <h3 class="tb-section-title">Quick Favorites</h3>
+          <div id="tb-favorites-row" class="tb-favorites-row"></div>
+        </section>
+
+        <section class="tb-section">
+          <h3 class="tb-section-title">Quick Recovery &amp; Tools (★ to Pin)</h3>
+          <div id="tb-actions-list" class="tb-actions-list"></div>
+        </section>
+
+        <section class="tb-section">
+          <h3 class="tb-section-title">Session Presets &amp; Pacing</h3>
+          <div id="tb-presets-row" class="tb-presets-row"></div>
+          <div class="tb-control-grid">
+            <div class="tb-field">
+              <span>Bitrate (Applies on Reconnect)</span>
+              <button id="tb-bitrate-btn" class="picker-trigger picker-trigger-full focusable" type="button"><span class="picker-trigger-value">30 Mbps</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+            </div>
+            <div class="tb-field">
+              <span>Vibepollo Pacing Mode</span>
+              <button id="tb-pacing-btn" class="picker-trigger picker-trigger-full focusable" type="button"><span class="picker-trigger-value">latency (Lowest)</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+            </div>
+          </div>
+          <div class="tb-footer-actions">
+            <button id="tb-hdr-toggle" class="tb-preset-btn focusable" type="button">HDR10: OFF</button>
+            <button id="tb-apply-reconnect-btn" class="tb-btn-primary focusable" type="button">Apply &amp; Reconnect Session</button>
+          </div>
+        </section>
+
+        <section class="tb-section">
+          <button id="tb-resume-btn" class="tb-btn-primary focusable" type="button">Resume Gameplay</button>
+          <div class="tb-footer-actions">
+            <button id="tb-disconnect-btn" class="tb-btn-danger focusable" type="button">Disconnect (Keep App)</button>
+            <button id="tb-quit-host-btn" class="tb-btn-danger focusable" type="button">Quit Host App</button>
+          </div>
+        </section>
+      </aside>
     </div>
   </section>
+
+  <!-- Interactive 2.4GHz USB Dongle & Controller Remapper Modal -->
+  <div id="remapper-dialog" class="settings-selector-menu" hidden aria-label="Controller Remapper">
+    <section class="settings-selector-panel remapper-panel">
+      <h2>Controller &amp; 2.4GHz USB Remapper</h2>
+      <p id="remap-controller-id" class="remap-controller-id">Detecting controller…</p>
+      <div class="remap-sliders-grid">
+        <div class="remap-slider-field">
+          <span class="remap-slider-head"><span>Layout Preset</span></span>
+          <button id="remap-preset-btn" class="picker-trigger picker-trigger-full focusable" type="button"><span class="picker-trigger-value">Standard / Xbox</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+        </div>
+        <div class="remap-slider-field">
+          <span class="remap-slider-head"><span>Rumble Motor Swap (L↔R)</span></span>
+          <button id="remap-rumble-swap-btn" class="picker-trigger picker-trigger-full focusable" type="button"><span class="picker-trigger-value">Normal (Strong=Left, Weak=Right)</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+        </div>
+        <label class="remap-slider-field" for="remap-inner-dz">
+          <span class="remap-slider-head"><span>Inner Stick Deadzone</span><span id="remap-inner-dz-val">8%</span></span>
+          <input id="remap-inner-dz" class="remap-range focusable" type="range" min="0" max="30" step="1" value="8">
+        </label>
+        <label class="remap-slider-field" for="remap-outer-dz">
+          <span class="remap-slider-head"><span>Outer Stick Deadzone</span><span id="remap-outer-dz-val">98%</span></span>
+          <input id="remap-outer-dz" class="remap-range focusable" type="range" min="75" max="100" step="1" value="98">
+        </label>
+        <label class="remap-slider-field" for="remap-rumble-gain">
+          <span class="remap-slider-head"><span>Rumble Intensity Gain</span><span id="remap-rumble-gain-val">100%</span></span>
+          <input id="remap-rumble-gain" class="remap-range focusable" type="range" min="0" max="100" step="5" value="100">
+        </label>
+        <label class="remap-slider-field" for="remap-mouse-speed">
+          <span class="remap-slider-head"><span>Stick-Mouse Speed</span><span id="remap-mouse-speed-val">1.00x</span></span>
+          <input id="remap-mouse-speed" class="remap-range focusable" type="range" min="40" max="250" step="5" value="100">
+        </label>
+      </div>
+      <p id="remap-capture-hint" class="remap-capture-hint" hidden></p>
+      <div id="remap-buttons-grid" class="remap-buttons-grid"></div>
+      <div class="tb-footer-actions">
+        <button id="remap-reset-btn" class="tb-btn-danger focusable" type="button">Reset Profile</button>
+        <button id="remap-close-btn" class="tb-btn-primary focusable" type="button">Done</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Shared Controller-Native Picker Overlay (topmost z-index, zero backdrop-filter) -->
+  <div id="picker-popover" class="picker-popover-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="picker-heading">
+    <section class="picker-popover-panel">
+      <h2 id="picker-heading">Select option</h2>
+      <div id="picker-options-list" class="picker-options-list" role="listbox"></div>
+      <p class="menu-hint"><kbd>A / OK</kbd> Select &nbsp; <kbd class="back-key">B / &#8592;</kbd> Cancel</p>
+    </section>
+  </div>
 
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
   <div id="playback-prompt" class="playback-prompt" hidden>Press OK to start audio</div>
