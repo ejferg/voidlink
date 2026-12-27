@@ -1,0 +1,16 @@
+{
+  "name": "voidlink-tizen-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VoidLink-Tizen low-latency WebRTC game streaming client for Samsung Tizen 6.5–10 TVs",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}
