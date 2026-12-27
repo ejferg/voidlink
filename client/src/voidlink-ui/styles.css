@@ -1,0 +1,668 @@
+/* VoidLink-Tizen Chrome 85–strict UI styles (zero inset:, zero :has(), zero backdrop-filter) */
+
+/* Unified high-contrast 10-foot focus ring for BOTH D-pad/stick (.gamepad-focus) and keyboard (:focus) */
+.focusable:focus,
+.focusable.gamepad-focus {
+  outline: 3px solid var(--accent-hover);
+  outline-offset: 2px;
+  border-color: var(--accent-hover) !important;
+  box-shadow: 0 0 0 3px rgba(173, 103, 255, 0.35);
+}
+
+input.remap-range:focus,
+input.remap-range.gamepad-focus {
+  outline: 3px solid var(--accent-hover);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.host-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  text-align: left;
+}
+
+.host-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.host-field > span {
+  color: var(--text-secondary);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.host-input {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 14px;
+  border: 2px solid var(--panel-border);
+  border-radius: 6px;
+  outline: none;
+  background: #242427;
+  color: var(--text-primary);
+  font-size: 20px;
+}
+
+.host-input:focus,
+.host-input.gamepad-focus {
+  border-color: var(--accent);
+  background: #2c2c32;
+}
+
+.host-field-note {
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.host-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: rgba(173, 103, 255, 0.2);
+  color: var(--accent-hover);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.host-badge.is-secondary {
+  background: rgba(74, 157, 255, 0.2);
+  color: #8cc2ff;
+}
+
+.host-card-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.host-mini-btn {
+  padding: 8px 14px;
+  border: 2px solid var(--panel-border);
+  border-radius: 6px;
+  background: #27272b;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.host-mini-btn:focus,
+.host-mini-btn.gamepad-focus,
+.host-mini-btn:hover {
+  border-color: var(--accent);
+}
+
+.host-mini-btn.is-danger:focus,
+.host-mini-btn.is-danger.gamepad-focus,
+.host-mini-btn.is-danger:hover {
+  border-color: var(--danger);
+}
+
+/* Chrome 85 fallback for aspect-ratio: 2 / 3 on application cover tiles */
+.application-art {
+  min-height: 300px;
+}
+
+.application-running {
+  background: rgba(18, 18, 22, 0.94);
+  border: 1px solid var(--accent);
+}
+
+.application-title-bar {
+  margin-top: 10px;
+  color: var(--text-primary);
+  font-size: 19px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Controller-Native Picker Trigger Button (replaces all native <select> controls) */
+.picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 2px solid var(--panel-border);
+  border-radius: 6px;
+  background: #23232a;
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.setting-row .picker-trigger {
+  min-width: 260px;
+  max-width: 360px;
+  min-height: 54px;
+  font-size: 19px;
+}
+
+.picker-trigger-full {
+  width: 100%;
+}
+
+.picker-trigger-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-trigger-chevron {
+  flex: 0 0 auto;
+  color: var(--accent-hover);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.picker-trigger:focus,
+.picker-trigger.gamepad-focus,
+.picker-trigger:hover {
+  border-color: var(--accent-hover);
+  background: #2e273c;
+}
+
+/* Controller-Native Picker Overlay (topmost z-index, zero backdrop-filter) */
+.picker-popover-backdrop {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.76);
+}
+
+.picker-popover-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 90vw);
+  max-height: 82vh;
+  padding: 24px 26px;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: #17171d;
+  color: var(--text-primary);
+  gap: 14px;
+}
+
+.picker-popover-panel h2 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+.picker-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+.picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 2px solid var(--panel-border);
+  border-radius: 6px;
+  background: #222229;
+  color: var(--text-primary);
+  font-size: 19px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.picker-option.is-selected {
+  border-color: var(--accent);
+  background: rgba(173, 103, 255, 0.22);
+}
+
+.picker-option:focus,
+.picker-option.gamepad-focus,
+.picker-option:hover {
+  border-color: var(--accent-hover);
+  background: #322745;
+}
+
+.picker-option-check {
+  color: var(--accent-hover);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+/* 1 Hz Telemetry HUD (zero backdrop-filter; hidden when off) */
+.hud-stats {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 6;
+  min-width: 295px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  background: rgba(8, 8, 12, 0.86);
+  color: #fff;
+  font-family: monospace;
+  font-size: 15px;
+  pointer-events: none;
+}
+
+.hud-stats dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 18px;
+  margin: 0;
+}
+
+.hud-stats dt {
+  color: var(--text-secondary);
+}
+
+.hud-stats dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+/* Stick-Mouse live corner pill (only shown when Stick-Mouse Mode is active) */
+.stick-mouse-badge {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 6;
+  padding: 7px 14px;
+  border-left: 4px solid var(--info);
+  border-radius: 6px;
+  background: rgba(8, 12, 20, 0.86);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* VoidLink 10-Foot Toolbox Drawer (zero backdrop-filter) */
+.tb-backdrop {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 8;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.68);
+}
+
+.tb-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 92vw);
+  height: 100%;
+  padding: 26px 28px;
+  overflow-y: auto;
+  border-left: 3px solid var(--accent);
+  background: #141418;
+  color: var(--text-primary);
+  gap: 18px;
+}
+
+.tb-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tb-header h2 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.tb-subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 16px;
+}
+
+.tb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #2b2b32;
+}
+
+.tb-section-title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tb-favorites-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tb-fav-pill {
+  padding: 10px 16px;
+  border: 2px solid var(--panel-border);
+  border-radius: 999px;
+  background: #23232a;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tb-fav-pill.is-active {
+  border-color: var(--accent);
+  background: rgba(173, 103, 255, 0.25);
+}
+
+.tb-fav-pill.is-danger {
+  border-color: rgba(239, 102, 124, 0.55);
+}
+
+.tb-fav-pill:focus,
+.tb-fav-pill.gamepad-focus,
+.tb-fav-pill:hover {
+  border-color: var(--accent-hover);
+  background: #302840;
+}
+
+.tb-actions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tb-action-row {
+  display: flex;
+  gap: 8px;
+}
+
+.tb-action-btn {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 50px;
+  padding: 10px 16px;
+  border: 2px solid var(--panel-border);
+  border-radius: 6px;
+  background: #1f1f25;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.tb-action-btn:focus,
+.tb-action-btn.gamepad-focus,
+.tb-action-btn:hover {
+  border-color: var(--accent);
+  background: #2b2638;
+}
+
+.tb-pill-badge {
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: #303038;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tb-pill-badge.is-on {
+  background: var(--accent);
+  color: #0e0a14;
+}
+
+.tb-star-btn {
+  width: 50px;
+  min-height: 50px;
+  border: 2px solid var(--panel-border);
+  border-radius: 6px;
+  background: #1f1f25;
+  color: var(--text-muted);
+  font-size: 22px;
+}
+
+.tb-star-btn.is-pinned {
+  color: #ffd166;
+}
+
+.tb-star-btn:focus,
+.tb-star-btn.gamepad-focus,
+.tb-star-btn:hover {
+  border-color: var(--accent);
+}
+
+.tb-presets-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tb-preset-btn {
+  min-height: 46px;
+  padding: 8px 10px;
+  border: 2px solid var(--panel-border);
+  border-radius: 6px;
+  background: #1f1f25;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tb-preset-btn.is-active {
+  border-color: var(--accent);
+  background: rgba(173, 103, 255, 0.24);
+}
+
+.tb-preset-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tb-preset-btn:focus,
+.tb-preset-btn.gamepad-focus,
+.tb-preset-btn:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+}
+
+.tb-control-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.tb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tb-field > span {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.tb-footer-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.tb-btn-primary {
+  min-height: 50px;
+  padding: 10px 14px;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: rgba(173, 103, 255, 0.28);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.tb-btn-primary:focus,
+.tb-btn-primary.gamepad-focus,
+.tb-btn-primary:hover {
+  background: rgba(173, 103, 255, 0.45);
+}
+
+.tb-btn-danger {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 2px solid rgba(239, 102, 124, 0.65);
+  border-radius: 6px;
+  background: rgba(239, 102, 124, 0.16);
+  color: #ffd6dd;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tb-btn-danger:focus,
+.tb-btn-danger.gamepad-focus,
+.tb-btn-danger:hover {
+  border-color: var(--danger);
+  background: rgba(239, 102, 124, 0.34);
+}
+
+/* Interactive Controller Remapper Modal (zero backdrop-filter) */
+.remapper-panel {
+  width: min(920px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.remap-controller-id {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #23232a;
+  color: var(--accent-hover);
+  font-family: monospace;
+  font-size: 15px;
+  word-break: break-all;
+}
+
+.remap-sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin-bottom: 16px;
+}
+
+.remap-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.remap-slider-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.remap-range {
+  width: 100%;
+  height: 36px;
+}
+
+.remap-capture-hint {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-left: 4px solid var(--accent);
+  border-radius: 4px;
+  background: #292238;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.remap-buttons-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.remap-bind-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 2px solid var(--panel-border);
+  border-radius: 6px;
+  background: #202026;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.remap-bind-btn.is-listening {
+  border-color: #ffd166;
+  background: #362e18;
+}
+
+.remap-bind-btn:focus,
+.remap-bind-btn.gamepad-focus,
+.remap-bind-btn:hover {
+  border-color: var(--accent);
+}
+
+.remap-bind-idx {
+  color: var(--accent-hover);
+  font-family: monospace;
+  font-size: 14px;
+}
+
+.pair-pin-display {
+  margin: 18px 0;
+  font-family: monospace;
+  font-size: 56px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  color: var(--accent-hover);
+  text-align: center;
+}
+
+.conflict-error-box {
+  margin: 12px 0 18px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--danger);
+  border-radius: 4px;
+  background: rgba(239, 102, 124, 0.14);
+  color: #ffd6dd;
+  font-family: monospace;
+  font-size: 15px;
+  text-align: left;
+}
