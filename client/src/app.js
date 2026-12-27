@@ -1,8 +1,14 @@
 /**
  * VoidLink-Tizen Client Application Controller (Chrome 85 / Tizen 6.5–10)
  *
- * Primary backend:   Native Nonary/Vibepollo WebRTC (:47990 / LAN Bridge :47991 / Vite /vibepollo-api)
- * Secondary backend: WS Port 8000 (tsoas Gateway v1 / OpenstreamCo Direct WebRTC v2)
+ * UI & 10-foot interaction aligned with upstream VoidLink tvOS (tvOS-Buildable / Integration):
+ *  - Pure OLED #000000 canvas, #1C1C1E menu surfaces, #2C2C2E cards, #0A84FF focus accent
+ *  - HostCardView-style host cards + UIAppView 200x265 poster tiles with Play-circle running overlay
+ *  - Settings All <-> Favorites mode toggle with per-setting bookmark pinning
+ *  - In-stream 430px Circular Radial Menu (Main -> More / Disconnect & Quit) + Expanded Settings/Toolbox
+ *  - Optional Gamepad Visual Feedback Overlay (display:none by default)
+ *  - Primary backend: Native Nonary/Vibepollo WebRTC (:47990 / LAN :47991 / Vite /vibepollo-api)
+ *  - Secondary backend: WS Port 8000 (tsoas Gateway v1 / OpenstreamCo Direct WebRTC v2)
  */
 
 import {
@@ -20,13 +26,17 @@ import {
   isTizenBackEvent,
 } from "./input/index.js";
 import {
+  createGamepadVisualOverlay,
   createPickerController,
+  createRadialMenu,
   createRemapperModal,
   createVoidLinkToolbox,
   updatePickerTriggerLabel,
 } from "./voidlink-ui/index.js";
 
 const PREFS_STORAGE_KEY = "voidlink.tizen.prefs.v1";
+const FAVORITE_SETTINGS_KEY = "voidlink.tizen.favorite-settings.v1";
+const DEFAULT_FAVORITE_SETTINGS = ["resolution", "fps", "bitrate", "codec", "hdr", "pacing", "hud"];
 
 const DEFAULT_PREFS = {
   resolution: "1920x1080",
@@ -37,6 +47,7 @@ const DEFAULT_PREFS = {
   videoPacingMode: "latency",
   queueLimitMs: 30,
   showHud: false,
+  showGamepadOverlay: false,
 };
 
 const PACING_OPTIONS = [
@@ -52,7 +63,7 @@ const QUEUE_LIMIT_OPTIONS = [
   { value: "100", label: "100 ms" },
 ];
 
-const HUD_OPTIONS = [
+const BOOL_OPTIONS = [
   { value: "false", label: "Off" },
   { value: "true", label: "On" },
 ];
@@ -94,6 +105,7 @@ function createApp() {
   const launchingAppEl = document.getElementById("launching-app");
   const launchingStatusEl = document.getElementById("launching-status");
   const streamingScreen = document.getElementById("streaming-screen");
+  const radialMenuEl = document.getElementById("radial-menu");
   const streamMenuEl = document.getElementById("stream-menu");
   const hudStats = document.getElementById("hud-stats");
   const stickMouseBadge = document.getElementById("stick-mouse-badge");
@@ -103,7 +115,16 @@ function createApp() {
   // Shared controller-native picker overlay
   const picker = createPickerController(document.getElementById("picker-popover"));
 
-  // Settings picker triggers (zero native <select>)
+  // Optional Gamepad Visual Feedback Overlay (off / display:none by default)
+  const gamepadOverlay = createGamepadVisualOverlay(
+    document.getElementById("gamepad-visual-overlay"),
+    { profileStore: profileStore }
+  );
+
+  // Settings mode & picker triggers (zero native <select>)
+  const settingsModeAllBtn = document.getElementById("settings-mode-all");
+  const settingsModeFavBtn = document.getElementById("settings-mode-fav");
+  const favoritesEmptyNote = document.getElementById("favorites-empty-note");
   const resolutionBtn = document.getElementById("resolution-btn");
   const fpsBtn = document.getElementById("fps-btn");
   const codecBtn = document.getElementById("codec-btn");
@@ -112,6 +133,7 @@ function createApp() {
   const videoPathBtn = document.getElementById("video-path-btn");
   const queueLimitBtn = document.getElementById("queue-limit-btn");
   const hudToggleBtn = document.getElementById("performance-overlay-btn");
+  const gamepadOverlayBtn = document.getElementById("gamepad-overlay-btn");
   const openRemapperSettingsBtn = document.getElementById("open-remapper-settings-btn");
   const connectionHostName = document.getElementById("connection-gateway-name");
   const connectionHostAddr = document.getElementById("connection-gateway-address");
@@ -162,6 +184,9 @@ function createApp() {
   };
 
   let currentView = "hosts"; // hosts | apps | settings | launching | streaming
+  let settingsMode = "all"; // "all" | "favorites"
+  let activeSettingsCategory = "video";
+  let favoriteSettingIds = loadFavoriteSettings();
   let prefs = loadPrefs();
   let localVideoCaps = {
     h264: { supported: true, hdr: false },
@@ -219,6 +244,25 @@ function createApp() {
     } catch (_err) {}
   }
 
+  function loadFavoriteSettings() {
+    try {
+      const raw = storage ? storage.getItem(FAVORITE_SETTINGS_KEY) : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_err) {}
+    return DEFAULT_FAVORITE_SETTINGS.slice();
+  }
+
+  function saveFavoriteSettings() {
+    try {
+      if (storage) {
+        storage.setItem(FAVORITE_SETTINGS_KEY, JSON.stringify(favoriteSettingIds));
+      }
+    } catch (_err) {}
+  }
+
   function showToast(title, message, isError) {
     if (!toastRegion) return;
     const toast = document.createElement("div");
@@ -242,6 +286,7 @@ function createApp() {
   function isOverlayOpen() {
     return (
       picker.isOpen() ||
+      radialMenu.isOpen() ||
       toolbox.isOpen() ||
       remapperModal.isOpen() ||
       !hostModal.hidden ||
@@ -271,33 +316,86 @@ function createApp() {
     },
   });
 
+  function toggleStickMouseAction() {
+    const engine = activeTransport && activeTransport.getGamepadEngine ? activeTransport.getGamepadEngine() : null;
+    if (!engine) return;
+    const next = engine.toggleStickMouseMode();
+    stickMouseActive = next;
+    stickMouseBadge.hidden = !isStreaming || !next;
+    toolbox.updateState({ stickMouse: next });
+    radialMenu.updateState({ stickMouse: next });
+    showToast("Stick-Mouse Mode", next ? "Enabled (A=Left, B=Right, D-Pad=Scroll)" : "Disabled", false);
+  }
+
+  function toggleHudAction() {
+    prefs.showHud = !prefs.showHud;
+    savePrefs();
+    hudStats.hidden = !isStreaming || !prefs.showHud;
+    toolbox.updateState({ showHud: prefs.showHud });
+    radialMenu.updateState({ showHud: prefs.showHud });
+  }
+
+  function toggleGamepadOverlayAction() {
+    prefs.showGamepadOverlay = !prefs.showGamepadOverlay;
+    savePrefs();
+    gamepadOverlay.setEnabled(prefs.showGamepadOverlay);
+    toolbox.updateState({ showGamepadOverlay: prefs.showGamepadOverlay });
+    radialMenu.updateState({ showGamepadOverlay: prefs.showGamepadOverlay });
+    showToast("Gamepad Visual Overlay", prefs.showGamepadOverlay ? "Enabled" : "Disabled (zero-copy video)", false);
+  }
+
+  function requestIdrAction() {
+    if (activeTransport && activeTransport.requestKeyframe()) {
+      showToast("IDR / Resync", "Sent instant keyframe request.", false);
+    } else {
+      showToast("IDR unavailable", "Current backend does not support client IDR requests.", true);
+    }
+  }
+
+  const radialMenu = createRadialMenu({
+    rootEl: radialMenuEl,
+    onActivity: function () {
+      remoteGuard.markGamepadActivity();
+    },
+    onAction: function (actionId) {
+      if (actionId === "settings") {
+        openToolbox();
+      } else if (actionId === "mouse") {
+        toggleStickMouseAction();
+      } else if (actionId === "idr") {
+        requestIdrAction();
+      } else if (actionId === "remapper") {
+        remapperModal.open();
+      } else if (actionId === "hud") {
+        toggleHudAction();
+      } else if (actionId === "gamepad-overlay") {
+        toggleGamepadOverlayAction();
+      } else if (actionId === "disconnect") {
+        stopStream(false);
+      } else if (actionId === "quit") {
+        stopStream(true);
+      }
+    },
+  });
+
   const toolbox = createVoidLinkToolbox({
     rootEl: streamMenuEl,
     storage: storage,
     picker: picker,
     onRequestIdr: function () {
-      if (activeTransport && activeTransport.requestKeyframe()) {
-        showToast("IDR / Resync", "Sent instant keyframe request.", false);
-      } else {
-        showToast("IDR unavailable", "Current backend does not support client IDR requests.", true);
-      }
+      requestIdrAction();
       toolbox.close();
     },
     onToggleStickMouse: function () {
-      const engine = activeTransport && activeTransport.getGamepadEngine ? activeTransport.getGamepadEngine() : null;
-      if (!engine) return;
-      const next = engine.toggleStickMouseMode();
-      stickMouseActive = next;
-      stickMouseBadge.hidden = !isStreaming || !next;
-      toolbox.updateState({ stickMouse: next });
-      showToast("Stick-Mouse Mode", next ? "Enabled (A=Left, B=Right, D-Pad=Scroll)" : "Disabled", false);
+      toggleStickMouseAction();
       toolbox.close();
     },
     onToggleHud: function () {
-      prefs.showHud = !prefs.showHud;
-      savePrefs();
-      hudStats.hidden = !isStreaming || !prefs.showHud;
-      toolbox.updateState({ showHud: prefs.showHud });
+      toggleHudAction();
+      toolbox.close();
+    },
+    onToggleGamepadOverlay: function () {
+      toggleGamepadOverlayAction();
       toolbox.close();
     },
     onOpenRemapper: function () {
@@ -327,6 +425,16 @@ function createApp() {
     },
   });
 
+  function openRadialMenu() {
+    if (!isStreaming) return;
+    radialMenu.open({
+      stickMouse: stickMouseActive,
+      showHud: prefs.showHud,
+      showGamepadOverlay: prefs.showGamepadOverlay,
+      appTitle: activeStreamApp ? activeStreamApp.title : "Stream",
+    });
+  }
+
   function openToolbox() {
     if (!isStreaming) return;
     const caps = activeConnectionInfo && activeConnectionInfo.capabilities;
@@ -349,6 +457,7 @@ function createApp() {
       {
         stickMouse: stickMouseActive,
         showHud: prefs.showHud,
+        showGamepadOverlay: prefs.showGamepadOverlay,
         appTitle: activeStreamApp ? activeStreamApp.title : "Stream",
         transportLabel:
           (activeConnectionInfo && activeConnectionInfo.protocolLabel) || "Vibepollo Native",
@@ -359,7 +468,6 @@ function createApp() {
   }
 
   function handleBackAction() {
-    // Highest priority: backing out of an open picker NEVER closes the parent Toolbox/Modal!
     if (picker.isOpen()) {
       picker.close();
       return;
@@ -368,6 +476,10 @@ function createApp() {
       if (!remapperModal.cancelCapture()) {
         remapperModal.close();
       }
+      return;
+    }
+    if (radialMenu.isOpen()) {
+      radialMenu.goBack();
       return;
     }
     if (!conflictModal.hidden) {
@@ -386,7 +498,7 @@ function createApp() {
       if (toolbox.isOpen()) {
         toolbox.close();
       } else {
-        openToolbox();
+        openRadialMenu();
       }
       return;
     }
@@ -405,6 +517,8 @@ function createApp() {
 
   const uiGamepadNav = createUiGamepadNavigator({
     isUiActive: function () {
+      // Radial menu owns its own stick/D-pad controller loop while open.
+      if (radialMenu.isOpen()) return false;
       return !isStreaming || isOverlayOpen();
     },
     isCaptureMode: function () {
@@ -419,10 +533,13 @@ function createApp() {
 
   function setView(nextView) {
     picker.close();
+    radialMenu.close();
     currentView = nextView;
     const streaming = nextView === "streaming";
     isStreaming = streaming;
     remoteGuard.setGamepadPollingActive(streaming);
+    gamepadOverlay.setEnabled(prefs.showGamepadOverlay);
+    gamepadOverlay.setStreaming(streaming);
 
     // 10-foot zero-copy rule: hide all UI layers during active playback.
     homeScreen.hidden = nextView === "launching" || streaming;
@@ -447,6 +564,7 @@ function createApp() {
     } else if (nextView === "settings") {
       topTitle.textContent = "Settings";
       syncSettingsUi();
+      renderSettingsVisibility();
     }
 
     if (streaming) {
@@ -469,62 +587,58 @@ function createApp() {
 
     hosts.forEach(function (host) {
       const card = document.createElement("div");
-      card.className = "gateway-card focusable";
-      card.setAttribute("tabindex", "0");
-      card.setAttribute("role", "button");
+      card.className = "gateway-card";
 
       const isNative = host.backend === BACKENDS.VIBEPOLLO_NATIVE;
       const addrLabel = isNative
         ? host.baseUrl
         : "ws://" + host.host + ":" + String(host.port || 8000);
-      const tokenNote = isNative
+      const statusText = isNative
         ? host.apiToken
-          ? "Token saved"
-          : "No API token set"
+          ? "Ready (Token Saved)"
+          : "API Token Needed"
         : host.clientId
-          ? "Paired"
+          ? "Paired (WS 8000)"
           : "WS 8000";
 
       card.innerHTML =
-        '<span class="gateway-icon" aria-hidden="true"></span>' +
+        '<div class="host-card-header">' +
+        '<div class="host-card-icon-box"><img src="assets/voidlink-icon.svg" alt=""></div>' +
+        '<div class="host-card-meta">' +
         '<span class="gateway-name"></span>' +
-        '<span class="host-badge"></span>' +
         '<span class="gateway-address"></span>' +
-        '<span class="gateway-status-line"><span class="status-dot"></span><span class="host-token-note"></span></span>' +
+        "</div>" +
+        "</div>" +
+        '<div class="host-card-status-bar">' +
+        '<span class="host-card-status-left"><span class="status-dot"></span><span class="host-token-note"></span></span>' +
+        '<span class="host-badge"></span>' +
+        "</div>" +
+        '<div class="host-card-separator"></div>' +
         '<div class="host-card-actions">' +
-        '<button type="button" class="host-mini-btn focusable" data-action="edit">Edit</button>' +
+        '<button type="button" class="host-primary-btn focusable" data-action="connect">Applications</button>' +
+        '<button type="button" class="host-mini-btn focusable" data-action="edit">Host Settings</button>' +
         '<button type="button" class="host-mini-btn is-danger focusable" data-action="remove">Remove</button>' +
         "</div>";
 
       card.querySelector(".gateway-name").textContent = host.name;
-      const badge = card.querySelector(".host-badge");
-      badge.textContent = isNative ? "Vibepollo Native" : "WS 8000 Gateway";
-      if (!isNative) badge.className += " is-secondary";
       card.querySelector(".gateway-address").textContent = addrLabel;
-      card.querySelector(".host-token-note").textContent = tokenNote;
-      if (isNative && host.apiToken) {
+      card.querySelector(".host-token-note").textContent = statusText;
+      const badge = card.querySelector(".host-badge");
+      badge.textContent = isNative ? "Vibepollo :47990" : "WS :8000";
+      if (!isNative) badge.className += " is-secondary";
+      if ((isNative && host.apiToken) || (!isNative && host.clientId)) {
         card.querySelector(".status-dot").className += " is-connected";
       }
 
       card.addEventListener("click", function (ev) {
         const actionBtn = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
-        if (actionBtn) {
-          ev.stopPropagation();
-          const action = actionBtn.getAttribute("data-action");
-          if (action === "edit") {
-            openHostEditor(host);
-          } else if (action === "remove") {
-            hostStore.remove(host.id);
-            renderHosts();
-          }
-          return;
-        }
-        connectToHost(host);
-      });
-
-      card.addEventListener("keydown", function (ev) {
-        if ((ev.key === "Enter" || ev.keyCode === 13) && ev.target === card) {
-          ev.preventDefault();
+        const action = actionBtn ? actionBtn.getAttribute("data-action") : "connect";
+        if (action === "edit") {
+          openHostEditor(host);
+        } else if (action === "remove") {
+          hostStore.remove(host.id);
+          renderHosts();
+        } else {
           connectToHost(host);
         }
       });
@@ -532,13 +646,23 @@ function createApp() {
       gatewayGrid.appendChild(card);
     });
 
-    const addCard = document.createElement("button");
-    addCard.type = "button";
-    addCard.className = "gateway-card gateway-add-card focusable";
+    const addCard = document.createElement("div");
+    addCard.className = "gateway-card gateway-add-card";
     addCard.innerHTML =
-      '<span class="gateway-add-symbol" aria-hidden="true">+</span>' +
+      '<div class="host-card-header">' +
+      '<div class="host-card-icon-box is-add"><span class="gateway-add-symbol" aria-hidden="true">+</span></div>' +
+      '<div class="host-card-meta">' +
       '<span class="gateway-name">Add Host</span>' +
-      '<span class="gateway-address">Vibepollo :47990 / LAN :47991 / WS :8000</span>';
+      '<span class="gateway-address">Vibepollo :47990 / LAN :47991 / WS :8000</span>' +
+      "</div>" +
+      "</div>" +
+      '<div class="host-card-status-bar">' +
+      '<span class="host-card-status-left"><span class="host-token-note">Direct WebRTC or WS Gateway</span></span>' +
+      "</div>" +
+      '<div class="host-card-separator"></div>' +
+      '<div class="host-card-actions is-single">' +
+      '<button type="button" class="host-primary-btn focusable" data-action="add-host">+ Add Host</button>' +
+      "</div>";
     addCard.addEventListener("click", function () {
       openHostEditor(null);
     });
@@ -558,7 +682,7 @@ function createApp() {
 
   function openHostEditor(existing) {
     editingHostId = existing ? existing.id : null;
-    hostModalHeading.textContent = existing ? "Edit Host" : "Add Host";
+    hostModalHeading.textContent = existing ? "Host Settings" : "Add Host";
     hostModalError.hidden = true;
 
     const hasDevProxy = typeof __VIBEPOLLO_DEV_PROXY__ !== "undefined" && __VIBEPOLLO_DEV_PROXY__;
@@ -751,22 +875,30 @@ function createApp() {
       card.className = "application-card focusable";
 
       const artBox = document.createElement("div");
-      artBox.className = "application-art fallback";
+      artBox.className = "application-art fallback" + (app.running ? " is-running" : "");
       artBox.textContent = (app.title || "?").slice(0, 1).toUpperCase();
 
-      if (app.running) {
-        const badge = document.createElement("span");
-        badge.className = "application-running";
-        badge.textContent = "Running / Resume";
-        artBox.appendChild(badge);
-      }
+      const posterLabel = document.createElement("span");
+      posterLabel.className = "app-poster-label";
+      posterLabel.textContent = app.title === "Steam Big Picture" ? "Steam" : app.title;
 
-      const titleBar = document.createElement("span");
-      titleBar.className = "application-title-bar";
-      titleBar.textContent = app.title;
+      const appendOverlays = function () {
+        if (app.running) {
+          const playCircle = document.createElement("span");
+          playCircle.className = "app-play-overlay";
+          playCircle.textContent = "▶";
+          artBox.appendChild(playCircle);
 
+          const pill = document.createElement("span");
+          pill.className = "app-running-pill";
+          pill.textContent = "Resume";
+          artBox.appendChild(pill);
+        }
+        artBox.appendChild(posterLabel);
+      };
+
+      appendOverlays();
       card.appendChild(artBox);
-      card.appendChild(titleBar);
 
       card.addEventListener("click", function () {
         launchApp(app);
@@ -780,17 +912,71 @@ function createApp() {
           const img = document.createElement("img");
           img.alt = app.title;
           img.src = objectUrl;
-          artBox.className = "application-art has-artwork";
+          artBox.className = "application-art has-artwork" + (app.running ? " is-running" : "");
           artBox.textContent = "";
           artBox.appendChild(img);
-          if (app.running) {
-            const badge = document.createElement("span");
-            badge.className = "application-running";
-            badge.textContent = "Running / Resume";
-            artBox.appendChild(badge);
-          }
+          appendOverlays();
         });
       }
+    });
+  }
+
+  // Upstream VoidLink tvOS All Settings <-> Favorite Settings visibility
+  function renderSettingsVisibility() {
+    const isFavMode = settingsMode === "favorites";
+    settingsModeAllBtn.classList.toggle("is-selected", !isFavMode);
+    settingsModeFavBtn.classList.toggle("is-selected", isFavMode);
+
+    const catButtons = Array.prototype.slice.call(
+      document.querySelectorAll(".settings-category")
+    );
+    catButtons.forEach(function (btn) {
+      btn.hidden = isFavMode;
+      btn.classList.toggle(
+        "is-selected",
+        !isFavMode && btn.getAttribute("data-category") === activeSettingsCategory
+      );
+    });
+
+    const panels = Array.prototype.slice.call(
+      document.querySelectorAll("[data-settings-panel]")
+    );
+    let visibleFavCount = 0;
+    panels.forEach(function (panel) {
+      const cat = panel.getAttribute("data-settings-panel");
+      const rows = Array.prototype.slice.call(panel.querySelectorAll(".setting-row"));
+      if (isFavMode) {
+        let panelHasVisible = false;
+        rows.forEach(function (row) {
+          const sid = row.getAttribute("data-setting-id");
+          const show = Boolean(sid && favoriteSettingIds.indexOf(sid) !== -1);
+          row.hidden = !show;
+          if (show) {
+            panelHasVisible = true;
+            visibleFavCount += 1;
+          }
+        });
+        panel.hidden = !panelHasVisible;
+      } else {
+        rows.forEach(function (row) {
+          row.hidden = false;
+        });
+        panel.hidden = cat !== activeSettingsCategory;
+      }
+    });
+
+    if (favoritesEmptyNote) {
+      favoritesEmptyNote.hidden = !isFavMode || visibleFavCount > 0;
+    }
+
+    const pinBtns = Array.prototype.slice.call(
+      document.querySelectorAll("[data-pin-setting]")
+    );
+    pinBtns.forEach(function (btn) {
+      const sid = btn.getAttribute("data-pin-setting");
+      const pinned = favoriteSettingIds.indexOf(sid) !== -1;
+      btn.classList.toggle("is-pinned", pinned);
+      btn.textContent = pinned ? "★" : "☆";
     });
   }
 
@@ -882,6 +1068,7 @@ function createApp() {
     );
     updatePickerTriggerLabel(queueLimitBtn, String(prefs.queueLimitMs || 30) + " ms");
     updatePickerTriggerLabel(hudToggleBtn, prefs.showHud ? "On" : "Off");
+    updatePickerTriggerLabel(gamepadOverlayBtn, prefs.showGamepadOverlay ? "On" : "Off");
     savePrefs();
   }
 
@@ -985,8 +1172,10 @@ function createApp() {
             picker.close();
           } else if (toolbox.isOpen()) {
             toolbox.close();
+          } else if (radialMenu.isOpen()) {
+            radialMenu.close();
           } else {
-            openToolbox();
+            openRadialMenu();
           }
         },
         onGamepadActivity: function () {
@@ -1000,6 +1189,7 @@ function createApp() {
           stickMouseActive = Boolean(enabled);
           stickMouseBadge.hidden = !isStreaming || !stickMouseActive;
           toolbox.updateState({ stickMouse: stickMouseActive });
+          radialMenu.updateState({ stickMouse: stickMouseActive });
         },
         isInputSuspended: function () {
           return !isStreaming || isOverlayOpen();
@@ -1045,7 +1235,7 @@ function createApp() {
     setView("apps");
   }
 
-  // Wire navigation & Settings controller-native picker triggers
+  // Wire navigation & Settings controls
   topBackButton.addEventListener("click", function () {
     if (currentView === "settings") {
       setView(activeTransport ? "apps" : "hosts");
@@ -1062,21 +1252,41 @@ function createApp() {
     }
   });
 
+  settingsModeAllBtn.addEventListener("click", function () {
+    settingsMode = "all";
+    renderSettingsVisibility();
+  });
+
+  settingsModeFavBtn.addEventListener("click", function () {
+    settingsMode = "favorites";
+    renderSettingsVisibility();
+  });
+
   const catButtons = Array.prototype.slice.call(
     document.querySelectorAll(".settings-category")
   );
-  const panels = Array.prototype.slice.call(
-    document.querySelectorAll("[data-settings-panel]")
-  );
   catButtons.forEach(function (btn) {
     btn.addEventListener("click", function () {
-      const cat = btn.getAttribute("data-category");
-      catButtons.forEach(function (b) {
-        b.classList.toggle("is-selected", b === btn);
-      });
-      panels.forEach(function (p) {
-        p.hidden = p.getAttribute("data-settings-panel") !== cat;
-      });
+      settingsMode = "all";
+      activeSettingsCategory = btn.getAttribute("data-category");
+      renderSettingsVisibility();
+    });
+  });
+
+  const pinButtons = Array.prototype.slice.call(
+    document.querySelectorAll("[data-pin-setting]")
+  );
+  pinButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const sid = btn.getAttribute("data-pin-setting");
+      const idx = favoriteSettingIds.indexOf(sid);
+      if (idx >= 0) {
+        favoriteSettingIds.splice(idx, 1);
+      } else {
+        favoriteSettingIds.push(sid);
+      }
+      saveFavoriteSettings();
+      renderSettingsVisibility();
     });
   });
 
@@ -1176,9 +1386,23 @@ function createApp() {
       title: "1 Hz Telemetry HUD",
       triggerEl: hudToggleBtn,
       value: String(Boolean(prefs.showHud)),
-      options: HUD_OPTIONS,
+      options: BOOL_OPTIONS,
       onSelect: function (val) {
         prefs.showHud = val === "true";
+        syncSettingsUi();
+      },
+    });
+  });
+
+  gamepadOverlayBtn.addEventListener("click", function () {
+    picker.open({
+      title: "Gamepad Visual Feedback Overlay",
+      triggerEl: gamepadOverlayBtn,
+      value: String(Boolean(prefs.showGamepadOverlay)),
+      options: BOOL_OPTIONS,
+      onSelect: function (val) {
+        prefs.showGamepadOverlay = val === "true";
+        gamepadOverlay.setEnabled(prefs.showGamepadOverlay);
         syncSettingsUi();
       },
     });

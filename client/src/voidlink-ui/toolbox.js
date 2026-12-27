@@ -1,5 +1,5 @@
 /**
- * VoidLink 10-Foot Controller-Driven Toolbox Drawer (Chrome 85 safe)
+ * VoidLink 10-Foot Controller-Driven Toolbox / Expanded Settings Drawer (Chrome 85 safe)
  *
  * Uses controller-native picker buttons (zero native <select>) for Bitrate and
  * Vibepollo Pacing Mode so pressing A / Enter opens a trapped option list and
@@ -14,8 +14,9 @@ const DEFAULT_FAVORITES = ["idr", "stick-mouse", "hud", "remapper"];
 
 const TOOLBOX_ACTIONS = [
   { id: "idr", label: "Instant IDR / Resync", shortLabel: "IDR Resync" },
-  { id: "stick-mouse", label: "Stick-Mouse Mode", shortLabel: "Stick-Mouse" },
+  { id: "stick-mouse", label: "Controller Stick-Mouse", shortLabel: "Stick-Mouse" },
   { id: "hud", label: "1 Hz Telemetry HUD", shortLabel: "Stats HUD" },
+  { id: "gamepad-overlay", label: "Gamepad Visual Overlay", shortLabel: "Gamepad HUD" },
   { id: "remapper", label: "Controller & 2.4GHz Remapper", shortLabel: "Remapper" },
   { id: "disconnect", label: "Disconnect (Keep Running)", shortLabel: "Disconnect" },
   { id: "quit", label: "Quit Host App", shortLabel: "Quit App" },
@@ -53,6 +54,7 @@ export function createVoidLinkToolbox(options) {
   let runtimeState = {
     stickMouse: false,
     showHud: false,
+    showGamepadOverlay: false,
     appTitle: "Stream",
     transportLabel: "Vibepollo Native",
     hdrSupported: true,
@@ -97,6 +99,7 @@ export function createVoidLinkToolbox(options) {
     if (actionId === "idr" && opts.onRequestIdr) opts.onRequestIdr();
     else if (actionId === "stick-mouse" && opts.onToggleStickMouse) opts.onToggleStickMouse();
     else if (actionId === "hud" && opts.onToggleHud) opts.onToggleHud();
+    else if (actionId === "gamepad-overlay" && opts.onToggleGamepadOverlay) opts.onToggleGamepadOverlay();
     else if (actionId === "remapper" && opts.onOpenRemapper) opts.onOpenRemapper();
     else if (actionId === "disconnect" && opts.onDisconnect) opts.onDisconnect();
     else if (actionId === "quit" && opts.onQuitHostApp) opts.onQuitHostApp();
@@ -105,6 +108,7 @@ export function createVoidLinkToolbox(options) {
   function actionBadgeText(actionId) {
     if (actionId === "stick-mouse") return runtimeState.stickMouse ? "ON" : "OFF";
     if (actionId === "hud") return runtimeState.showHud ? "ON" : "OFF";
+    if (actionId === "gamepad-overlay") return runtimeState.showGamepadOverlay ? "ON" : "OFF";
     return "";
   }
 
@@ -143,8 +147,13 @@ export function createVoidLinkToolbox(options) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tb-fav-pill focusable";
-        if (favId === "stick-mouse" && runtimeState.stickMouse) btn.className += " is-active";
-        if (favId === "hud" && runtimeState.showHud) btn.className += " is-active";
+        if (
+          (favId === "stick-mouse" && runtimeState.stickMouse) ||
+          (favId === "hud" && runtimeState.showHud) ||
+          (favId === "gamepad-overlay" && runtimeState.showGamepadOverlay)
+        ) {
+          btn.className += " is-active";
+        }
         if (favId === "quit" || favId === "disconnect") btn.className += " is-danger";
         const badge = actionBadgeText(favId);
         btn.textContent = badge ? def.shortLabel + ": " + badge : def.shortLabel;

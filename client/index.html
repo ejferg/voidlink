@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VoidLink-Tizen</title>
+  <link rel="icon" type="image/svg+xml" href="assets/voidlink-icon.svg">
 </head>
 <body>
   <video id="video" autoplay playsinline hidden></video>
@@ -11,7 +12,7 @@
   <main id="home-screen" class="app-shell" aria-label="VoidLink-Tizen">
     <header id="top-bar" class="top-bar">
       <button id="top-back-button" class="top-back-button focusable" type="button" hidden aria-label="Back"><span aria-hidden="true">&#8592;</span></button>
-      <div class="brand"><img class="brand-mark" src="assets/moonlight-logo.svg" alt=""><span id="top-title">VoidLink-Tizen</span></div>
+      <div class="brand"><img class="brand-mark" src="assets/voidlink-icon.svg" alt=""><span id="top-title">VoidLink-Tizen</span></div>
       <button id="settings-button" class="top-action focusable" type="button"><span class="settings-glyph" aria-hidden="true">&#9881;</span><span>Settings</span></button>
     </header>
 
@@ -30,68 +31,112 @@
     <section id="settings-screen" class="page-screen settings-screen" hidden aria-labelledby="settings-heading">
       <h1 id="settings-heading" class="visually-hidden">Settings</h1>
       <nav id="settings-categories" class="settings-categories" aria-label="Settings categories">
+        <div class="settings-mode-bar">
+          <button id="settings-mode-all" class="settings-mode-btn focusable is-selected" type="button">All Settings</button>
+          <button id="settings-mode-fav" class="settings-mode-btn focusable" type="button">★ Favorites</button>
+        </div>
         <button class="settings-category focusable is-selected" type="button" data-category="video"><span class="category-icon" aria-hidden="true">&#9635;</span><span>Video</span><span aria-hidden="true">&#8250;</span></button>
+        <button class="settings-category focusable" type="button" data-category="input"><span class="category-icon" aria-hidden="true">&#127918;</span><span>Controller</span><span aria-hidden="true">&#8250;</span></button>
         <button class="settings-category focusable" type="button" data-category="audio"><span class="category-icon" aria-hidden="true">&#9835;</span><span>Audio</span><span aria-hidden="true">&#8250;</span></button>
-        <button class="settings-category focusable" type="button" data-category="input"><span class="category-icon" aria-hidden="true">&#127918;</span><span>Input</span><span aria-hidden="true">&#8250;</span></button>
         <button class="settings-category focusable" type="button" data-category="connection"><span class="category-icon" aria-hidden="true">&#9678;</span><span>Connection</span><span aria-hidden="true">&#8250;</span></button>
         <button class="settings-category focusable" type="button" data-category="about"><span class="category-icon" aria-hidden="true">i</span><span>About</span><span aria-hidden="true">&#8250;</span></button>
       </nav>
       <div class="settings-content">
+        <p id="favorites-empty-note" class="favorites-empty-note" hidden>No pinned settings yet. Switch to All Settings and press ☆ on any row to pin it here.</p>
+
         <section class="settings-panel" data-settings-panel="video" aria-label="Video settings">
-          <div class="setting-row">
+          <div class="setting-row" data-setting-id="resolution">
             <span>Resolution</span>
-            <button id="resolution-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">1920 × 1080</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+            <div class="setting-row-controls">
+              <button id="resolution-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">1920 × 1080</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="resolution" title="Pin to Favorites">☆</button>
+            </div>
           </div>
-          <div class="setting-row">
+          <div class="setting-row" data-setting-id="fps">
             <span>Frame rate</span>
-            <button id="fps-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">60 fps</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+            <div class="setting-row-controls">
+              <button id="fps-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">60 fps</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="fps" title="Pin to Favorites">☆</button>
+            </div>
           </div>
-          <div class="setting-row">
+          <div class="setting-row" data-setting-id="codec">
             <span>Codec</span>
-            <button id="codec-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">HEVC (H.265)</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+            <div class="setting-row-controls">
+              <button id="codec-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">HEVC (H.265)</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="codec" title="Pin to Favorites">☆</button>
+            </div>
           </div>
-          <div class="setting-row">
+          <div class="setting-row" data-setting-id="hdr">
             <span>HDR</span>
-            <button id="hdr-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Off</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+            <div class="setting-row-controls">
+              <button id="hdr-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Off</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="hdr" title="Pin to Favorites">☆</button>
+            </div>
           </div>
-          <div class="setting-row">
+          <div class="setting-row" data-setting-id="bitrate">
             <span>Bitrate</span>
-            <button id="bitrate-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">30 Mbps</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+            <div class="setting-row-controls">
+              <button id="bitrate-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">30 Mbps</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="bitrate" title="Pin to Favorites">☆</button>
+            </div>
           </div>
-          <div class="setting-row">
-            <span>Video pacing mode<small class="setting-note">Maps directly to Vibepollo video_pacing_mode (latency / balanced / smoothness)</small></span>
-            <button id="video-path-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Latency (Lowest)</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          <div class="setting-row" data-setting-id="pacing">
+            <span>Video pacing mode<small class="setting-note">Vibepollo video_pacing_mode (latency / balanced / smoothness)</small></span>
+            <div class="setting-row-controls">
+              <button id="video-path-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Latency (Lowest)</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="pacing" title="Pin to Favorites">☆</button>
+            </div>
           </div>
-          <div class="setting-row">
+          <div class="setting-row" data-setting-id="queueLimit">
             <span>Max frame age (balanced)</span>
-            <button id="queue-limit-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">30 ms</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+            <div class="setting-row-controls">
+              <button id="queue-limit-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">30 ms</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="queueLimit" title="Pin to Favorites">☆</button>
+            </div>
           </div>
-          <div class="setting-row">
-            <span>1 Hz Telemetry HUD<small class="setting-note">Corner overlay: mode, codec/res, bitrate, RTT, FPS/drops &amp; decode time</small></span>
-            <button id="performance-overlay-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Off</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+          <div class="setting-row" data-setting-id="hud">
+            <span>1 Hz Telemetry HUD<small class="setting-note">Corner overlay: transport, codec/res, bitrate, RTT, FPS &amp; decode time</small></span>
+            <div class="setting-row-controls">
+              <button id="performance-overlay-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Off</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="hud" title="Pin to Favorites">☆</button>
+            </div>
           </div>
         </section>
+
+        <section class="settings-panel" data-settings-panel="input" hidden aria-label="Controller settings">
+          <div class="setting-row setting-row-readonly"><span>Connected controller</span><span id="input-controller-name" class="setting-value"><strong>Not connected</strong></span></div>
+          <div class="setting-row" data-setting-id="remapper">
+            <span>2.4GHz USB Dongle &amp; Layout Remapper<small class="setting-note">Razer Wolverine V3 Pro / Xbox / PS / Nintendo mapping, deadzones, rumble &amp; stick-mouse</small></span>
+            <div class="setting-row-controls">
+              <button id="open-remapper-settings-btn" class="tb-btn-primary focusable" type="button">Configure Controller</button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="remapper" title="Pin to Favorites">☆</button>
+            </div>
+          </div>
+          <div class="setting-row" data-setting-id="gamepadOverlay">
+            <span>Gamepad Visual Feedback Overlay<small class="setting-note">Optional live SVG controller overlay in-stream (Off by default for zero-copy video)</small></span>
+            <div class="setting-row-controls">
+              <button id="gamepad-overlay-btn" class="picker-trigger focusable" type="button"><span class="picker-trigger-value">Off</span><span class="picker-trigger-chevron" aria-hidden="true">▾</span></button>
+              <button class="setting-pin-btn focusable" type="button" data-pin-setting="gamepadOverlay" title="Pin to Favorites">☆</button>
+            </div>
+          </div>
+          <div class="setting-row setting-row-readonly"><span>Tizen USB HID guard</span><span class="setting-value"><strong>Enabled</strong><small>Suppresses duplicate remote key events while gamepad polling is active</small></span></div>
+          <div class="setting-row setting-row-readonly"><span>In-stream Radial Menu</span><span class="setting-value"><strong>Start + Select (hold 0.75s)</strong><small>Or Samsung Remote Back (10009) / Esc</small></span></div>
+        </section>
+
         <section class="settings-panel" data-settings-panel="audio" hidden aria-label="Audio settings">
           <div class="setting-row setting-row-readonly"><span>Audio</span><span class="setting-value"><strong>Stereo</strong><small>48 kHz Opus (independent A/V sync stream)</small></span></div>
         </section>
-        <section class="settings-panel" data-settings-panel="input" hidden aria-label="Input settings">
-          <div class="setting-row setting-row-readonly"><span>Controller</span><span id="input-controller-name" class="setting-value"><strong>Not connected</strong></span></div>
-          <div class="setting-row">
-            <span>2.4GHz USB Dongle &amp; Layout Remapper<small class="setting-note">Per-controller Razer Wolverine V3 Pro / Xbox / PS / Nintendo mapping, deadzones, rumble &amp; stick-mouse</small></span>
-            <button id="open-remapper-settings-btn" class="tb-btn-primary focusable" type="button">Configure Controller</button>
-          </div>
-          <div class="setting-row setting-row-readonly"><span>Tizen USB HID guard</span><span class="setting-value"><strong>Enabled</strong><small>Suppresses duplicate remote key events while gamepad polling is active</small></span></div>
-          <div class="setting-row setting-row-readonly"><span>VoidLink Toolbox shortcut</span><span class="setting-value"><strong>Start + Select (hold 0.75s)</strong><small>Or Samsung Remote Back (10009) / Esc</small></span></div>
-        </section>
+
         <section class="settings-panel" data-settings-panel="connection" hidden aria-label="Connection settings">
           <div class="setting-row setting-row-readonly"><span>Active host</span><span id="connection-gateway-name" class="setting-value"><strong>-</strong></span></div>
           <div class="setting-row setting-row-readonly"><span>Endpoint</span><span id="connection-gateway-address" class="setting-value"><strong>-</strong></span></div>
           <div class="setting-row setting-row-readonly"><span>Backend</span><span id="connection-sunshine-state" class="setting-value"><strong>-</strong></span></div>
           <div class="setting-row setting-row-readonly"><span>WebRTC</span><span id="connection-webrtc-state" class="setting-value"><strong>Idle</strong></span></div>
         </section>
+
         <section class="settings-panel" data-settings-panel="about" hidden aria-label="About VoidLink-Tizen">
           <div class="setting-row setting-row-readonly"><span>Application</span><span class="setting-value"><strong>VoidLink-Tizen</strong></span></div>
-          <div class="setting-row setting-row-readonly"><span>Version</span><span class="setting-value"><strong id="app-version">0.2.0</strong></span></div>
+          <div class="setting-row setting-row-readonly"><span>Version</span><span class="setting-value"><strong id="app-version">0.3.0</strong></span></div>
           <div class="setting-row setting-row-readonly"><span>Primary transport</span><span class="setting-value"><strong>Native Vibepollo WebRTC (:47990)</strong></span></div>
           <div class="setting-row setting-row-readonly"><span>Secondary transport</span><span class="setting-value"><strong>WS 8000 (tsoas v1 / OpenstreamCo v2)</strong></span></div>
         </section>
@@ -147,7 +192,7 @@
           <button id="conflict-cancel-btn" class="settings-selector-option focusable" type="button">Cancel</button>
           <button id="conflict-force-btn" class="settings-selector-option menu-button-danger focusable" type="button">Force Quit Active Session &amp; Launch</button>
         </div>
-        <p class="menu-hint"><kbd>OK</kbd> Select &nbsp; <kbd class="back-key">&#8592;</kbd> Cancel</p>
+        <p class="menu-hint"><kbd>A / OK</kbd> Select &nbsp; <kbd class="back-key">B / &#8592;</kbd> Cancel</p>
       </section>
     </div>
 
@@ -163,24 +208,27 @@
     </div>
 
     <footer id="control-hints" class="control-hints" aria-label="Remote control hints">
-      <span><kbd>OK</kbd><span>Select</span></span>
-      <span><kbd class="back-key">&#8592;</kbd><span>Back</span></span>
+      <span><kbd>A / OK</kbd><span>Select</span></span>
+      <span><kbd class="back-key">B / &#8592;</kbd><span>Back</span></span>
     </footer>
   </main>
 
   <section id="launching-screen" class="launching-screen" hidden aria-live="polite" aria-labelledby="launching-heading">
     <div class="launching-panel">
-      <img class="launching-mark" src="assets/moonlight-logo.svg" alt="">
+      <img class="launching-mark" src="assets/voidlink-icon.svg" alt="">
       <p class="launching-eyebrow">Starting stream</p>
       <h1 id="launching-heading">Preparing session</h1>
       <p id="launching-app" class="launching-app">Application</p>
       <p id="launching-status" class="launching-status" role="status">Connecting…</p>
-      <p class="launching-hint"><kbd class="back-key">&larr;</kbd> Cancel</p>
+      <p class="launching-hint"><kbd class="back-key">B / &larr;</kbd> Cancel</p>
     </div>
   </section>
 
   <section id="streaming-screen" class="streaming-screen" hidden aria-label="Streaming session">
     <div id="stick-mouse-badge" class="stick-mouse-badge" hidden>Stick-Mouse ON (A=Left, B=Right, D-Pad=Scroll)</div>
+
+    <!-- Optional Gamepad Visual Feedback Overlay (hidden by default for zero-copy video) -->
+    <div id="gamepad-visual-overlay" class="gamepad-visual-overlay" hidden aria-hidden="true"></div>
 
     <aside id="hud-stats" class="hud-stats" hidden aria-label="1 Hz Telemetry HUD">
       <dl>
@@ -194,11 +242,24 @@
       </dl>
     </aside>
 
-    <!-- VoidLink 10-Foot Controller-Driven Toolbox Drawer -->
+    <!-- VoidLink tvOS 430px Circular Radial Menu -->
+    <div id="radial-menu" class="radial-backdrop" hidden role="dialog" aria-modal="true" aria-label="VoidLink Radial Menu">
+      <div class="radial-container">
+        <svg id="radial-menu-svg" viewBox="0 0 430 430" width="430" height="430"></svg>
+        <div class="radial-center-hub">
+          <img src="assets/voidlink-icon.svg" alt="">
+          <span id="radial-center-title" class="radial-center-title">VoidLink</span>
+          <span id="radial-center-sub" class="radial-center-sub">Stream</span>
+        </div>
+      </div>
+      <div class="radial-hint-bar">Stick / D-Pad: Select &nbsp;•&nbsp; A / OK: Confirm &nbsp;•&nbsp; B / Back: Close</div>
+    </div>
+
+    <!-- VoidLink 10-Foot Expanded Settings & Toolbox Drawer -->
     <div id="stream-menu" class="tb-backdrop" hidden>
       <aside class="tb-drawer" aria-label="VoidLink Toolbox">
         <header class="tb-header">
-          <h2>VoidLink Toolbox</h2>
+          <h2>VoidLink Settings &amp; Toolbox</h2>
           <p id="tb-subtitle" class="tb-subtitle">Stream</p>
         </header>
 
