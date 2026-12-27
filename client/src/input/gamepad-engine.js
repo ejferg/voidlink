@@ -146,6 +146,9 @@ export function detectControllerType(id) {
   if (lower.indexOf("nintendo") !== -1 || lower.indexOf("switch") !== -1 || lower.indexOf("joy-con") !== -1) {
     return 3; // Nintendo
   }
+  if (lower.indexOf("xbox") !== -1 || lower.indexOf("045e") !== -1 || lower.indexOf("microsoft") !== -1) {
+    return 1; // Xbox
+  }
   if (
     lower.indexOf("playstation") !== -1 ||
     lower.indexOf("dualshock") !== -1 ||
@@ -154,9 +157,6 @@ export function detectControllerType(id) {
     lower.indexOf("wireless controller") !== -1
   ) {
     return 2; // PlayStation
-  }
-  if (lower.indexOf("xbox") !== -1 || lower.indexOf("045e") !== -1 || lower.indexOf("microsoft") !== -1) {
-    return 1; // Xbox
   }
   return 0; // Unknown
 }
