@@ -65,24 +65,24 @@
     <!-- 2-Column One UI Tizen 2026 Settings -->
     <section id="settings-screen" class="page-screen settings-screen" hidden aria-labelledby="settings-heading">
       <h1 id="settings-heading" class="visually-hidden">Settings</h1>
-      <nav id="settings-categories" class="settings-rail" aria-label="Settings categories">
-        <button class="settings-category focusable is-selected" type="button" data-category="video">
+      <nav id="settings-categories" class="settings-rail" role="tablist" aria-label="Settings categories">
+        <button class="settings-category focusable is-selected" type="button" role="tab" aria-selected="true" data-category="video" data-settings-tab="video">
           <span class="category-icon ui-icon" data-icon="monitor" data-icon-size="20" aria-hidden="true"></span>
           <span>Video</span>
         </button>
-        <button class="settings-category focusable" type="button" data-category="input">
+        <button class="settings-category focusable" type="button" role="tab" aria-selected="false" data-category="input" data-settings-tab="input">
           <span class="category-icon ui-icon" data-icon="gamepad" data-icon-size="20" aria-hidden="true"></span>
           <span>Controller</span>
         </button>
-        <button class="settings-category focusable" type="button" data-category="audio">
+        <button class="settings-category focusable" type="button" role="tab" aria-selected="false" data-category="audio" data-settings-tab="audio">
           <span class="category-icon ui-icon" data-icon="volume-2" data-icon-size="20" aria-hidden="true"></span>
           <span>Audio</span>
         </button>
-        <button class="settings-category focusable" type="button" data-category="connection">
+        <button class="settings-category focusable" type="button" role="tab" aria-selected="false" data-category="connection" data-settings-tab="connection">
           <span class="category-icon ui-icon" data-icon="wifi" data-icon-size="20" aria-hidden="true"></span>
           <span>Connection</span>
         </button>
-        <button class="settings-category focusable" type="button" data-category="about">
+        <button class="settings-category focusable" type="button" role="tab" aria-selected="false" data-category="about" data-settings-tab="about">
           <span class="category-icon ui-icon" data-icon="info" data-icon-size="20" aria-hidden="true"></span>
           <span>About</span>
         </button>
@@ -91,54 +91,54 @@
       <div class="settings-content">
         <!-- Video Panel -->
         <section class="settings-panel" data-settings-panel="video" aria-label="Video settings">
-          <div class="setting-card">
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="0" data-row-kind="segment">
             <div class="setting-info">
               <span class="setting-label">Resolution</span>
               <span class="setting-sub">Target capture &amp; stream output dimensions</span>
             </div>
             <div class="oneui-segment" data-segment="resolution" role="radiogroup" aria-label="Resolution">
-              <button type="button" class="oneui-seg-btn focusable" data-value="1280x720">720p</button>
-              <button type="button" class="oneui-seg-btn focusable is-active" data-value="1920x1080">1080p</button>
-              <button type="button" class="oneui-seg-btn focusable" data-value="3840x2160">4K</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="1280x720">720p</button>
+              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="1920x1080">1080p</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="3840x2160">4K</button>
             </div>
           </div>
 
-          <div class="setting-card">
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="1" data-row-kind="segment">
             <div class="setting-info">
               <span class="setting-label">Frame Rate</span>
               <span class="setting-sub">Stream refresh cadence in frames per second</span>
             </div>
             <div class="oneui-segment" data-segment="fps" role="radiogroup" aria-label="Frame Rate">
-              <button type="button" class="oneui-seg-btn focusable" data-value="30">30</button>
-              <button type="button" class="oneui-seg-btn focusable is-active" data-value="60">60</button>
-              <button type="button" class="oneui-seg-btn focusable" data-value="120">120</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="30">30</button>
+              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="60">60</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="120">120</button>
             </div>
           </div>
 
-          <div class="setting-card">
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="2" data-row-kind="segment">
             <div class="setting-info">
               <span class="setting-label">Codec</span>
               <span class="setting-sub">Hardware video decoder format</span>
             </div>
             <div class="oneui-segment" data-segment="codec" role="radiogroup" aria-label="Codec">
-              <button type="button" class="oneui-seg-btn focusable" data-value="h264">H.264</button>
-              <button type="button" class="oneui-seg-btn focusable is-active" data-value="hevc">HEVC</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="h264">H.264</button>
+              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="hevc">HEVC</button>
             </div>
           </div>
 
-          <div class="setting-card">
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="3" data-row-kind="segment">
             <div class="setting-info">
               <span class="setting-label">Video Pacing</span>
               <span class="setting-sub">Vibepollo pacing pipeline (lowest latency vs. TV smoothness)</span>
             </div>
             <div class="oneui-segment" data-segment="videoPacingMode" role="radiogroup" aria-label="Video Pacing">
-              <button type="button" class="oneui-seg-btn focusable is-active" data-value="latency">Latency</button>
-              <button type="button" class="oneui-seg-btn focusable" data-value="balanced">Balanced</button>
-              <button type="button" class="oneui-seg-btn focusable" data-value="smoothness">Smoothness</button>
+              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="latency">Latency</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="balanced">Balanced</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="smoothness">Smoothness</button>
             </div>
           </div>
 
-          <div class="setting-card setting-card-slider">
+          <div class="setting-card setting-card-slider setting-row focusable" tabindex="0" data-setting-row-index="4" data-row-kind="slider">
             <div class="setting-slider-head">
               <div class="setting-info">
                 <span class="setting-label">Bitrate</span>
@@ -146,10 +146,10 @@
               </div>
               <span id="bitrate-slider-val" class="oneui-slider-readout">30 Mbps</span>
             </div>
-            <input id="bitrate-slider" class="oneui-slider focusable" type="range" min="10" max="120" step="5" value="30" aria-label="Bitrate in Mbps">
+            <input id="bitrate-slider" class="oneui-slider" tabindex="-1" type="range" min="10" max="120" step="5" value="30" aria-label="Bitrate in Mbps">
           </div>
 
-          <div class="setting-card setting-card-slider">
+          <div class="setting-card setting-card-slider setting-row focusable" tabindex="0" data-setting-row-index="5" data-row-kind="slider">
             <div class="setting-slider-head">
               <div class="setting-info">
                 <span class="setting-label">Max Frame Age</span>
@@ -157,113 +157,188 @@
               </div>
               <span id="queue-limit-slider-val" class="oneui-slider-readout">30 ms</span>
             </div>
-            <input id="queue-limit-slider" class="oneui-slider focusable" type="range" min="10" max="100" step="5" value="30" aria-label="Max frame age in milliseconds">
+            <input id="queue-limit-slider" class="oneui-slider" tabindex="-1" type="range" min="10" max="100" step="5" value="30" aria-label="Max frame age in milliseconds">
           </div>
 
-          <div class="setting-card">
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="6" data-row-kind="switch">
             <div class="setting-info">
               <span class="setting-label">HDR</span>
               <span class="setting-sub">10-bit PQ HDR output when supported by host &amp; TV</span>
             </div>
-            <button id="hdr-switch" class="oneui-switch focusable" type="button" role="switch" aria-checked="false" aria-label="HDR">
+            <button id="hdr-switch" class="oneui-switch" tabindex="-1" type="button" role="switch" aria-checked="false" aria-label="HDR">
               <span class="oneui-switch-thumb"></span>
             </button>
           </div>
 
-          <div class="setting-card">
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="7" data-row-kind="segment">
             <div class="setting-info">
               <span class="setting-label">Telemetry HUD</span>
-              <span class="setting-sub">1 Hz corner overlay for bitrate, RTT, FPS &amp; decode time</span>
+              <span class="setting-sub">Compact single pill or full 2-line diagnostic readout</span>
             </div>
-            <div class="oneui-segment" data-segment="showHud" role="radiogroup" aria-label="Telemetry HUD">
-              <button type="button" class="oneui-seg-btn focusable is-active" data-value="off">Off</button>
-              <button type="button" class="oneui-seg-btn focusable" data-value="on">On</button>
+            <div class="oneui-segment" data-segment="hudMode" role="radiogroup" aria-label="Telemetry HUD">
+              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="off">Off</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="compact">Compact</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="detailed">Detailed</button>
             </div>
           </div>
         </section>
 
         <!-- Controller Panel -->
         <section class="settings-panel" data-settings-panel="input" hidden aria-label="Controller settings">
-          <div class="setting-card setting-card-readonly">
+          <div id="connected-controller-row" class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="0" data-row-kind="readonly" data-readonly-action="refresh-controller">
             <div class="setting-info">
               <span class="setting-label">Connected Controller</span>
-              <span class="setting-sub">Active Gamepad API device</span>
+              <span class="setting-sub">Active Gamepad API device (press A to refresh)</span>
             </div>
             <span id="input-controller-name" class="setting-readout">Not connected</span>
           </div>
 
-          <div class="setting-card">
+          <div class="setting-card setting-card-slider setting-row focusable" tabindex="0" data-setting-row-index="1" data-row-kind="slider">
+            <div class="setting-slider-head">
+              <div class="setting-info">
+                <span class="setting-label">Streaming Radial Menu Delay</span>
+                <span class="setting-sub">How long Start must be held in-stream before opening the Radial Menu</span>
+              </div>
+              <span id="radial-delay-val" class="oneui-slider-readout">0.5s</span>
+            </div>
+            <input id="radial-delay-slider" class="oneui-slider" tabindex="-1" type="range" min="300" max="1200" step="100" value="500" aria-label="Streaming Radial Menu Delay">
+          </div>
+
+          <div class="setting-card setting-card-slider setting-row focusable" tabindex="0" data-setting-row-index="2" data-row-kind="slider">
+            <div class="setting-slider-head">
+              <div class="setting-info">
+                <span class="setting-label">Stick Deadzone</span>
+                <span class="setting-sub">Inner deadzone filter synced with your active controller profile</span>
+              </div>
+              <span id="stick-deadzone-val" class="oneui-slider-readout">5%</span>
+            </div>
+            <input id="stick-deadzone-slider" class="oneui-slider" tabindex="-1" type="range" min="0" max="25" step="1" value="5" aria-label="Stick Deadzone">
+          </div>
+
+          <div class="setting-card setting-card-slider setting-row focusable" tabindex="0" data-setting-row-index="3" data-row-kind="slider">
+            <div class="setting-slider-head">
+              <div class="setting-info">
+                <span class="setting-label">Stick Mouse Speed</span>
+                <span class="setting-sub">Cursor speed when Stick Mouse mode is enabled in-stream</span>
+              </div>
+              <span id="stick-mouse-speed-val" class="oneui-slider-readout">15</span>
+            </div>
+            <input id="stick-mouse-speed-slider" class="oneui-slider" tabindex="-1" type="range" min="5" max="40" step="1" value="15" aria-label="Stick Mouse Speed">
+          </div>
+
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="4" data-row-kind="segment">
+            <div class="setting-info">
+              <span class="setting-label">Stick Mouse Curve</span>
+              <span class="setting-sub">Acceleration response exponent for Stick Mouse pointer motion</span>
+            </div>
+            <div class="oneui-segment" data-segment="stickMouseCurve" role="radiogroup" aria-label="Stick Mouse Acceleration Curve">
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="linear">Linear</button>
+              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="balanced">Balanced 1.6x</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="precision">Precision 2.0x</button>
+            </div>
+          </div>
+
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="5" data-row-kind="switch">
+            <div class="setting-info">
+              <span class="setting-label">Multi-Controller Mode</span>
+              <span class="setting-sub">Forward P2–P4 gamepads (slots 1–3) to Vibepollo for local multiplayer</span>
+            </div>
+            <button id="multi-controller-switch" class="oneui-switch" tabindex="-1" type="button" role="switch" aria-checked="true" aria-label="Multi-Controller Mode">
+              <span class="oneui-switch-thumb"></span>
+            </button>
+          </div>
+
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="6" data-row-kind="segment">
+            <div class="setting-info">
+              <span class="setting-label">Emulated Controller Type</span>
+              <span class="setting-sub">Virtual controller profile announced to Vibepollo</span>
+            </div>
+            <div class="oneui-segment" data-segment="emulatedController" role="radiogroup" aria-label="Emulated Controller Type">
+              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="xbox360">Xbox 360</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="dualshock4">DualShock 4</button>
+            </div>
+          </div>
+
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="7" data-row-kind="switch">
             <div class="setting-info">
               <span class="setting-label">Swap A/B &amp; X/Y</span>
               <span class="setting-sub">Nintendo face-button layout swap for active controller</span>
             </div>
-            <button id="swap-abxy-switch" class="oneui-switch focusable" type="button" role="switch" aria-checked="false" aria-label="Swap A/B and X/Y">
+            <button id="swap-abxy-switch" class="oneui-switch" tabindex="-1" type="button" role="switch" aria-checked="false" aria-label="Swap A/B and X/Y">
               <span class="oneui-switch-thumb"></span>
             </button>
           </div>
 
-          <div class="setting-card">
+          <div id="controller-profiles-row" class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="8" data-row-kind="action">
             <div class="setting-info">
               <span class="setting-label">2.4GHz USB Dongle &amp; Layout Remapper</span>
-              <span class="setting-sub">Razer Wolverine V3 Pro / Xbox / PS profiles, deadzones, rumble &amp; stick-mouse</span>
+              <span class="setting-sub">Razer Wolverine V3 Pro / Xbox / PS button remapping &amp; rumble tuning</span>
             </div>
-            <button id="open-remapper-settings-btn" class="oneui-btn-primary focusable" type="button">Controller Profiles</button>
+            <button id="open-remapper-settings-btn" class="oneui-btn-primary" tabindex="-1" type="button">Controller Profiles</button>
           </div>
 
-          <div class="setting-card">
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="9" data-row-kind="switch">
             <div class="setting-info">
               <span class="setting-label">Gamepad Visual Overlay</span>
               <span class="setting-sub">Optional live SVG controller readout in-stream (Off by default)</span>
             </div>
-            <button id="gamepad-overlay-switch" class="oneui-switch focusable" type="button" role="switch" aria-checked="false" aria-label="Gamepad Visual Overlay">
+            <button id="gamepad-overlay-switch" class="oneui-switch" tabindex="-1" type="button" role="switch" aria-checked="false" aria-label="Gamepad Visual Overlay">
               <span class="oneui-switch-thumb"></span>
             </button>
-          </div>
-
-          <div class="setting-card setting-card-readonly">
-            <div class="setting-info">
-              <span class="setting-label">Radial Menu Shortcuts</span>
-              <span class="setting-sub">Hub / Apps: Press RT &nbsp;•&nbsp; In-Stream: Hold Start (0.5s) or Start + Select</span>
-            </div>
-            <span class="setting-readout">Enabled</span>
           </div>
         </section>
 
         <!-- Audio Panel -->
         <section class="settings-panel" data-settings-panel="audio" hidden aria-label="Audio settings">
-          <div class="setting-card">
+          <div class="setting-card setting-card-slider setting-row focusable" tabindex="0" data-setting-row-index="0" data-row-kind="slider">
+            <div class="setting-slider-head">
+              <div class="setting-info">
+                <span class="setting-label">Stream Volume</span>
+                <span class="setting-sub">Live WebRTC media output gain (persisted across sessions)</span>
+              </div>
+              <span id="stream-volume-val" class="oneui-slider-readout">100%</span>
+            </div>
+            <input id="stream-volume-slider" class="oneui-slider" tabindex="-1" type="range" min="0" max="100" step="5" value="100" aria-label="Stream Volume">
+          </div>
+
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="1" data-row-kind="segment">
+            <div class="setting-info">
+              <span class="setting-label">Audio Channels</span>
+              <span class="setting-sub">Opus surround channel layout for TV soundbars &amp; eARC</span>
+            </div>
+            <div class="oneui-segment" data-segment="audioChannels" role="radiogroup" aria-label="Audio Channels">
+              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="2">Stereo</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="6">5.1 Surround</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="8">7.1 Surround</button>
+            </div>
+          </div>
+
+          <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="2" data-row-kind="switch">
             <div class="setting-info">
               <span class="setting-label">Play Audio on PC</span>
               <span class="setting-sub">Keep audio playing on the Windows host speakers alongside the TV</span>
             </div>
-            <button id="host-audio-switch" class="oneui-switch focusable" type="button" role="switch" aria-checked="false" aria-label="Play Audio on PC">
+            <button id="host-audio-switch" class="oneui-switch" tabindex="-1" type="button" role="switch" aria-checked="false" aria-label="Play Audio on PC">
               <span class="oneui-switch-thumb"></span>
             </button>
-          </div>
-          <div class="setting-card setting-card-readonly">
-            <div class="setting-info">
-              <span class="setting-label">Audio Pipeline</span>
-              <span class="setting-sub">Independent A/V sync stream for low-latency WebRTC playback</span>
-            </div>
-            <span class="setting-readout">Stereo 48 kHz Opus</span>
           </div>
         </section>
 
         <!-- Connection Panel -->
         <section class="settings-panel" data-settings-panel="connection" hidden aria-label="Connection settings">
-          <div class="setting-card setting-card-readonly">
+          <div class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="0" data-row-kind="readonly">
             <div class="setting-info"><span class="setting-label">Active Host</span></div>
             <span id="connection-gateway-name" class="setting-readout">-</span>
           </div>
-          <div class="setting-card setting-card-readonly">
+          <div class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="1" data-row-kind="readonly">
             <div class="setting-info"><span class="setting-label">Endpoint</span></div>
             <span id="connection-gateway-address" class="setting-readout">-</span>
           </div>
-          <div class="setting-card setting-card-readonly">
+          <div class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="2" data-row-kind="readonly">
             <div class="setting-info"><span class="setting-label">Transport Backend</span></div>
             <span id="connection-sunshine-state" class="setting-readout">-</span>
           </div>
-          <div class="setting-card setting-card-readonly">
+          <div class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="3" data-row-kind="readonly">
             <div class="setting-info"><span class="setting-label">WebRTC State</span></div>
             <span id="connection-webrtc-state" class="setting-readout">Idle</span>
           </div>
@@ -271,23 +346,23 @@
 
         <!-- About Panel -->
         <section class="settings-panel" data-settings-panel="about" hidden aria-label="About VoidLink-Tizen">
-          <div class="setting-card setting-card-readonly">
+          <div class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="0" data-row-kind="readonly">
             <div class="setting-info"><span class="setting-label">Application</span></div>
             <span class="setting-readout">VoidLink-Tizen</span>
           </div>
-          <div class="setting-card setting-card-readonly">
+          <div class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="1" data-row-kind="readonly">
             <div class="setting-info"><span class="setting-label">Version</span></div>
             <span id="app-version" class="setting-readout">0.4.0</span>
           </div>
-          <div class="setting-card setting-card-readonly">
+          <div class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="2" data-row-kind="readonly">
             <div class="setting-info"><span class="setting-label">Design System</span></div>
             <span class="setting-readout">One UI Tizen 2026 × VoidLink TV</span>
           </div>
-          <div class="setting-card setting-card-readonly">
+          <div class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="3" data-row-kind="readonly">
             <div class="setting-info"><span class="setting-label">Primary Transport</span></div>
             <span class="setting-readout">Vibepollo Native WebRTC (:47990)</span>
           </div>
-          <div class="setting-card setting-card-readonly">
+          <div class="setting-card setting-card-readonly setting-row focusable" tabindex="0" data-setting-row-index="4" data-row-kind="readonly">
             <div class="setting-info"><span class="setting-label">Secondary Transport</span></div>
             <span class="setting-readout">WS 8000 (tsoas v1 / OpenstreamCo v2)</span>
           </div>
@@ -322,17 +397,27 @@
     <!-- Optional Gamepad Visual Feedback Overlay (hidden by default) -->
     <div id="gamepad-visual-overlay" class="gamepad-visual-overlay" hidden aria-hidden="true"></div>
 
-    <!-- 1 Hz Real-Time Telemetry HUD -->
+    <!-- 1 Hz Real-Time Telemetry HUD (Compact Pill or Detailed 2-Line Diagnostic) -->
     <aside id="hud-stats" class="hud-stats" hidden aria-label="1 Hz Telemetry HUD">
-      <dl>
-        <dt>Transport</dt><dd id="hud-path">-</dd>
-        <dt>Video</dt><dd id="hud-codec">-</dd>
-        <dt>Bitrate</dt><dd id="hud-bitrate">-</dd>
-        <dt>RTT / Jitter</dt><dd id="hud-rtt">-</dd>
-        <dt>FPS / Drops</dt><dd id="hud-fps">-</dd>
-        <dt>HW Decode</dt><dd id="hud-decode">-</dd>
-        <dt>Playout</dt><dd id="hud-playout">-</dd>
-      </dl>
+      <div id="hud-compact" class="hud-compact-pill" hidden>-- fps · -- ms · -- Mbps</div>
+      <div id="hud-detailed" class="hud-detailed-card" hidden>
+        <div class="hud-line">
+          <span class="hud-kv"><span class="hud-k">Video</span><strong id="hud-codec">-</strong></span>
+          <span class="hud-sep" aria-hidden="true">·</span>
+          <span class="hud-kv"><span class="hud-k">FPS</span><strong id="hud-fps">-</strong></span>
+          <span class="hud-sep" aria-hidden="true">·</span>
+          <span class="hud-kv"><span class="hud-k">RTT / Jitter</span><strong id="hud-rtt">-</strong></span>
+          <span class="hud-sep" aria-hidden="true">·</span>
+          <span class="hud-kv"><span class="hud-k">Bitrate</span><strong id="hud-bitrate">-</strong></span>
+        </div>
+        <div class="hud-line">
+          <span class="hud-kv"><span class="hud-k">Loss</span><strong id="hud-loss">-</strong></span>
+          <span class="hud-sep" aria-hidden="true">·</span>
+          <span class="hud-kv"><span class="hud-k">Decode</span><strong id="hud-decode">-</strong></span>
+          <span class="hud-sep" aria-hidden="true">·</span>
+          <span class="hud-kv"><span class="hud-k">Pacing</span><strong id="hud-pacing">-</strong></span>
+        </div>
+      </div>
     </aside>
 
     <!-- Compact Left Quick Settings Drawer (5 Live Essentials) -->

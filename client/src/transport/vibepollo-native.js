@@ -692,6 +692,11 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         ? Math.min(250, Math.max(5, Number(streamConfig.queueLimitMs) || 30))
         : Math.max(5, Math.min(33, Math.round(1000 / Math.max(30, Number(streamConfig.fps) || 60))));
 
+    const audioChannels =
+      Number(streamConfig.audioChannels) === 6 || Number(streamConfig.audioChannels) === 8
+        ? Number(streamConfig.audioChannels)
+        : 2;
+
     const createBody = {
       app_id: Number(app.id) || 0,
       resume: shouldResume,
@@ -704,7 +709,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
       encoded: true,
       video: true,
       audio: true,
-      audio_channels: 2,
+      audio_channels: audioChannels,
       audio_codec: "opus",
       host_audio: Boolean(streamConfig.playAudioOnPc),
       video_pacing_mode: pacingMode,
@@ -943,6 +948,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         mode: "vibepollo",
         profileStore: profileStore,
         getInputChannel: function () { return inputChannel; },
+        getRuntimeOptions: cb.getGamepadRuntimeOptions,
         isSuspended: cb.isInputSuspended,
         onToolboxChord: cb.onToolboxChord,
         onActivity: cb.onGamepadActivity,
@@ -958,6 +964,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
             cb.onStats(
               Object.assign({}, snapshot, {
                 transportPath: "Vibepollo Native",
+                pacingMode: pacingMode,
                 playoutDelayState: playoutDelayActive ? "0 ms ext" : "receiver hint",
               })
             );

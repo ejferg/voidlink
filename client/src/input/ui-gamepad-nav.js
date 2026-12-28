@@ -296,6 +296,8 @@ export function createUiGamepadNavigator(options) {
   const opts = options || {};
   const isUiActive = opts.isUiActive || function () { return true; };
   const isCaptureMode = opts.isCaptureMode || function () { return false; };
+  const onDirection = typeof opts.onDirection === "function" ? opts.onDirection : null;
+  const onConfirm = typeof opts.onConfirm === "function" ? opts.onConfirm : null;
   const onBack = opts.onBack || function () {};
   const onX = opts.onX || function () {};
   const onY = opts.onY || function () {};
@@ -393,11 +395,15 @@ export function createUiGamepadNavigator(options) {
         lastDir = dir;
         nextRepeatAt = now + INITIAL_REPEAT_MS;
         onActivity();
-        moveSpatialFocus(dir);
+        if (!onDirection || !onDirection(dir)) {
+          moveSpatialFocus(dir);
+        }
       } else if (now >= nextRepeatAt) {
         nextRepeatAt = now + REPEAT_MS;
         onActivity();
-        moveSpatialFocus(dir);
+        if (!onDirection || !onDirection(dir)) {
+          moveSpatialFocus(dir);
+        }
       }
     } else {
       lastDir = "";
@@ -406,8 +412,10 @@ export function createUiGamepadNavigator(options) {
     if (aDown && !prevA) {
       onActivity();
       const active = document.activeElement;
-      if (active && typeof active.click === "function") {
-        active.click();
+      if (!onConfirm || !onConfirm(active)) {
+        if (active && typeof active.click === "function") {
+          active.click();
+        }
       }
     } else if (bDown && !prevB) {
       onActivity();
@@ -445,7 +453,18 @@ export function createUiGamepadNavigator(options) {
     else if (ev.key === "ArrowRight" || ev.keyCode === 39) dir = "right";
     if (dir) {
       ev.preventDefault();
-      moveSpatialFocus(dir);
+      if (!onDirection || !onDirection(dir)) {
+        moveSpatialFocus(dir);
+      }
+      return;
+    }
+
+    if (
+      (ev.key === "Enter" || ev.keyCode === 13 || ev.key === " ") &&
+      onConfirm &&
+      onConfirm(active)
+    ) {
+      ev.preventDefault();
     }
   }
 

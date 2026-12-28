@@ -30,6 +30,7 @@ import {
   updatePickerTriggerLabel,
 } from "./voidlink-ui/index.js";
 import { hydrateDataIcons, renderIcon } from "./ui/icons.js";
+import { createSettingsNavigator } from "./ui/settings-nav.js";
 
 const PREFS_STORAGE_KEY = "voidlink.tizen.prefs.v2";
 const BACK_KEY_CODES = [10009, 27, 461];
@@ -42,7 +43,15 @@ const DEFAULT_PREFS = {
   bitrateKbps: 30000,
   videoPacingMode: "latency",
   queueLimitMs: 30,
-  showHud: false,
+  hudMode: "off", // "off" | "compact" | "detailed"
+  radialMenuDelayMs: 500, // 300..1200ms
+  stickDeadzonePct: 5, // 0..25%
+  stickMouseSpeed: 15, // 5..40
+  stickMouseCurve: "balanced", // "linear" | "balanced" | "precision"
+  multiController: true,
+  emulatedController: "xbox360", // "xbox360" | "dualshock4"
+  streamVolume: 100, // 0..100%
+  audioChannels: 2, // 2 | 6 | 8
   showGamepadOverlay: false,
   playAudioOnPc: false,
 };
@@ -179,13 +188,15 @@ function createApp() {
   const launchingStatus = document.getElementById("launching-status");
 
   const hudStats = document.getElementById("hud-stats");
-  const hudPath = document.getElementById("hud-path");
+  const hudCompact = document.getElementById("hud-compact");
+  const hudDetailed = document.getElementById("hud-detailed");
   const hudCodec = document.getElementById("hud-codec");
   const hudBitrate = document.getElementById("hud-bitrate");
   const hudRtt = document.getElementById("hud-rtt");
   const hudFps = document.getElementById("hud-fps");
+  const hudLoss = document.getElementById("hud-loss");
   const hudDecode = document.getElementById("hud-decode");
-  const hudPlayout = document.getElementById("hud-playout");
+  const hudPacing = document.getElementById("hud-pacing");
   const stickMouseBadge = document.getElementById("stick-mouse-badge");
 
   const quickDrawerEl = document.getElementById("quick-settings-drawer");
@@ -210,11 +221,21 @@ function createApp() {
   const bitrateSliderVal = document.getElementById("bitrate-slider-val");
   const queueLimitSlider = document.getElementById("queue-limit-slider");
   const queueLimitSliderVal = document.getElementById("queue-limit-slider-val");
+  const radialDelaySlider = document.getElementById("radial-delay-slider");
+  const radialDelayVal = document.getElementById("radial-delay-val");
+  const stickDeadzoneSlider = document.getElementById("stick-deadzone-slider");
+  const stickDeadzoneVal = document.getElementById("stick-deadzone-val");
+  const stickMouseSpeedSlider = document.getElementById("stick-mouse-speed-slider");
+  const stickMouseSpeedVal = document.getElementById("stick-mouse-speed-val");
+  const streamVolumeSlider = document.getElementById("stream-volume-slider");
+  const streamVolumeVal = document.getElementById("stream-volume-val");
   const hdrSwitch = document.getElementById("hdr-switch");
+  const multiControllerSwitch = document.getElementById("multi-controller-switch");
   const swapAbxySwitch = document.getElementById("swap-abxy-switch");
   const gamepadOverlaySwitch = document.getElementById("gamepad-overlay-switch");
   const hostAudioSwitch = document.getElementById("host-audio-switch");
   const openRemapperSettingsBtn = document.getElementById("open-remapper-settings-btn");
+  const controllerProfilesRow = document.getElementById("controller-profiles-row");
 
   const connHostName = document.getElementById("connection-gateway-name");
   const connHostAddr = document.getElementById("connection-gateway-address");
@@ -283,13 +304,15 @@ function createApp() {
   function loadPrefs() {
     try {
       const raw = storage ? storage.getItem(PREFS_STORAGE_KEY) : null;
-      if (raw) {
-        return Object.assign({}, DEFAULT_PREFS, JSON.parse(raw));
-      }
-      // Migrate v1 prefs if present
-      const legacyRaw = storage ? storage.getItem("voidlink.tizen.prefs.v1") : null;
-      if (legacyRaw) {
-        return Object.assign({}, DEFAULT_PREFS, JSON.parse(legacyRaw));
+      const legacyRaw = !raw && storage ? storage.getItem("voidlink.tizen.prefs.v1") : null;
+      const src = raw || legacyRaw;
+      if (src) {
+        const parsed = JSON.parse(src);
+        const merged = Object.assign({}, DEFAULT_PREFS, parsed);
+        if (!parsed.hudMode && parsed.showHud === true) {
+          merged.hudMode = "detailed";
+        }
+        return merged;
       }
     } catch (_err) {}
     return Object.assign({}, DEFAULT_PREFS);
@@ -361,13 +384,23 @@ function createApp() {
     profileStore: profileStore,
     picker: picker,
     onClose: function () {
+      const pad = firstConnectedGamepad();
+      const prof = profileStore.getProfile(pad ? pad.id : "default");
+      if (prof && typeof prof.innerDeadzone === "number" && isFinite(prof.innerDeadzone)) {
+        prefs.stickDeadzonePct = Math.min(25, Math.max(0, Math.round(prof.innerDeadzone * 100)));
+        savePrefs();
+      }
       syncSettingsUi();
       quickDrawer.updateState({ profileLabel: activeProfileLabel() });
       pcToolbox.updateState({ profileLabel: activeProfileLabel() });
       if (quickDrawer.isOpen()) {
         focusElementWithRing(quickDrawerEl.querySelector("#qd-profile-btn"));
       } else if (currentView === "settings" && !isStreaming) {
-        focusElementWithRing(openRemapperSettingsBtn);
+        if (controllerProfilesRow) {
+          settingsNav.focusRowControl(controllerProfilesRow, openRemapperSettingsBtn);
+        } else {
+          focusElementWithRing(openRemapperSettingsBtn);
+        }
       }
     },
     onCaptureStateChange: function (capturing) {
@@ -385,16 +418,37 @@ function createApp() {
     showToast("Stick-Mouse", next ? "Enabled (A=Left, B=Right, D-Pad=Scroll)" : "Disabled", false);
   }
 
+  function applyStreamVolume() {
+    const vol = Math.min(100, Math.max(0, Number(prefs.streamVolume) || 0));
+    try {
+      videoEl.volume = vol / 100;
+    } catch (_err) {}
+  }
+
+  function applyHudVisibility() {
+    const mode = prefs.hudMode || "off";
+    const active = isStreaming && mode !== "off";
+    hudStats.hidden = !active;
+    if (hudCompact) hudCompact.hidden = !(active && mode === "compact");
+    if (hudDetailed) hudDetailed.hidden = !(active && mode === "detailed");
+  }
+
   function toggleHudAction() {
-    prefs.showHud = !prefs.showHud;
+    if (prefs.hudMode === "off") prefs.hudMode = "compact";
+    else if (prefs.hudMode === "compact") prefs.hudMode = "detailed";
+    else prefs.hudMode = "off";
     savePrefs();
-    if (isStreaming) {
-      hudStats.hidden = !prefs.showHud;
-    }
-    quickDrawer.updateState({ showHud: prefs.showHud });
-    pcToolbox.updateState({ showHud: prefs.showHud });
-    radialMenu.updateState({ showHud: prefs.showHud });
+    applyHudVisibility();
+    const isOn = prefs.hudMode !== "off";
+    quickDrawer.updateState({ showHud: isOn });
+    pcToolbox.updateState({ showHud: isOn });
+    radialMenu.updateState({ showHud: isOn });
     syncSettingsUi();
+    showToast(
+      "Telemetry HUD",
+      prefs.hudMode === "compact" ? "Compact" : prefs.hudMode === "detailed" ? "Detailed" : "Off",
+      false
+    );
   }
 
   function toggleAudioMuteAction() {
@@ -527,7 +581,7 @@ function createApp() {
     radialMenu.open({
       mode: "stream",
       stickMouse: stickMouseActive,
-      showHud: prefs.showHud,
+      showHud: prefs.hudMode !== "off",
       appTitle: activeStreamApp ? activeStreamApp.title : "Stream",
     });
   }
@@ -545,7 +599,7 @@ function createApp() {
         videoPacingMode: prefs.videoPacingMode,
       },
       {
-        showHud: prefs.showHud,
+        showHud: prefs.hudMode !== "off",
         audioMuted: Boolean(videoEl.muted),
         profileLabel: activeProfileLabel(),
         appTitle: activeStreamApp ? activeStreamApp.title : "Stream",
@@ -559,13 +613,13 @@ function createApp() {
   function openPcToolbox() {
     if (!isStreaming) return;
     pcToolbox.open({
-      showHud: prefs.showHud,
+      showHud: prefs.hudMode !== "off",
       profileLabel: activeProfileLabel(),
       appTitle: activeStreamApp ? activeStreamApp.title : "Stream",
     });
   }
 
-  function updateControlHints() {
+  function updateControlHints(focusedSettingsRow) {
     if (!controlHintsEl) return;
     if (currentView === "hosts") {
       controlHintsEl.innerHTML =
@@ -579,10 +633,36 @@ function createApp() {
         '<span class="hint-chip"><kbd>X</kbd><span>Quit App</span></span>' +
         '<span class="hint-chip"><kbd>RT</kbd><span>Radial Menu</span></span>';
     } else {
-      controlHintsEl.innerHTML =
-        '<span class="hint-chip"><kbd>A</kbd><span>Toggle</span></span>' +
-        '<span class="hint-chip"><kbd>L / R</kbd><span>Adjust</span></span>' +
-        '<span class="hint-chip"><kbd>B</kbd><span>Back</span></span>';
+      const kind = focusedSettingsRow ? focusedSettingsRow.getAttribute("data-row-kind") : "";
+      const roAction = focusedSettingsRow ? focusedSettingsRow.getAttribute("data-readonly-action") : "";
+      if (kind === "segment") {
+        controlHintsEl.innerHTML =
+          '<span class="hint-chip"><kbd>L / R</kbd><span>Choose</span></span>' +
+          '<span class="hint-chip"><kbd>A</kbd><span>Select</span></span>' +
+          '<span class="hint-chip"><kbd>B</kbd><span>Back</span></span>';
+      } else if (kind === "slider") {
+        controlHintsEl.innerHTML =
+          '<span class="hint-chip"><kbd>L / R</kbd><span>Adjust</span></span>' +
+          '<span class="hint-chip"><kbd>B</kbd><span>Back</span></span>';
+      } else if (kind === "switch" || kind === "action") {
+        controlHintsEl.innerHTML =
+          '<span class="hint-chip"><kbd>A</kbd><span>' + (kind === "action" ? "Open" : "Toggle") + "</span></span>" +
+          '<span class="hint-chip"><kbd>Left</kbd><span>Categories</span></span>' +
+          '<span class="hint-chip"><kbd>B</kbd><span>Back</span></span>';
+      } else if (kind === "readonly") {
+        controlHintsEl.innerHTML =
+          (roAction === "refresh-controller"
+            ? '<span class="hint-chip"><kbd>A</kbd><span>Refresh</span></span>'
+            : "") +
+          '<span class="hint-chip"><kbd>Up / Down</kbd><span>Navigate</span></span>' +
+          '<span class="hint-chip"><kbd>Left</kbd><span>Categories</span></span>' +
+          '<span class="hint-chip"><kbd>B</kbd><span>Back</span></span>';
+      } else {
+        controlHintsEl.innerHTML =
+          '<span class="hint-chip"><kbd>Up / Down</kbd><span>Category</span></span>' +
+          '<span class="hint-chip"><kbd>Right / A</kbd><span>Open</span></span>' +
+          '<span class="hint-chip"><kbd>B</kbd><span>Exit</span></span>';
+      }
     }
   }
 
@@ -636,6 +716,9 @@ function createApp() {
       return;
     }
     if (currentView === "settings") {
+      if (settingsNav.handleBack()) {
+        return;
+      }
       setView(previousView || "hosts", false);
       return;
     }
@@ -670,6 +753,31 @@ function createApp() {
     }
   }
 
+  const settingsNav = createSettingsNavigator({
+    settingsScreen: settingsScreen,
+    topBackButton: topBackButton,
+    isSettingsActive: function () {
+      return currentView === "settings" && !isStreaming && !isLaunching && !isOverlayOpen();
+    },
+    onCategoryChanged: function (tabId) {
+      activeSettingsCategory = tabId;
+    },
+    onRowFocusChange: function (rowEl) {
+      if (currentView === "settings") {
+        updateControlHints(rowEl);
+      }
+    },
+    onRefreshController: function () {
+      const pad = firstConnectedGamepad();
+      syncSettingsUi();
+      showToast(
+        "Controller Status",
+        pad ? pad.id : "No controller detected — press any button on your gamepad.",
+        false
+      );
+    },
+  });
+
   const uiGamepadNav = createUiGamepadNavigator({
     isUiActive: function () {
       if (radialMenu.isOpen()) return false;
@@ -686,6 +794,12 @@ function createApp() {
     },
     isCaptureMode: function () {
       return remapperCaptureActive;
+    },
+    onDirection: function (dir) {
+      return settingsNav.handleDirection(dir);
+    },
+    onConfirm: function (activeEl) {
+      return settingsNav.handleConfirm(activeEl);
     },
     onBack: handleBackAction,
     onX: handleGamepadX,
@@ -738,10 +852,10 @@ function createApp() {
     updateControlHints();
 
     if (isStreaming) {
-      hudStats.hidden = !prefs.showHud;
+      applyHudVisibility();
       stickMouseBadge.hidden = !stickMouseActive;
     } else {
-      hudStats.hidden = true;
+      applyHudVisibility();
       stickMouseBadge.hidden = true;
       stickMouseActive = false;
       playbackPrompt.hidden = true;
@@ -757,8 +871,7 @@ function createApp() {
       const first = applicationsGrid.querySelector(".focusable") || topBackButton;
       if (first) focusElementWithRing(first);
     } else if (view === "settings") {
-      const selCat = settingsScreen.querySelector(".settings-category.is-selected");
-      if (selCat) focusElementWithRing(selCat);
+      settingsNav.selectCategory(activeSettingsCategory || "video", "tab");
     }
   }
 
@@ -1286,7 +1399,10 @@ function createApp() {
       else if (key === "fps") currentVal = String(prefs.fps);
       else if (key === "codec") currentVal = prefs.codec;
       else if (key === "videoPacingMode") currentVal = prefs.videoPacingMode;
-      else if (key === "showHud") currentVal = prefs.showHud ? "on" : "off";
+      else if (key === "hudMode") currentVal = prefs.hudMode || "off";
+      else if (key === "stickMouseCurve") currentVal = prefs.stickMouseCurve || "balanced";
+      else if (key === "emulatedController") currentVal = prefs.emulatedController || "xbox360";
+      else if (key === "audioChannels") currentVal = String(prefs.audioChannels || 2);
 
       const btns = group.querySelectorAll(".oneui-seg-btn");
       for (let i = 0; i < btns.length; i += 1) {
@@ -1309,9 +1425,36 @@ function createApp() {
       updateSliderTrackFill(queueLimitSlider);
       if (queueLimitSliderVal) queueLimitSliderVal.textContent = String(ms) + " ms";
     }
+    if (radialDelaySlider) {
+      const delayMs = Math.min(1200, Math.max(300, Number(prefs.radialMenuDelayMs) || 500));
+      radialDelaySlider.value = String(delayMs);
+      updateSliderTrackFill(radialDelaySlider);
+      if (radialDelayVal) radialDelayVal.textContent = (delayMs / 1000).toFixed(1) + "s";
+    }
+    if (stickDeadzoneSlider) {
+      const dzPct = Math.min(25, Math.max(0, Math.round(Number(prefs.stickDeadzonePct))));
+      stickDeadzoneSlider.value = String(isFinite(dzPct) ? dzPct : 5);
+      updateSliderTrackFill(stickDeadzoneSlider);
+      if (stickDeadzoneVal) stickDeadzoneVal.textContent = String(stickDeadzoneSlider.value) + "%";
+    }
+    if (stickMouseSpeedSlider) {
+      const spd = Math.min(40, Math.max(5, Math.round(Number(prefs.stickMouseSpeed) || 15)));
+      stickMouseSpeedSlider.value = String(spd);
+      updateSliderTrackFill(stickMouseSpeedSlider);
+      if (stickMouseSpeedVal) stickMouseSpeedVal.textContent = String(spd);
+    }
+    if (streamVolumeSlider) {
+      const vol = Math.min(100, Math.max(0, Math.round(Number(prefs.streamVolume))));
+      streamVolumeSlider.value = String(isFinite(vol) ? vol : 100);
+      updateSliderTrackFill(streamVolumeSlider);
+      if (streamVolumeVal) streamVolumeVal.textContent = String(streamVolumeSlider.value) + "%";
+    }
 
     // Capsule switches
     if (hdrSwitch) hdrSwitch.setAttribute("aria-checked", prefs.hdr ? "true" : "false");
+    if (multiControllerSwitch) {
+      multiControllerSwitch.setAttribute("aria-checked", prefs.multiController !== false ? "true" : "false");
+    }
     if (gamepadOverlaySwitch) {
       gamepadOverlaySwitch.setAttribute("aria-checked", prefs.showGamepadOverlay ? "true" : "false");
     }
@@ -1332,33 +1475,54 @@ function createApp() {
       inputControllerName.textContent = padNow ? padNow.id : "Not connected";
     }
 
+    applyStreamVolume();
     updateConnectionInfoUi();
   }
 
   function updateHud(stats) {
-    if (!stats || hudStats.hidden) return;
-    hudPath.textContent = stats.transportPath || "-";
-    hudCodec.textContent =
-      (stats.codec || "-") +
-      (stats.width && stats.height ? " " + stats.width + "×" + stats.height : "");
-    hudBitrate.textContent =
-      stats.bitrateMbps !== null ? stats.bitrateMbps.toFixed(1) + " Mbps" : "-";
-    hudRtt.textContent =
-      (stats.rttMs !== null ? stats.rttMs.toFixed(1) + " ms" : "-") +
-      " / " +
-      (stats.jitterMs !== null ? stats.jitterMs.toFixed(1) + " ms" : "-");
-    hudFps.textContent =
-      (stats.fps !== null ? Math.round(stats.fps) + " fps" : "-") +
-      " (" +
-      String(stats.framesDropped || 0) +
-      " drop)";
-    hudDecode.textContent =
-      stats.decodeTimeMs !== null ? stats.decodeTimeMs.toFixed(2) + " ms" : "-";
-    hudPlayout.textContent = stats.playoutDelayState || "-";
+    if (!stats || hudStats.hidden || prefs.hudMode === "off") return;
+    const rawFps = typeof stats.decodedFps === "number" ? stats.decodedFps : stats.fps;
+    const fpsStr = typeof rawFps === "number" && isFinite(rawFps) ? String(Math.round(rawFps)) : "--";
+    const rttStr =
+      typeof stats.rttMs === "number" && isFinite(stats.rttMs) ? stats.rttMs.toFixed(1) : "--";
+    const jitterStr =
+      typeof stats.jitterMs === "number" && isFinite(stats.jitterMs) ? stats.jitterMs.toFixed(1) : "--";
+    const bitrateStr =
+      typeof stats.bitrateMbps === "number" && isFinite(stats.bitrateMbps)
+        ? stats.bitrateMbps.toFixed(1)
+        : "--";
+
+    if (hudCompact) {
+      hudCompact.textContent = fpsStr + " fps · " + rttStr + " ms · " + bitrateStr + " Mbps";
+    }
+
+    if (prefs.hudMode === "detailed") {
+      const codecClean = stats.codec ? String(stats.codec).replace(/^video\//i, "") : "-";
+      const w = stats.frameWidth || stats.width;
+      const h = stats.frameHeight || stats.height;
+      if (hudCodec) hudCodec.textContent = codecClean + (w && h ? " " + String(w) + "×" + String(h) : "");
+      if (hudFps) hudFps.textContent = fpsStr + " (" + String(stats.framesDropped || 0) + " drop)";
+      if (hudRtt) hudRtt.textContent = rttStr + " / " + jitterStr + " ms";
+      if (hudBitrate) hudBitrate.textContent = bitrateStr + " Mbps";
+      if (hudLoss) {
+        hudLoss.textContent =
+          typeof stats.packetLossPct === "number" && isFinite(stats.packetLossPct)
+            ? stats.packetLossPct.toFixed(2) + "%"
+            : "0.00%";
+      }
+      if (hudDecode) {
+        hudDecode.textContent =
+          typeof stats.decodeTimeMs === "number" && isFinite(stats.decodeTimeMs)
+            ? stats.decodeTimeMs.toFixed(2) + " ms"
+            : "-";
+      }
+      if (hudPacing) hudPacing.textContent = String(stats.pacingMode || prefs.videoPacingMode || "latency");
+    }
   }
 
   async function tryPlayVideo() {
     videoEl.muted = false;
+    applyStreamVolume();
     try {
       await videoEl.play();
       playbackPrompt.hidden = true;
@@ -1389,6 +1553,7 @@ function createApp() {
       bitrateKbps: Number(prefs.bitrateKbps) || 30000,
       videoPacingMode: prefs.videoPacingMode || "latency",
       queueLimitMs: Number(prefs.queueLimitMs) || 30,
+      audioChannels: Number(prefs.audioChannels) || 2,
       playAudioOnPc: Boolean(prefs.playAudioOnPc),
       resume: opts.resume !== undefined ? Boolean(opts.resume) : Boolean(app.running),
       forceLaunch: Boolean(opts.forceLaunch),
@@ -1397,6 +1562,16 @@ function createApp() {
     let notifiedDisplayWait = false;
     try {
       await activeTransport.startSession(app, streamConfig, {
+        getGamepadRuntimeOptions: function () {
+          return {
+            radialMenuDelayMs: Number(prefs.radialMenuDelayMs) || 500,
+            stickMouseSpeed: Number(prefs.stickMouseSpeed) || 15,
+            stickMouseCurve: prefs.stickMouseCurve || "balanced",
+            multiController: prefs.multiController !== false,
+            emulatedController: prefs.emulatedController || "xbox360",
+            stickDeadzone: (Number(prefs.stickDeadzonePct) || 0) / 100,
+          };
+        },
         onStatus: function (phase, text) {
           launchingStatus.textContent = text || "Connecting…";
           if (phase === "waiting-display" && !notifiedDisplayWait) {
@@ -1573,23 +1748,7 @@ function createApp() {
     closeSoftKeyboard();
   });
 
-  // Wire 2-Column Settings Category Rail
-  const categoryButtons = settingsScreen.querySelectorAll(".settings-category");
-  const settingsPanels = settingsScreen.querySelectorAll(".settings-panel");
-  for (let i = 0; i < categoryButtons.length; i += 1) {
-    (function (btn) {
-      btn.addEventListener("click", function () {
-        activeSettingsCategory = btn.getAttribute("data-category") || "video";
-        for (let j = 0; j < categoryButtons.length; j += 1) {
-          categoryButtons[j].classList.toggle("is-selected", categoryButtons[j] === btn);
-        }
-        for (let k = 0; k < settingsPanels.length; k += 1) {
-          settingsPanels[k].hidden =
-            settingsPanels[k].getAttribute("data-settings-panel") !== activeSettingsCategory;
-        }
-      });
-    })(categoryButtons[i]);
-  }
+  // 2-Column Settings Category Rail is wired by settingsNav (createSettingsNavigator).
 
   // Wire One UI Segmented Pill Selectors in Settings
   const allSegGroups = settingsScreen.querySelectorAll(".oneui-segment[data-segment]");
@@ -1605,7 +1764,12 @@ function createApp() {
             else if (key === "fps") prefs.fps = Number(val) || 60;
             else if (key === "codec") prefs.codec = val;
             else if (key === "videoPacingMode") prefs.videoPacingMode = val;
-            else if (key === "showHud") prefs.showHud = val === "on";
+            else if (key === "hudMode") {
+              prefs.hudMode = val;
+              applyHudVisibility();
+            } else if (key === "stickMouseCurve") prefs.stickMouseCurve = val;
+            else if (key === "emulatedController") prefs.emulatedController = val;
+            else if (key === "audioChannels") prefs.audioChannels = Number(val) || 2;
             savePrefs();
             syncSettingsUi();
           });
@@ -1631,12 +1795,68 @@ function createApp() {
     savePrefs();
   });
 
+  if (radialDelaySlider) {
+    radialDelaySlider.addEventListener("input", function () {
+      const ms = Number(radialDelaySlider.value) || 500;
+      prefs.radialMenuDelayMs = ms;
+      if (radialDelayVal) radialDelayVal.textContent = (ms / 1000).toFixed(1) + "s";
+      updateSliderTrackFill(radialDelaySlider);
+      savePrefs();
+    });
+  }
+
+  if (stickDeadzoneSlider) {
+    stickDeadzoneSlider.addEventListener("input", function () {
+      const pct = Math.min(25, Math.max(0, Number(stickDeadzoneSlider.value) || 0));
+      prefs.stickDeadzonePct = pct;
+      if (stickDeadzoneVal) stickDeadzoneVal.textContent = String(pct) + "%";
+      updateSliderTrackFill(stickDeadzoneSlider);
+      // Sync innerDeadzone directly with the active controller profile
+      const pad = firstConnectedGamepad();
+      const id = pad ? pad.id : "default";
+      const cur = profileStore.getProfile(id);
+      if (cur) {
+        profileStore.setProfile(id, Object.assign({}, cur, { innerDeadzone: pct / 100 }));
+      }
+      savePrefs();
+    });
+  }
+
+  if (stickMouseSpeedSlider) {
+    stickMouseSpeedSlider.addEventListener("input", function () {
+      const spd = Math.min(40, Math.max(5, Number(stickMouseSpeedSlider.value) || 15));
+      prefs.stickMouseSpeed = spd;
+      if (stickMouseSpeedVal) stickMouseSpeedVal.textContent = String(spd);
+      updateSliderTrackFill(stickMouseSpeedSlider);
+      savePrefs();
+    });
+  }
+
+  if (streamVolumeSlider) {
+    streamVolumeSlider.addEventListener("input", function () {
+      const vol = Math.min(100, Math.max(0, Number(streamVolumeSlider.value) || 0));
+      prefs.streamVolume = vol;
+      if (streamVolumeVal) streamVolumeVal.textContent = String(vol) + "%";
+      updateSliderTrackFill(streamVolumeSlider);
+      applyStreamVolume();
+      savePrefs();
+    });
+  }
+
   // Wire One UI Capsule Switches in Settings
   hdrSwitch.addEventListener("click", function () {
     prefs.hdr = !prefs.hdr;
     savePrefs();
     syncSettingsUi();
   });
+
+  if (multiControllerSwitch) {
+    multiControllerSwitch.addEventListener("click", function () {
+      prefs.multiController = !(prefs.multiController !== false);
+      savePrefs();
+      syncSettingsUi();
+    });
+  }
 
   swapAbxySwitch.addEventListener("click", function () {
     const pad = firstConnectedGamepad();

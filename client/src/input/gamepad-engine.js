@@ -166,19 +166,30 @@ export function detectControllerType(id) {
 
 /**
  * Computes smooth non-linear pointer delta (normalized screen units/sec)
- * from a deadzoned stick vector [-1..1] using a VoidLink-inspired velocity curve.
+ * from a deadzoned stick vector [-1..1] using configurable speed (5..40, default 15)
+ * and acceleration curve ("linear"=1.0, "balanced"=1.6, "precision"=2.0).
  */
-export function computeStickMouseVelocity(x, y, speedMultiplier) {
+export function computeStickMouseVelocity(x, y, speedSetting, curveMode) {
   const mag = Math.min(1, Math.sqrt(x * x + y * y));
   if (mag <= 0.001) {
     return { vx: 0, vy: 0 };
   }
-  // Smooth fine-aim floor + cubic ramp for fast cross-screen traversal.
-  const speed = (typeof speedMultiplier === "number" && isFinite(speedMultiplier) ? speedMultiplier : 1.0);
-  const curve = (0.14 * mag + 0.86 * Math.pow(mag, 2.4)) * 0.72 * speed;
+  let speedMul = 1.0;
+  if (typeof speedSetting === "number" && isFinite(speedSetting)) {
+    // Support both new 5..40 scale (15 = 1.0x) and legacy 0.4..2.5 multiplier
+    speedMul = speedSetting > 3.5 ? speedSetting / 15 : speedSetting;
+  }
+  const exp =
+    curveMode === "linear"
+      ? 1.0
+      : curveMode === "precision"
+        ? 2.0
+        : 1.6;
+  const curvedMag = Math.pow(mag, exp);
+  const velocity = (0.08 * mag + 0.92 * curvedMag) * 0.72 * speedMul;
   return {
-    vx: (x / mag) * curve,
-    vy: (y / mag) * curve,
+    vx: (x / mag) * velocity,
+    vy: (y / mag) * velocity,
   };
 }
 
@@ -248,12 +259,49 @@ export function createGamepadEngine(options) {
   const onActivity = opts.onActivity || function () {};
   const onControllerChange = opts.onControllerChange || function () {};
   const onStickMouseChange = opts.onStickMouseChange || function () {};
+  const getRuntimeOptions =
+    typeof opts.getRuntimeOptions === "function"
+      ? opts.getRuntimeOptions
+      : function () { return {}; };
 
   let pollTimer = null;
   let running = false;
   let chordStartAt = 0;
   let chordFired = false;
   let lastPollTime = 0;
+  let lastEmulatedType = "";
+
+  function readRuntimeOpts() {
+    const rt = getRuntimeOptions() || {};
+    const holdMs =
+      typeof rt.radialMenuDelayMs === "number" && isFinite(rt.radialMenuDelayMs)
+        ? Math.min(1200, Math.max(300, rt.radialMenuDelayMs))
+        : CHORD_HOLD_MS;
+    const speedLevel =
+      typeof rt.stickMouseSpeed === "number" && isFinite(rt.stickMouseSpeed)
+        ? Math.min(40, Math.max(5, rt.stickMouseSpeed))
+        : 15;
+    const curveMode =
+      rt.stickMouseCurve === "linear" || rt.stickMouseCurve === "precision"
+        ? rt.stickMouseCurve
+        : "balanced";
+    const multiController = rt.multiController !== false;
+    const emulatedController = rt.emulatedController === "dualshock4" ? "dualshock4" : "xbox360";
+    const emulatedGamepadType = emulatedController === "dualshock4" ? 2 : 1;
+    const stickDeadzoneOverride =
+      typeof rt.stickDeadzone === "number" && isFinite(rt.stickDeadzone)
+        ? Math.min(0.25, Math.max(0, rt.stickDeadzone))
+        : null;
+    return {
+      holdMs: holdMs,
+      speedLevel: speedLevel,
+      curveMode: curveMode,
+      multiController: multiController,
+      emulatedController: emulatedController,
+      emulatedGamepadType: emulatedGamepadType,
+      stickDeadzoneOverride: stickDeadzoneOverride,
+    };
+  }
 
   // Stick-Mouse state (Vibepollo native "input" channel)
   let stickMouseEnabled = false;
@@ -398,14 +446,18 @@ export function createGamepadEngine(options) {
     }
   }
 
-  function processStickMouse(pad, profile, now, dtSec) {
+  function processStickMouse(pad, profile, now, dtSec, rtOpts) {
     const ch = getInputChannel();
     if (!ch || ch.readyState !== "open") return;
     const ax = profile.axisMap;
-    const lx = applyDeadzoneRange(readAxis(pad, ax.lsX), profile.innerDeadzone, profile.outerDeadzone);
-    const ly = applyDeadzoneRange(readAxis(pad, ax.lsY) * (ax.invertLsY ? -1 : 1), profile.innerDeadzone, profile.outerDeadzone);
-    const rx = applyDeadzoneRange(readAxis(pad, ax.rsX), profile.innerDeadzone, profile.outerDeadzone);
-    const ry = applyDeadzoneRange(readAxis(pad, ax.rsY) * (ax.invertRsY ? -1 : 1), profile.innerDeadzone, profile.outerDeadzone);
+    const innerDz =
+      rtOpts && typeof rtOpts.stickDeadzoneOverride === "number"
+        ? rtOpts.stickDeadzoneOverride
+        : profile.innerDeadzone;
+    const lx = applyDeadzoneRange(readAxis(pad, ax.lsX), innerDz, profile.outerDeadzone);
+    const ly = applyDeadzoneRange(readAxis(pad, ax.lsY) * (ax.invertLsY ? -1 : 1), innerDz, profile.outerDeadzone);
+    const rx = applyDeadzoneRange(readAxis(pad, ax.rsX), innerDz, profile.outerDeadzone);
+    const ry = applyDeadzoneRange(readAxis(pad, ax.rsY) * (ax.invertRsY ? -1 : 1), innerDz, profile.outerDeadzone);
 
     let sx = 0;
     let sy = 0;
@@ -420,7 +472,11 @@ export function createGamepadEngine(options) {
     }
 
     const mods = { alt: false, ctrl: false, shift: false, meta: false };
-    const vel = computeStickMouseVelocity(sx, sy, profile.stickMouseSpeed);
+    const effectiveSpeed =
+      rtOpts && typeof rtOpts.speedLevel === "number"
+        ? rtOpts.speedLevel * (profile.stickMouseSpeed || 1.0)
+        : profile.stickMouseSpeed;
+    const vel = computeStickMouseVelocity(sx, sy, effectiveSpeed, rtOpts ? rtOpts.curveMode : "balanced");
     if (vel.vx !== 0 || vel.vy !== 0) {
       cursorX = Math.min(1, Math.max(0, cursorX + vel.vx * dtSec));
       cursorY = Math.min(1, Math.max(0, cursorY + vel.vy * dtSec));
@@ -479,6 +535,15 @@ export function createGamepadEngine(options) {
     const now = performance.now();
     const dtSec = lastPollTime > 0 ? Math.min(0.05, Math.max(0.001, (now - lastPollTime) / 1000)) : POLL_INTERVAL_MS / 1000;
     lastPollTime = now;
+    const rtOpts = readRuntimeOpts();
+    if (lastEmulatedType && lastEmulatedType !== rtOpts.emulatedController) {
+      tracked.forEach(function (r) {
+        r.type = rtOpts.emulatedGamepadType;
+        r.announced = false;
+      });
+    }
+    lastEmulatedType = rtOpts.emulatedController;
+
     let changedCount = false;
     let anyChordHeld = false;
 
@@ -489,7 +554,7 @@ export function createGamepadEngine(options) {
 
       let rec = tracked.get(pad.index);
       if (!rec) {
-        const type = detectControllerType(pad.id);
+        const type = rtOpts.emulatedGamepadType || detectControllerType(pad.id);
         let supportedButtons = 0;
         for (let m = 0; m < LIMELIGHT_KEYS.length; m += 1) {
           supportedButtons |= LIMELIGHT_KEYS[m][1];
@@ -497,7 +562,7 @@ export function createGamepadEngine(options) {
         const capabilities = pad.buttons && pad.buttons.length > 6 ? 0x01 : 0;
         rec = {
           browserIndex: pad.index,
-          slot: Math.min(15, tracked.size),
+          slot: Math.min(3, tracked.size),
           id: pad.id || "Gamepad " + String(pad.index),
           mapping: pad.mapping || "standard",
           buttonCount: pad.buttons ? pad.buttons.length : 0,
@@ -517,12 +582,23 @@ export function createGamepadEngine(options) {
         changedCount = true;
       }
 
+      rec.type = rtOpts.emulatedGamepadType;
       const profile = getCachedProfile(rec);
 
-      // Long-press Start (500ms) OR Start + Select (500ms) opens/closes the in-stream Radial Menu.
+      // Multi-Controller Mode: when OFF, only slot 0 (P1) forwards controller packets.
+      if (!rtOpts.multiController && rec.slot > 0) {
+        if (rec.announced) {
+          disconnectController(rec);
+          rec.announced = false;
+          rec.connected = true;
+        }
+        continue;
+      }
+
+      // Long-press Start (configurable 0.3s-1.2s) OR Start + Select opens/closes Radial Menu.
       const startHeld = readButtonPressed(pad, profile.buttonMap.START);
       const backHeld = readButtonPressed(pad, profile.buttonMap.BACK);
-      if (startHeld || (startHeld && backHeld)) {
+      if (rec.slot === 0 && (startHeld || (startHeld && backHeld))) {
         anyChordHeld = true;
       }
 
@@ -532,7 +608,7 @@ export function createGamepadEngine(options) {
 
       if (stickMouseEnabled && mode === "vibepollo") {
         if (rec.slot === 0) {
-          processStickMouse(pad, profile, now, dtSec);
+          processStickMouse(pad, profile, now, dtSec, rtOpts);
         }
         continue;
       }
@@ -545,10 +621,14 @@ export function createGamepadEngine(options) {
       }
 
       const ax = profile.axisMap;
-      const rawLsX = applyDeadzoneRange(readAxis(pad, ax.lsX), profile.innerDeadzone, profile.outerDeadzone);
-      const rawLsY = applyDeadzoneRange(readAxis(pad, ax.lsY) * (ax.invertLsY ? -1 : 1), profile.innerDeadzone, profile.outerDeadzone);
-      const rawRsX = applyDeadzoneRange(readAxis(pad, ax.rsX), profile.innerDeadzone, profile.outerDeadzone);
-      const rawRsY = applyDeadzoneRange(readAxis(pad, ax.rsY) * (ax.invertRsY ? -1 : 1), profile.innerDeadzone, profile.outerDeadzone);
+      const innerDz =
+        typeof rtOpts.stickDeadzoneOverride === "number"
+          ? rtOpts.stickDeadzoneOverride
+          : profile.innerDeadzone;
+      const rawLsX = applyDeadzoneRange(readAxis(pad, ax.lsX), innerDz, profile.outerDeadzone);
+      const rawLsY = applyDeadzoneRange(readAxis(pad, ax.lsY) * (ax.invertLsY ? -1 : 1), innerDz, profile.outerDeadzone);
+      const rawRsX = applyDeadzoneRange(readAxis(pad, ax.rsX), innerDz, profile.outerDeadzone);
+      const rawRsY = applyDeadzoneRange(readAxis(pad, ax.rsY) * (ax.invertRsY ? -1 : 1), innerDz, profile.outerDeadzone);
       const ltVal = readButtonValue(pad, profile.buttonMap.LT);
       const rtVal = readButtonValue(pad, profile.buttonMap.RT);
 
@@ -629,7 +709,7 @@ export function createGamepadEngine(options) {
     if (anyChordHeld) {
       if (chordStartAt === 0) {
         chordStartAt = now;
-      } else if (!chordFired && now - chordStartAt >= CHORD_HOLD_MS) {
+      } else if (!chordFired && now - chordStartAt >= rtOpts.holdMs) {
         chordFired = true;
         onToolboxChord();
       }
