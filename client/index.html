@@ -14,7 +14,7 @@
     <header id="top-bar" class="oneui-top-bar">
       <div class="oneui-top-left">
         <button id="top-back-button" class="oneui-pill-btn oneui-back-pill focusable" type="button" hidden aria-label="Back">
-          <span class="pill-glyph" aria-hidden="true">&#8592;</span>
+          <span class="ui-icon" data-icon="arrow-left" data-icon-size="18" aria-hidden="true"></span>
           <span id="top-back-label">Hosts</span>
         </button>
         <div id="top-brand-pill" class="oneui-brand-pill">
@@ -25,11 +25,11 @@
 
       <div class="oneui-top-right">
         <button id="top-add-host-btn" class="oneui-pill-btn oneui-pill-accent focusable" type="button">
-          <span class="pill-glyph" aria-hidden="true">+</span>
+          <span class="ui-icon" data-icon="plus" data-icon-size="18" aria-hidden="true"></span>
           <span>Add Host</span>
         </button>
         <button id="settings-button" class="oneui-pill-btn focusable" type="button">
-          <span class="pill-glyph" aria-hidden="true">&#9881;</span>
+          <span class="ui-icon" data-icon="settings" data-icon-size="18" aria-hidden="true"></span>
           <span>Settings</span>
         </button>
       </div>
@@ -46,7 +46,10 @@
         <img class="empty-host-mark" src="assets/voidlink-icon.svg" alt="">
         <h2>No Gaming PCs Added</h2>
         <p>Add your Windows Vibepollo host (:47990 / LAN bridge :47991) or WS 8000 Gateway to start streaming.</p>
-        <button id="empty-add-host-btn" class="oneui-btn-primary focusable" type="button">+ Add Your First Host</button>
+        <button id="empty-add-host-btn" class="oneui-btn-primary focusable" type="button">
+          <span class="ui-icon" data-icon="plus" data-icon-size="18" aria-hidden="true"></span>
+          <span>Add Your First Host</span>
+        </button>
       </div>
     </section>
 
@@ -54,7 +57,7 @@
     <section id="applications-screen" class="page-screen" hidden aria-labelledby="applications-heading">
       <div class="section-header">
         <h1 id="applications-heading" class="section-title">Applications</h1>
-        <span id="apps-host-status" class="host-status-pill is-online" hidden>● Online</span>
+        <span id="apps-host-status" class="host-status-pill is-online" hidden><span class="status-dot" aria-hidden="true"></span><span>Online</span></span>
       </div>
       <div id="applications-grid" class="applications-grid" aria-label="Host applications"></div>
     </section>
@@ -64,23 +67,23 @@
       <h1 id="settings-heading" class="visually-hidden">Settings</h1>
       <nav id="settings-categories" class="settings-rail" aria-label="Settings categories">
         <button class="settings-category focusable is-selected" type="button" data-category="video">
-          <span class="category-icon" aria-hidden="true">&#9635;</span>
+          <span class="category-icon ui-icon" data-icon="monitor" data-icon-size="20" aria-hidden="true"></span>
           <span>Video</span>
         </button>
         <button class="settings-category focusable" type="button" data-category="input">
-          <span class="category-icon" aria-hidden="true">&#127918;</span>
+          <span class="category-icon ui-icon" data-icon="gamepad" data-icon-size="20" aria-hidden="true"></span>
           <span>Controller</span>
         </button>
         <button class="settings-category focusable" type="button" data-category="audio">
-          <span class="category-icon" aria-hidden="true">&#9835;</span>
+          <span class="category-icon ui-icon" data-icon="volume-2" data-icon-size="20" aria-hidden="true"></span>
           <span>Audio</span>
         </button>
         <button class="settings-category focusable" type="button" data-category="connection">
-          <span class="category-icon" aria-hidden="true">&#9678;</span>
+          <span class="category-icon ui-icon" data-icon="wifi" data-icon-size="20" aria-hidden="true"></span>
           <span>Connection</span>
         </button>
         <button class="settings-category focusable" type="button" data-category="about">
-          <span class="category-icon" aria-hidden="true">i</span>
+          <span class="category-icon ui-icon" data-icon="info" data-icon-size="20" aria-hidden="true"></span>
           <span>About</span>
         </button>
       </nav>
@@ -308,7 +311,7 @@
       <h1 id="launching-heading">Preparing session</h1>
       <p id="launching-app" class="launching-app">Application</p>
       <p id="launching-status" class="launching-status" role="status">Connecting…</p>
-      <p class="launching-hint"><kbd>B / &#8592;</kbd> Cancel</p>
+      <p class="launching-hint"><kbd>B / Back</kbd> Cancel</p>
     </div>
   </section>
 
@@ -340,7 +343,10 @@
             <h2>Quick Settings</h2>
             <p id="qd-subtitle" class="qd-subtitle">Stream</p>
           </div>
-          <button id="qd-idr-btn" class="oneui-pill-btn oneui-pill-sm focusable" type="button">⚡ IDR</button>
+          <button id="qd-idr-btn" class="oneui-pill-btn oneui-pill-sm focusable" type="button">
+            <span class="ui-icon" data-icon="zap" data-icon-size="16" aria-hidden="true"></span>
+            <span>IDR</span>
+          </button>
         </header>
 
         <div class="qd-list">
@@ -458,7 +464,7 @@
           <span>Backend</span>
           <button id="host-backend-btn" class="picker-trigger focusable" type="button">
             <span class="picker-trigger-value">Vibepollo Native WebRTC (:47990 / LAN :47991)</span>
-            <span class="picker-trigger-chevron" aria-hidden="true">▾</span>
+            <span class="picker-trigger-chevron ui-icon" data-icon="chevron-down" data-icon-size="18" aria-hidden="true"></span>
           </button>
         </div>
         <label class="host-field" for="host-name-input">
@@ -542,14 +548,14 @@
           <span class="remap-slider-head"><span>Layout Preset</span></span>
           <button id="remap-preset-btn" class="picker-trigger focusable" type="button">
             <span class="picker-trigger-value">Standard / Xbox</span>
-            <span class="picker-trigger-chevron" aria-hidden="true">▾</span>
+            <span class="picker-trigger-chevron ui-icon" data-icon="chevron-down" data-icon-size="18" aria-hidden="true"></span>
           </button>
         </div>
         <div class="remap-slider-field">
-          <span class="remap-slider-head"><span>Rumble Motor Swap (L↔R)</span></span>
+          <span class="remap-slider-head"><span>Rumble Motor Swap (L / R)</span></span>
           <button id="remap-rumble-swap-btn" class="picker-trigger focusable" type="button">
             <span class="picker-trigger-value">Normal (Strong=Left, Weak=Right)</span>
-            <span class="picker-trigger-chevron" aria-hidden="true">▾</span>
+            <span class="picker-trigger-chevron ui-icon" data-icon="chevron-down" data-icon-size="18" aria-hidden="true"></span>
           </button>
         </div>
         <label class="remap-slider-field" for="remap-inner-dz">
@@ -583,7 +589,7 @@
     <section class="picker-popover-panel">
       <h2 id="picker-heading">Select option</h2>
       <div id="picker-options-list" class="picker-options-list" role="listbox"></div>
-      <p class="menu-hint"><kbd>A / OK</kbd> Select &nbsp; <kbd>B / &#8592;</kbd> Cancel</p>
+      <p class="menu-hint"><kbd>A / OK</kbd> Select &nbsp; <kbd>B / Back</kbd> Cancel</p>
     </section>
   </div>
 

@@ -1,27 +1,12 @@
 /**
  * Controller-Native Option Picker & Context Action Modal (Chrome 85 safe)
  *
- * Renders One UI dark slate squircle action rows with optional left SVG icons
- * and danger styling (e.g., Remove Host), zero native scrollbars, and clean
- * D-pad trapping + focus restoration on B / Escape / Tizen 10009.
+ * Uses unified monochrome 1.85px-stroke SVG icons from src/ui/icons.js for
+ * option icons and selection checkmarks (zero raw Unicode symbols).
  */
 
 import { focusElementWithRing } from "../input/index.js";
-
-const OPTION_ICONS = {
-  settings:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<circle cx="12" cy="12" r="3"></circle>' +
-    '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>' +
-    "</svg>",
-  trash:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<polyline points="3 6 5 6 21 6"></polyline>' +
-    '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>' +
-    '<path d="M10 11v6"></path><path d="M14 11v6"></path>' +
-    '<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>' +
-    "</svg>",
-};
+import { ICON_PATHS, renderIcon } from "../ui/icons.js";
 
 export function updatePickerTriggerLabel(buttonEl, labelText) {
   if (!buttonEl) return;
@@ -86,15 +71,15 @@ export function createPickerController(rootEl) {
       btn.setAttribute("role", "option");
       btn.setAttribute("aria-selected", String(isSelected));
 
-      const iconSvg = opt.icon && OPTION_ICONS[opt.icon] ? OPTION_ICONS[opt.icon] : "";
+      const iconSvg = opt.icon && ICON_PATHS[opt.icon] ? renderIcon(opt.icon, 20) : "";
+      const checkSvg = isSelected ? renderIcon("check", 18) : "";
       btn.innerHTML =
         '<span class="picker-option-left">' +
         (iconSvg ? '<span class="picker-option-icon" aria-hidden="true">' + iconSvg + "</span>" : "") +
         '<span class="picker-option-label"></span>' +
         "</span>" +
-        '<span class="picker-option-check" aria-hidden="true"></span>';
+        '<span class="picker-option-check" aria-hidden="true">' + checkSvg + "</span>";
       btn.querySelector(".picker-option-label").textContent = String(opt.label);
-      btn.querySelector(".picker-option-check").textContent = isSelected ? "✓" : "";
 
       btn.addEventListener("click", function () {
         const handler = currentOnSelect;

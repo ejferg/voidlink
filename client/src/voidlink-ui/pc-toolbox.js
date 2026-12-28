@@ -1,27 +1,22 @@
 /**
  * 4-Column PC Shortcut Toolbox Modal (One UI Tizen 2026 × VoidLink TV)
  *
- * Centered squircle modal over video:
- *  - Row 1 (4 Quick Session Tiles):
- *      Switch Profile | Soft Keyboard | Telemetry HUD | Disconnect & Quit App
- *  - Rows 2–3 (8 Windows & Overlay Keyboard Shortcut Tiles):
- *      WIN | ESC | F11 | Task Manager (CTRL+SHIFT+ESC)
- *      Close Window (ALT+F4) | Switch Desktop (WIN+D) | Steam Overlay (SHIFT+TAB) | Xbox Game Bar (WIN+G)
- *
- * Strictly Chrome 85 safe, zero backdrop-filter.
+ * All 12 tiles use unified 22x22 monochrome 1.85px-stroke SVGs from src/ui/icons.js
+ * (zero emojis or raw Unicode symbols). Strictly Chrome 85 safe.
  */
 
 import { focusElementWithRing } from "../input/index.js";
+import { renderIcon } from "../ui/icons.js";
 
 export const PC_SHORTCUTS = [
-  { id: "win", title: "WIN", badge: "META", icon: "⊞", codes: ["MetaLeft"] },
-  { id: "esc", title: "ESC", badge: "ESC", icon: "⎋", codes: ["Escape"] },
-  { id: "f11", title: "F11", badge: "FULL", icon: "⛶", codes: ["F11"] },
-  { id: "taskmgr", title: "Task Manager", badge: "CTRL+SHIFT+ESC", icon: "⚡", codes: ["ControlLeft", "ShiftLeft", "Escape"] },
-  { id: "alt-f4", title: "Close Window", badge: "ALT+F4", icon: "✕", codes: ["AltLeft", "F4"], danger: true },
-  { id: "win-d", title: "Switch Desktop", badge: "WIN+D", icon: "🖥", codes: ["MetaLeft", "KeyD"] },
-  { id: "steam", title: "Steam Overlay", badge: "SHIFT+TAB", icon: "🎮", codes: ["ShiftLeft", "Tab"] },
-  { id: "gamebar", title: "Xbox Game Bar", badge: "WIN+G", icon: "✦", codes: ["MetaLeft", "KeyG"] },
+  { id: "win", title: "WIN", badge: "META", icon: "window-grid", codes: ["MetaLeft"] },
+  { id: "esc", title: "ESC", badge: "ESC", icon: "corner-up-left", codes: ["Escape"] },
+  { id: "f11", title: "F11", badge: "FULL", icon: "maximize", codes: ["F11"] },
+  { id: "taskmgr", title: "Task Manager", badge: "CTRL+SHIFT+ESC", icon: "zap", codes: ["ControlLeft", "ShiftLeft", "Escape"] },
+  { id: "alt-f4", title: "Close Window", badge: "ALT+F4", icon: "x", codes: ["AltLeft", "F4"], danger: true },
+  { id: "win-d", title: "Switch Desktop", badge: "WIN+D", icon: "monitor", codes: ["MetaLeft", "KeyD"] },
+  { id: "steam", title: "Steam Overlay", badge: "SHIFT+TAB", icon: "layers", codes: ["ShiftLeft", "Tab"] },
+  { id: "gamebar", title: "Xbox Game Bar", badge: "WIN+G", icon: "sparkle", codes: ["MetaLeft", "KeyG"] },
 ];
 
 export function createPcToolbox(options) {
@@ -52,7 +47,7 @@ export function createPcToolbox(options) {
           id: "switch-profile",
           title: "Switch Profile",
           badge: runtimeState.profileLabel || "Profile",
-          icon: "🎮",
+          icon: "gamepad",
           active: false,
           danger: false,
         },
@@ -60,7 +55,7 @@ export function createPcToolbox(options) {
           id: "soft-keyboard",
           title: "Soft Keyboard",
           badge: "TYPE",
-          icon: "⌨",
+          icon: "keyboard",
           active: false,
           danger: false,
         },
@@ -68,7 +63,7 @@ export function createPcToolbox(options) {
           id: "telemetry-hud",
           title: "Telemetry HUD",
           badge: runtimeState.showHud ? "ON" : "OFF",
-          icon: "📊",
+          icon: "bar-chart",
           active: runtimeState.showHud,
           danger: false,
         },
@@ -76,7 +71,7 @@ export function createPcToolbox(options) {
           id: "quit-app",
           title: "Disconnect & Quit App",
           badge: "EXIT",
-          icon: "⏻",
+          icon: "power",
           active: false,
           danger: true,
         },
@@ -90,9 +85,10 @@ export function createPcToolbox(options) {
           (tile.active ? " is-active" : "") +
           (tile.danger ? " is-danger" : "");
         btn.innerHTML =
-          '<span class="pc-tile-top"><span class="pc-tile-icon"></span><span class="pc-tile-badge"></span></span>' +
+          '<span class="pc-tile-top"><span class="pc-tile-icon" aria-hidden="true">' +
+          renderIcon(tile.icon, 22) +
+          '</span><span class="pc-tile-badge"></span></span>' +
           '<span class="pc-tile-title"></span>';
-        btn.querySelector(".pc-tile-icon").textContent = tile.icon;
         btn.querySelector(".pc-tile-badge").textContent = tile.badge;
         btn.querySelector(".pc-tile-title").textContent = tile.title;
         btn.addEventListener("click", function () {
@@ -120,9 +116,10 @@ export function createPcToolbox(options) {
         btn.type = "button";
         btn.className = "pc-tile focusable" + (sc.danger ? " is-danger" : "");
         btn.innerHTML =
-          '<span class="pc-tile-top"><span class="pc-tile-icon"></span><span class="pc-tile-badge"></span></span>' +
+          '<span class="pc-tile-top"><span class="pc-tile-icon" aria-hidden="true">' +
+          renderIcon(sc.icon, 22) +
+          '</span><span class="pc-tile-badge"></span></span>' +
           '<span class="pc-tile-title"></span>';
-        btn.querySelector(".pc-tile-icon").textContent = sc.icon;
         btn.querySelector(".pc-tile-badge").textContent = sc.badge;
         btn.querySelector(".pc-tile-title").textContent = sc.title;
         btn.addEventListener("click", function () {

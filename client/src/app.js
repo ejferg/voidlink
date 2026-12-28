@@ -29,6 +29,7 @@ import {
   createVoidLinkToolbox,
   updatePickerTriggerLabel,
 } from "./voidlink-ui/index.js";
+import { hydrateDataIcons, renderIcon } from "./ui/icons.js";
 
 const PREFS_STORAGE_KEY = "voidlink.tizen.prefs.v2";
 const BACK_KEY_CODES = [10009, 27, 461];
@@ -50,19 +51,6 @@ const HOST_BACKEND_OPTIONS = [
   { value: BACKENDS.VIBEPOLLO_NATIVE, label: "Vibepollo Native WebRTC (:47990 / LAN :47991)" },
   { value: BACKENDS.WS_GATEWAY, label: "WS 8000 Gateway / Direct v2 (tsoas / OpenstreamCo)" },
 ];
-
-const MONITOR_ICON_SVG =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<rect x="2" y="3" width="20" height="14" rx="3"></rect>' +
-  '<line x1="8" y1="21" x2="16" y2="21"></line>' +
-  '<line x1="12" y1="17" x2="12" y2="21"></line>' +
-  "</svg>";
-
-const LOCK_ICON_SVG =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<rect x="4" y="11" width="16" height="10" rx="3"></rect>' +
-  '<path d="M8 11V7a4 4 0 0 1 8 0v4"></path>' +
-  "</svg>";
 
 function findOptionLabel(options, value, fallback) {
   const str = String(value);
@@ -93,71 +81,21 @@ function getAppFallbackArtwork(app) {
   const rs = String((app && app.remoteSession) || "").toLowerCase();
 
   if (rs === "input" || titleLower.indexOf("remote input") !== -1) {
-    return {
-      tag: "Remote Input",
-      svg:
-        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<rect x="18" y="10" width="28" height="44" rx="14"></rect>' +
-        '<line x1="32" y1="10" x2="32" y2="26"></line>' +
-        '<line x1="32" y1="18" x2="32" y2="23" stroke="#387aff" stroke-width="4"></line>' +
-        "</svg>",
-    };
+    return { tag: "Remote Input", svg: renderIcon("mouse", 46) };
   }
   if (rs === "monitor" || titleLower.indexOf("remote monitor") !== -1) {
-    return {
-      tag: "Remote Monitor",
-      svg:
-        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<rect x="6" y="12" width="38" height="26" rx="5"></rect>' +
-        '<rect x="20" y="24" width="38" height="26" rx="5" fill="#171a21"></rect>' +
-        '<line x1="32" y1="54" x2="46" y2="54" stroke="#387aff" stroke-width="3"></line>' +
-        "</svg>",
-    };
+    return { tag: "Remote Monitor", svg: renderIcon("dual-monitor", 46) };
   }
   if (titleLower.indexOf("desktop") !== -1) {
-    return {
-      tag: "Windows Desktop",
-      svg:
-        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<rect x="8" y="12" width="48" height="34" rx="6"></rect>' +
-        '<line x1="22" y1="54" x2="42" y2="54"></line>' +
-        '<line x1="32" y1="46" x2="32" y2="54"></line>' +
-        '<rect x="16" y="20" width="14" height="10" rx="2" fill="#387aff" stroke="none"></rect>' +
-        "</svg>",
-    };
+    return { tag: "Windows Desktop", svg: renderIcon("monitor", 46) };
   }
   if (titleLower.indexOf("steam") !== -1) {
-    return {
-      tag: "Steam",
-      svg:
-        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M14 40a14 14 0 0 1 6-24h24a14 14 0 0 1 6 24l-4 6a6 6 0 0 1-9 1l-4-5H31l-4 5a6 6 0 0 1-9-1l-4-6Z"></path>' +
-        '<circle cx="43" cy="27" r="2.5" fill="#387aff" stroke="none"></circle>' +
-        '<circle cx="48" cy="31" r="2.5" fill="#387aff" stroke="none"></circle>' +
-        '<line x1="18" y1="29" x2="26" y2="29"></line>' +
-        '<line x1="22" y1="25" x2="22" y2="33"></line>' +
-        "</svg>",
-    };
+    return { tag: "Steam", svg: renderIcon("gamepad", 46) };
   }
   if (titleLower.indexOf("playnite") !== -1) {
-    return {
-      tag: "Playnite",
-      svg:
-        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<polygon points="22,14 50,32 22,50" fill="rgba(56,122,255,0.22)" stroke="#387aff"></polygon>' +
-        "</svg>",
-    };
+    return { tag: "Playnite", svg: renderIcon("play", 46) };
   }
-  return {
-    tag: "Application",
-    svg:
-      '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<rect x="12" y="12" width="16" height="16" rx="4"></rect>' +
-      '<rect x="36" y="12" width="16" height="16" rx="4" stroke="#387aff"></rect>' +
-      '<rect x="12" y="36" width="16" height="16" rx="4"></rect>' +
-      '<rect x="36" y="36" width="16" height="16" rx="4"></rect>' +
-      "</svg>",
-  };
+  return { tag: "Application", svg: renderIcon("window-grid", 46) };
 }
 
 function firstConnectedGamepad() {
@@ -204,6 +142,7 @@ function parseResolution(resStr) {
 
 function createApp() {
   registerTizenKeys();
+  hydrateDataIcons(document);
 
   const storage = getStorage();
   const hostStore = createHostStore(storage);
@@ -642,7 +581,7 @@ function createApp() {
     } else {
       controlHintsEl.innerHTML =
         '<span class="hint-chip"><kbd>A</kbd><span>Toggle</span></span>' +
-        '<span class="hint-chip"><kbd>&#9664;&#9654;</kbd><span>Adjust</span></span>' +
+        '<span class="hint-chip"><kbd>L / R</kbd><span>Adjust</span></span>' +
         '<span class="hint-chip"><kbd>B</kbd><span>Back</span></span>';
     }
   }
@@ -831,7 +770,7 @@ function createApp() {
       value: "",
       options: [
         { value: "edit", label: "Host Settings", icon: "settings" },
-        { value: "remove", label: "Remove Host", icon: "trash", danger: true },
+        { value: "remove", label: "Remove Host", icon: "trash-2", danger: true },
       ],
       onSelect: function (val) {
         const target = hostStore.list().find(function (h) { return h.id === activeHostMenuId; });
@@ -867,33 +806,41 @@ function createApp() {
         ? activeApps.find(function (a) { return a.running; })
         : null;
 
-      const statusText = isAuthed ? "● Online" : isNative ? "Token Needed" : "Pair Required";
+      const statusText = isAuthed ? "Online" : isNative ? "Token Needed" : "Pair Required";
       const statusClass = isAuthed ? "host-status-pill is-online" : "host-status-pill is-warn";
-      const quickLabel = runningApp ? "▶ Resume" : "▶ Desktop";
+      const quickLabel = runningApp ? "Resume" : "Desktop";
 
       card.innerHTML =
         '<div class="host-card-top">' +
         '<div class="host-squircle-badge' + (isAuthed ? " is-authed" : "") + '">' +
-        (isAuthed ? MONITOR_ICON_SVG : LOCK_ICON_SVG) +
+        (isAuthed ? renderIcon("monitor", 28) : renderIcon("lock", 28)) +
         "</div>" +
         '<div class="host-card-meta">' +
         '<span class="gateway-name"></span>' +
         '<span class="gateway-address"></span>' +
         "</div>" +
-        '<button type="button" class="host-more-btn focusable" data-action="menu" aria-label="Host options">⋯</button>' +
+        '<button type="button" class="host-more-btn focusable" data-action="menu" aria-label="Host options">' +
+        renderIcon("more-horizontal", 20) +
+        "</button>" +
         "</div>" +
         '<div class="host-card-status-row">' +
-        '<span class="' + statusClass + '"></span>' +
+        '<span class="' + statusClass + '">' +
+        (isAuthed ? '<span class="status-dot" aria-hidden="true"></span>' : "") +
+        '<span class="host-status-text"></span>' +
+        "</span>" +
         '<span class="host-proto-tag"></span>' +
         "</div>" +
         '<div class="host-card-actions">' +
         '<button type="button" class="oneui-btn-secondary focusable" data-action="apps">Applications</button>' +
-        '<button type="button" class="oneui-btn-primary focusable" data-action="quick">' + quickLabel + "</button>" +
+        '<button type="button" class="oneui-btn-primary focusable" data-action="quick">' +
+        '<span class="ui-icon" aria-hidden="true">' + renderIcon("play", 15) + "</span>" +
+        "<span>" + quickLabel + "</span>" +
+        "</button>" +
         "</div>";
 
       card.querySelector(".gateway-name").textContent = host.name;
       card.querySelector(".gateway-address").textContent = addrLabel;
-      card.querySelector(".host-status-pill").textContent = statusText;
+      card.querySelector(".host-status-text").textContent = statusText;
       card.querySelector(".host-proto-tag").textContent = isNative ? "Vibepollo :47990" : "WS :8000";
 
       card.addEventListener("click", function (ev) {
@@ -1257,10 +1204,10 @@ function createApp() {
 
       const fallback = getAppFallbackArtwork(app);
       const runningBadge = app.running
-        ? '<span class="app-running-badge">● Running</span>'
+        ? '<span class="app-running-badge"><span class="status-dot" aria-hidden="true"></span><span>Running</span></span>'
         : "";
       const runningDim = app.running
-        ? '<div class="app-card-running-dim"><div class="app-play-circle">&#9654;</div></div>'
+        ? '<div class="app-card-running-dim"><div class="app-play-circle">' + renderIcon("play", 24) + "</div></div>"
         : "";
       const subTag = app.remoteSession
         ? '<span class="app-card-subtag">' + app.remoteSession + "</span>"
@@ -1704,7 +1651,7 @@ function createApp() {
     syncSettingsUi();
     showToast(
       "Controller Layout",
-      isCurrentlySwapped ? "Standard A/B X/Y restored" : "Swapped A↔B & X↔Y (Nintendo)",
+      isCurrentlySwapped ? "Standard A/B X/Y restored" : "Swapped A/B & X/Y (Nintendo)",
       false
     );
   });

@@ -10,6 +10,8 @@
  *    132px diameter (R = 66) #0B0D12 center hub (10px clear ring from R_inner = 76)
  */
 
+import { ICON_PATHS, renderIcon } from "../ui/icons.js";
+
 const STICK_DEADZONE = 0.35;
 const SVG_SIZE = 340;
 const CX = 170;
@@ -18,47 +20,6 @@ const R_INNER = 76;
 const R_OUTER = 162;
 const R_MID = 119;
 const GAP_DEG = 4;
-
-// Clean 24x24 monochrome stroke SVG icon paths (rendered white at 26px on wedges)
-const ICONS = {
-  gamepad:
-    '<rect x="2" y="6" width="20" height="12" rx="6"></rect>' +
-    '<line x1="6" y1="12" x2="10" y2="12"></line>' +
-    '<line x1="8" y1="10" x2="8" y2="14"></line>' +
-    '<circle cx="15.5" cy="11" r="1" fill="currentColor" stroke="none"></circle>' +
-    '<circle cx="17.5" cy="13" r="1" fill="currentColor" stroke="none"></circle>',
-  refresh:
-    '<path d="M21 12a9 9 0 1 1-2.64-6.36"></path>' +
-    '<polyline points="21 3 21 9 15 9"></polyline>',
-  plus:
-    '<line x1="12" y1="5" x2="12" y2="19"></line>' +
-    '<line x1="5" y1="12" x2="19" y2="12"></line>',
-  settings:
-    '<circle cx="12" cy="12" r="3"></circle>' +
-    '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
-  toolbox:
-    '<rect x="2" y="5" width="20" height="14" rx="3"></rect>' +
-    '<line x1="6" y1="9" x2="8" y2="9"></line>' +
-    '<line x1="11" y1="9" x2="13" y2="9"></line>' +
-    '<line x1="16" y1="9" x2="18" y2="9"></line>' +
-    '<line x1="6" y1="13" x2="8" y2="13"></line>' +
-    '<line x1="11" y1="13" x2="18" y2="13"></line>' +
-    '<line x1="7" y1="16" x2="17" y2="16"></line>',
-  mouse:
-    '<rect x="6" y="2" width="12" height="20" rx="6"></rect>' +
-    '<line x1="12" y1="6" x2="12" y2="10"></line>',
-  power:
-    '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>' +
-    '<line x1="12" y1="2" x2="12" y2="12"></line>',
-  disconnect:
-    '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>' +
-    '<polyline points="16 17 21 12 16 7"></polyline>' +
-    '<line x1="21" y1="12" x2="9" y2="12"></line>',
-  quit:
-    '<circle cx="12" cy="12" r="9"></circle>' +
-    '<line x1="15" y1="9" x2="9" y2="15"></line>' +
-    '<line x1="9" y1="9" x2="15" y2="15"></line>',
-};
 
 function polarToCartesian(cx, cy, r, angleDeg) {
   const rad = (angleDeg * Math.PI) / 180;
@@ -81,19 +42,6 @@ function buildConcentricWedgePath(cx, cy, rInner, rOuter, startDeg, endDeg) {
     "A", rInner, rInner, 0, largeArc, 0, p4.x.toFixed(2), p4.y.toFixed(2),
     "Z",
   ].join(" ");
-}
-
-function renderIconSvg(iconName, sizePx) {
-  const pathMarkup = ICONS[iconName] || ICONS.settings;
-  return (
-    '<svg viewBox="0 0 24 24" width="' +
-    String(sizePx) +
-    '" height="' +
-    String(sizePx) +
-    '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    pathMarkup +
-    "</svg>"
-  );
 }
 
 /**
@@ -192,7 +140,7 @@ export function createRadialMenu(options) {
         id: "pc-toolbox",
         title: "PC Toolbox",
         subtitle: "Shortcuts & Keys",
-        icon: "toolbox",
+        icon: "keyboard",
         danger: false,
       },
       {
@@ -264,7 +212,7 @@ export function createRadialMenu(options) {
 
     const active = sectors[selectedIndex];
     if (centerIcon && active) {
-      centerIcon.innerHTML = renderIconSvg(active.icon, 24);
+      centerIcon.innerHTML = renderIcon(active.icon, 24);
     }
     if (centerTitle) {
       centerTitle.textContent = active ? active.title : "VoidLink";
@@ -301,7 +249,7 @@ export function createRadialMenu(options) {
         stroke = "rgba(255, 90, 101, 0.28)";
       }
 
-      const iconPath = ICONS[s.icon] || ICONS.settings;
+      const iconPath = ICON_PATHS[s.icon] || ICON_PATHS.settings;
       const ix = (iconPos.x - 13).toFixed(1);
       const iy = (iconPos.y - 13).toFixed(1);
       const iconOpacity = isSel ? "1" : "0.86";
@@ -309,7 +257,7 @@ export function createRadialMenu(options) {
       markup +=
         '<g class="radial-sector-group" data-sector-idx="' + String(i) + '">' +
         '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + strokeWidth + '"></path>' +
-        '<g transform="translate(' + ix + "," + iy + ') scale(1.0833)" fill="none" stroke="#ffffff" stroke-opacity="' + iconOpacity + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#ffffff">' +
+        '<g transform="translate(' + ix + "," + iy + ') scale(1.0833)" fill="none" stroke="#ffffff" stroke-opacity="' + iconOpacity + '" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" style="color:#ffffff">' +
         iconPath +
         "</g>" +
         "</g>";

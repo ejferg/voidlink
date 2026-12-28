@@ -89,7 +89,7 @@ export const LAYOUT_PRESETS = {
   },
   nintendo: {
     id: "nintendo",
-    label: "Nintendo (A↔B & X↔Y Swap)",
+    label: "Nintendo (A/B & X/Y Swap)",
     buttonMap: {
       A: 1, B: 0, X: 3, Y: 2,
       LB: 4, RB: 5, LT: 6, RT: 7,

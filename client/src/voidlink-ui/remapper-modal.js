@@ -18,12 +18,12 @@ const PRESET_OPTIONS = [
   { value: "standard", label: "Standard / Xbox" },
   { value: "razer-wolverine-24g", label: "Razer Wolverine V3 Pro (2.4GHz USB)" },
   { value: "playstation", label: "PlayStation (DualSense / DualShock)" },
-  { value: "nintendo", label: "Nintendo (A↔B & X↔Y Swap)" },
+  { value: "nintendo", label: "Nintendo (A/B & X/Y Swap)" },
 ];
 
 const RUMBLE_SWAP_OPTIONS = [
   { value: "false", label: "Normal (Strong=Left, Weak=Right)" },
-  { value: "true", label: "Swapped (L↔R)" },
+  { value: "true", label: "Swapped (L/R)" },
 ];
 
 function firstConnectedGamepad() {
@@ -47,7 +47,7 @@ function presetDisplayLabel(presetId) {
 }
 
 function rumbleSwapDisplayLabel(swapped) {
-  return swapped ? "Swapped (L↔R)" : "Normal (Strong=Left, Weak=Right)";
+  return swapped ? "Swapped (L/R)" : "Normal (Strong=Left, Weak=Right)";
 }
 
 function updateRangeFill(el) {
@@ -251,7 +251,7 @@ export function createRemapperModal(options) {
     if (rumbleSwapBtn && picker) {
       rumbleSwapBtn.addEventListener("click", function () {
         picker.open({
-          title: "Rumble Motor Swap (L↔R)",
+          title: "Rumble Motor Swap (L/R)",
           triggerEl: rumbleSwapBtn,
           value: String(Boolean(profile.rumbleSwap)),
           options: RUMBLE_SWAP_OPTIONS,
