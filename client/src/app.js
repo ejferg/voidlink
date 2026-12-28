@@ -1,14 +1,10 @@
 /**
- * VoidLink-Tizen Client Application Controller (Chrome 85 / Tizen 6.5–10)
+ * VoidLink-Tizen — Main Application Controller
+ * Samsung One UI Tizen 2026 × VoidLink TV Hybrid UI
  *
- * UI & 10-foot interaction aligned with upstream VoidLink tvOS (tvOS-Buildable / Integration):
- *  - Pure OLED #000000 canvas, #1C1C1E menu surfaces, #2C2C2E cards, #0A84FF focus accent
- *  - HostCardView-style host cards + UIAppView 200x265 poster tiles with Play-circle running overlay
- *  - Settings All <-> Favorites mode toggle with per-setting bookmark pinning
- *  - In-stream 430px Circular Radial Menu (Main -> More / Disconnect & Quit) + Expanded Settings/Toolbox
- *  - Optional Gamepad Visual Feedback Overlay (display:none by default)
- *  - Primary backend: Native Nonary/Vibepollo WebRTC (:47990 / LAN :47991 / Vite /vibepollo-api)
- *  - Secondary backend: WS Port 8000 (tsoas Gateway v1 / OpenstreamCo Direct WebRTC v2)
+ * Primary Transport: Native Nonary/Vibepollo WebRTC (:47990 / LAN :47991 / Vite Proxy)
+ * Secondary Transport: Moonlight WS 8000 (tsoas v1 / OpenstreamCo Direct v2)
+ * Strictly Chrome 85–compatible for Samsung Tizen 6.5–10 TVs.
  */
 
 import {
@@ -17,16 +13,16 @@ import {
   createHostStore,
   createTransport,
 } from "./transport/index.js";
-import { probeLocalVideoCapabilities } from "./webrtc/index.js";
 import {
+  clonePreset,
   createGamepadProfileStore,
   createRemoteCollisionGuard,
   createUiGamepadNavigator,
   focusElementWithRing,
-  isTizenBackEvent,
 } from "./input/index.js";
 import {
   createGamepadVisualOverlay,
+  createPcToolbox,
   createPickerController,
   createRadialMenu,
   createRemapperModal,
@@ -34,9 +30,8 @@ import {
   updatePickerTriggerLabel,
 } from "./voidlink-ui/index.js";
 
-const PREFS_STORAGE_KEY = "voidlink.tizen.prefs.v1";
-const FAVORITE_SETTINGS_KEY = "voidlink.tizen.favorite-settings.v1";
-const DEFAULT_FAVORITE_SETTINGS = ["resolution", "fps", "bitrate", "codec", "hdr", "pacing", "hud"];
+const PREFS_STORAGE_KEY = "voidlink.tizen.prefs.v2";
+const BACK_KEY_CODES = [10009, 27, 461];
 
 const DEFAULT_PREFS = {
   resolution: "1920x1080",
@@ -48,100 +43,247 @@ const DEFAULT_PREFS = {
   queueLimitMs: 30,
   showHud: false,
   showGamepadOverlay: false,
+  playAudioOnPc: false,
 };
-
-const PACING_OPTIONS = [
-  { value: "latency", label: "Latency (Lowest — playout-delay=0)" },
-  { value: "balanced", label: "Balanced (Low-latency queue)" },
-  { value: "smoothness", label: "Smoothness (TV jitter buffer)" },
-];
-
-const QUEUE_LIMIT_OPTIONS = [
-  { value: "20", label: "20 ms" },
-  { value: "30", label: "30 ms" },
-  { value: "50", label: "50 ms" },
-  { value: "100", label: "100 ms" },
-];
-
-const BOOL_OPTIONS = [
-  { value: "false", label: "Off" },
-  { value: "true", label: "On" },
-];
 
 const HOST_BACKEND_OPTIONS = [
   { value: BACKENDS.VIBEPOLLO_NATIVE, label: "Vibepollo Native WebRTC (:47990 / LAN :47991)" },
-  { value: BACKENDS.WS_GATEWAY, label: "WS 8000 Gateway (tsoas v1 / OpenstreamCo v2)" },
+  { value: BACKENDS.WS_GATEWAY, label: "WS 8000 Gateway / Direct v2 (tsoas / OpenstreamCo)" },
 ];
 
+const MONITOR_ICON_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="2" y="3" width="20" height="14" rx="3"></rect>' +
+  '<line x1="8" y1="21" x2="16" y2="21"></line>' +
+  '<line x1="12" y1="17" x2="12" y2="21"></line>' +
+  "</svg>";
+
+const LOCK_ICON_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="4" y="11" width="16" height="10" rx="3"></rect>' +
+  '<path d="M8 11V7a4 4 0 0 1 8 0v4"></path>' +
+  "</svg>";
+
 function findOptionLabel(options, value, fallback) {
-  const match = options.find(function (o) { return String(o.value) === String(value); });
-  return match ? match.label : fallback;
+  const str = String(value);
+  for (let i = 0; i < options.length; i += 1) {
+    if (String(options[i].value) === str) {
+      return options[i].label;
+    }
+  }
+  return fallback || str;
+}
+
+function updateSliderTrackFill(sliderEl) {
+  if (!sliderEl) return;
+  const min = Number(sliderEl.min) || 0;
+  const max = Number(sliderEl.max) || 100;
+  const val = Number(sliderEl.value) || min;
+  const pct = max > min ? Math.round(((val - min) / (max - min)) * 100) : 0;
+  sliderEl.style.background =
+    "linear-gradient(90deg, #387aff 0%, #387aff " +
+    String(pct) +
+    "%, #282e3c " +
+    String(pct) +
+    "%, #282e3c 100%)";
+}
+
+function getAppFallbackArtwork(app) {
+  const titleLower = String((app && app.title) || "").toLowerCase();
+  const rs = String((app && app.remoteSession) || "").toLowerCase();
+
+  if (rs === "input" || titleLower.indexOf("remote input") !== -1) {
+    return {
+      tag: "Remote Input",
+      svg:
+        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<rect x="18" y="10" width="28" height="44" rx="14"></rect>' +
+        '<line x1="32" y1="10" x2="32" y2="26"></line>' +
+        '<line x1="32" y1="18" x2="32" y2="23" stroke="#387aff" stroke-width="4"></line>' +
+        "</svg>",
+    };
+  }
+  if (rs === "monitor" || titleLower.indexOf("remote monitor") !== -1) {
+    return {
+      tag: "Remote Monitor",
+      svg:
+        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<rect x="6" y="12" width="38" height="26" rx="5"></rect>' +
+        '<rect x="20" y="24" width="38" height="26" rx="5" fill="#171a21"></rect>' +
+        '<line x1="32" y1="54" x2="46" y2="54" stroke="#387aff" stroke-width="3"></line>' +
+        "</svg>",
+    };
+  }
+  if (titleLower.indexOf("desktop") !== -1) {
+    return {
+      tag: "Windows Desktop",
+      svg:
+        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<rect x="8" y="12" width="48" height="34" rx="6"></rect>' +
+        '<line x1="22" y1="54" x2="42" y2="54"></line>' +
+        '<line x1="32" y1="46" x2="32" y2="54"></line>' +
+        '<rect x="16" y="20" width="14" height="10" rx="2" fill="#387aff" stroke="none"></rect>' +
+        "</svg>",
+    };
+  }
+  if (titleLower.indexOf("steam") !== -1) {
+    return {
+      tag: "Steam",
+      svg:
+        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M14 40a14 14 0 0 1 6-24h24a14 14 0 0 1 6 24l-4 6a6 6 0 0 1-9 1l-4-5H31l-4 5a6 6 0 0 1-9-1l-4-6Z"></path>' +
+        '<circle cx="43" cy="27" r="2.5" fill="#387aff" stroke="none"></circle>' +
+        '<circle cx="48" cy="31" r="2.5" fill="#387aff" stroke="none"></circle>' +
+        '<line x1="18" y1="29" x2="26" y2="29"></line>' +
+        '<line x1="22" y1="25" x2="22" y2="33"></line>' +
+        "</svg>",
+    };
+  }
+  if (titleLower.indexOf("playnite") !== -1) {
+    return {
+      tag: "Playnite",
+      svg:
+        '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<polygon points="22,14 50,32 22,50" fill="rgba(56,122,255,0.22)" stroke="#387aff"></polygon>' +
+        "</svg>",
+    };
+  }
+  return {
+    tag: "Application",
+    svg:
+      '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<rect x="12" y="12" width="16" height="16" rx="4"></rect>' +
+      '<rect x="36" y="12" width="16" height="16" rx="4" stroke="#387aff"></rect>' +
+      '<rect x="12" y="36" width="16" height="16" rx="4"></rect>' +
+      '<rect x="36" y="36" width="16" height="16" rx="4"></rect>' +
+      "</svg>",
+  };
+}
+
+function firstConnectedGamepad() {
+  if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") {
+    return null;
+  }
+  try {
+    const pads = navigator.getGamepads() || [];
+    for (let i = 0; i < pads.length; i += 1) {
+      if (pads[i] && pads[i].connected !== false) {
+        return pads[i];
+      }
+    }
+  } catch (_err) {}
+  return null;
+}
+
+function registerTizenKeys() {
+  try {
+    if (
+      typeof tizen !== "undefined" &&
+      tizen.tvinputdevice &&
+      typeof tizen.tvinputdevice.registerKeyBatch === "function"
+    ) {
+      tizen.tvinputdevice.registerKeyBatch(["Back", "Return", "Info", "MediaPlayPause", "MediaStop"]);
+    }
+  } catch (_err) {}
+}
+
+function getStorage() {
+  if (typeof window !== "undefined" && window.MoonlightStorage) {
+    return window.MoonlightStorage;
+  }
+  return typeof window !== "undefined" ? window.localStorage : null;
+}
+
+function parseResolution(resStr) {
+  const parts = String(resStr || "1920x1080").split("x");
+  return {
+    width: Number(parts[0]) || 1920,
+    height: Number(parts[1]) || 1080,
+  };
 }
 
 function createApp() {
-  const storage =
-    typeof window !== "undefined" && window.DurableStorage
-      ? window.DurableStorage.create({ log: logLine })
-      : window.localStorage;
+  registerTizenKeys();
 
+  const storage = getStorage();
   const hostStore = createHostStore(storage);
-  const profileStore = createGamepadProfileStore(storage);
   const coverCache = createCoverCache();
+  const profileStore = createGamepadProfileStore(storage);
 
-  // DOM references
+  // DOM References
   const videoEl = document.getElementById("video");
   const homeScreen = document.getElementById("home-screen");
+  const gatewayScreen = document.getElementById("gateway-screen");
+  const applicationsScreen = document.getElementById("applications-screen");
+  const settingsScreen = document.getElementById("settings-screen");
+  const launchingScreen = document.getElementById("launching-screen");
+  const streamingScreen = document.getElementById("streaming-screen");
+
   const topTitle = document.getElementById("top-title");
   const topBackButton = document.getElementById("top-back-button");
+  const topBackLabel = document.getElementById("top-back-label");
+  const topAddHostBtn = document.getElementById("top-add-host-btn");
   const settingsButton = document.getElementById("settings-button");
-  const gatewayScreen = document.getElementById("gateway-screen");
+  const emptyAddHostBtn = document.getElementById("empty-add-host-btn");
+  const controlHintsEl = document.getElementById("control-hints");
+
   const gatewayGrid = document.getElementById("gateway-grid");
   const gatewayEmptyState = document.getElementById("gateway-empty-state");
   const homeMessage = document.getElementById("home-message");
-  const applicationsScreen = document.getElementById("applications-screen");
   const applicationsGrid = document.getElementById("applications-grid");
-  const settingsScreen = document.getElementById("settings-screen");
-  const launchingScreen = document.getElementById("launching-screen");
-  const launchingAppEl = document.getElementById("launching-app");
-  const launchingStatusEl = document.getElementById("launching-status");
-  const streamingScreen = document.getElementById("streaming-screen");
-  const radialMenuEl = document.getElementById("radial-menu");
-  const streamMenuEl = document.getElementById("stream-menu");
-  const hudStats = document.getElementById("hud-stats");
-  const stickMouseBadge = document.getElementById("stick-mouse-badge");
+  const appsHostStatus = document.getElementById("apps-host-status");
   const toastRegion = document.getElementById("toast-region");
   const playbackPrompt = document.getElementById("playback-prompt");
 
-  // Shared controller-native picker overlay
-  const picker = createPickerController(document.getElementById("picker-popover"));
+  const launchingHeading = document.getElementById("launching-heading");
+  const launchingApp = document.getElementById("launching-app");
+  const launchingStatus = document.getElementById("launching-status");
 
-  // Optional Gamepad Visual Feedback Overlay (off / display:none by default)
-  const gamepadOverlay = createGamepadVisualOverlay(
-    document.getElementById("gamepad-visual-overlay"),
-    { profileStore: profileStore }
-  );
+  const hudStats = document.getElementById("hud-stats");
+  const hudPath = document.getElementById("hud-path");
+  const hudCodec = document.getElementById("hud-codec");
+  const hudBitrate = document.getElementById("hud-bitrate");
+  const hudRtt = document.getElementById("hud-rtt");
+  const hudFps = document.getElementById("hud-fps");
+  const hudDecode = document.getElementById("hud-decode");
+  const hudPlayout = document.getElementById("hud-playout");
+  const stickMouseBadge = document.getElementById("stick-mouse-badge");
 
-  // Settings mode & picker triggers (zero native <select>)
-  const settingsModeAllBtn = document.getElementById("settings-mode-all");
-  const settingsModeFavBtn = document.getElementById("settings-mode-fav");
-  const favoritesEmptyNote = document.getElementById("favorites-empty-note");
-  const resolutionBtn = document.getElementById("resolution-btn");
-  const fpsBtn = document.getElementById("fps-btn");
-  const codecBtn = document.getElementById("codec-btn");
-  const hdrBtn = document.getElementById("hdr-btn");
-  const bitrateBtn = document.getElementById("bitrate-btn");
-  const videoPathBtn = document.getElementById("video-path-btn");
-  const queueLimitBtn = document.getElementById("queue-limit-btn");
-  const hudToggleBtn = document.getElementById("performance-overlay-btn");
-  const gamepadOverlayBtn = document.getElementById("gamepad-overlay-btn");
+  const quickDrawerEl = document.getElementById("quick-settings-drawer");
+  const radialMenuEl = document.getElementById("radial-menu");
+  const pcToolboxEl = document.getElementById("pc-toolbox-modal");
+  const softKbModal = document.getElementById("soft-keyboard-dialog");
+  const softKbInput = document.getElementById("soft-kb-input");
+  const softKbCancel = document.getElementById("soft-kb-cancel");
+  const softKbEnter = document.getElementById("soft-kb-enter");
+  const softKbSend = document.getElementById("soft-kb-send");
+
+  const remapperModalEl = document.getElementById("remapper-dialog");
+  const pickerPopoverEl = document.getElementById("picker-popover");
+  const gamepadOverlayEl = document.getElementById("gamepad-visual-overlay");
+
+  const gamepadOverlay = createGamepadVisualOverlay(gamepadOverlayEl, {
+    profileStore: profileStore,
+  });
+
+  // One UI Main Settings controls
+  const bitrateSlider = document.getElementById("bitrate-slider");
+  const bitrateSliderVal = document.getElementById("bitrate-slider-val");
+  const queueLimitSlider = document.getElementById("queue-limit-slider");
+  const queueLimitSliderVal = document.getElementById("queue-limit-slider-val");
+  const hdrSwitch = document.getElementById("hdr-switch");
+  const swapAbxySwitch = document.getElementById("swap-abxy-switch");
+  const gamepadOverlaySwitch = document.getElementById("gamepad-overlay-switch");
+  const hostAudioSwitch = document.getElementById("host-audio-switch");
   const openRemapperSettingsBtn = document.getElementById("open-remapper-settings-btn");
-  const connectionHostName = document.getElementById("connection-gateway-name");
-  const connectionHostAddr = document.getElementById("connection-gateway-address");
-  const connectionBackend = document.getElementById("connection-sunshine-state");
-  const connectionWebRtcState = document.getElementById("connection-webrtc-state");
+
+  const connHostName = document.getElementById("connection-gateway-name");
+  const connHostAddr = document.getElementById("connection-gateway-address");
+  const connBackend = document.getElementById("connection-sunshine-state");
+  const connWebrtc = document.getElementById("connection-webrtc-state");
   const inputControllerName = document.getElementById("input-controller-name");
 
-  // Host Editor modal
+  // Host Editor Modal
   const hostModal = document.getElementById("host-editor-dialog");
   const hostModalHeading = document.getElementById("host-editor-heading");
   const hostBackendBtn = document.getElementById("host-backend-btn");
@@ -154,83 +296,61 @@ function createApp() {
   const hostWsIpInput = document.getElementById("host-ws-ip-input");
   const hostWsPortInput = document.getElementById("host-ws-port-input");
   const hostModalError = document.getElementById("host-editor-error");
-  const hostSaveButton = document.getElementById("host-editor-save");
-  const hostCancelButton = document.getElementById("host-editor-cancel");
+  const hostModalCancel = document.getElementById("host-editor-cancel");
+  const hostModalSave = document.getElementById("host-editor-save");
 
-  // Active-Session Conflict modal
+  // Conflict Modal
   const conflictModal = document.getElementById("session-conflict-dialog");
   const conflictSummary = document.getElementById("conflict-summary");
   const conflictServerError = document.getElementById("conflict-server-error");
   const conflictCancelBtn = document.getElementById("conflict-cancel-btn");
   const conflictForceBtn = document.getElementById("conflict-force-btn");
 
-  // Pairing PIN modal (secondary WS 8000 v2 hosts)
+  // Virtual Display Capture Locked Modal
+  const displayLockModal = document.getElementById("display-lock-dialog");
+  const displayLockSummary = document.getElementById("display-lock-summary");
+  const displayLockError = document.getElementById("display-lock-error");
+  const displayLockPermNote = document.getElementById("display-lock-perm-note");
+  const displayLockCancelBtn = document.getElementById("display-lock-cancel-btn");
+  const displayLockRestartBtn = document.getElementById("display-lock-restart-btn");
+
+  // Pair Modal
   const pairModal = document.getElementById("gateway-pair-dialog");
   const pairPinDisplay = document.getElementById("pair-pin-display");
-  const pairCancelButton = document.getElementById("gateway-pair-cancel");
+  const pairModalCancel = document.getElementById("gateway-pair-cancel");
 
-  // Remapper modal root
-  const remapperModalEl = document.getElementById("remapper-dialog");
-
-  // HUD fields
-  const hudFields = {
-    path: document.getElementById("hud-path"),
-    codec: document.getElementById("hud-codec"),
-    bitrate: document.getElementById("hud-bitrate"),
-    fps: document.getElementById("hud-fps"),
-    rtt: document.getElementById("hud-rtt"),
-    decode: document.getElementById("hud-decode"),
-    playout: document.getElementById("hud-playout"),
-  };
-
-  let currentView = "hosts"; // hosts | apps | settings | launching | streaming
-  let settingsMode = "all"; // "all" | "favorites"
-  let activeSettingsCategory = "video";
-  let favoriteSettingIds = loadFavoriteSettings();
+  // State
   let prefs = loadPrefs();
-  let localVideoCaps = {
-    h264: { supported: true, hdr: false },
-    hevc: { supported: false, hdr: false },
-    av1: { supported: false, hdr: false },
-  };
-  let settingsChoices = {
-    resolutions: [],
-    frameRates: [],
-    codecs: [],
-    hdrOptions: [],
-    bitrates: [],
-  };
-  let hostEditorBackend = BACKENDS.VIBEPOLLO_NATIVE;
+  let currentView = "hosts";
+  let previousView = "hosts";
+  let activeSettingsCategory = "video";
   let activeHost = null;
   let activeTransport = null;
   let activeConnectionInfo = null;
   let activeApps = [];
-  let editingHostId = null;
-  let isStreaming = false;
   let activeStreamApp = null;
   let pendingConflictApp = null;
+  let pendingDisplayLockApp = null;
+  let isStreaming = false;
+  let isLaunching = false;
   let stickMouseActive = false;
+  let remapperCaptureActive = false;
+  let editingHostId = null;
+  let hostEditorBackend = BACKENDS.VIBEPOLLO_NATIVE;
+  let activeHostMenuId = null;
 
-  function logLine(message) {
-    try {
-      console.log("[VoidLink-Tizen]", message);
-    } catch (_err) {}
-  }
+  const picker = createPickerController(pickerPopoverEl);
 
   function loadPrefs() {
     try {
       const raw = storage ? storage.getItem(PREFS_STORAGE_KEY) : null;
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && !parsed.videoPacingMode && parsed.videoPath) {
-          parsed.videoPacingMode =
-            parsed.videoPath === "smooth"
-              ? "smoothness"
-              : parsed.videoPath === "queue"
-                ? "balanced"
-                : "latency";
-        }
-        return Object.assign({}, DEFAULT_PREFS, parsed);
+        return Object.assign({}, DEFAULT_PREFS, JSON.parse(raw));
+      }
+      // Migrate v1 prefs if present
+      const legacyRaw = storage ? storage.getItem("voidlink.tizen.prefs.v1") : null;
+      if (legacyRaw) {
+        return Object.assign({}, DEFAULT_PREFS, JSON.parse(legacyRaw));
       }
     } catch (_err) {}
     return Object.assign({}, DEFAULT_PREFS);
@@ -240,25 +360,6 @@ function createApp() {
     try {
       if (storage) {
         storage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
-      }
-    } catch (_err) {}
-  }
-
-  function loadFavoriteSettings() {
-    try {
-      const raw = storage ? storage.getItem(FAVORITE_SETTINGS_KEY) : null;
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (_err) {}
-    return DEFAULT_FAVORITE_SETTINGS.slice();
-  }
-
-  function saveFavoriteSettings() {
-    try {
-      if (storage) {
-        storage.setItem(FAVORITE_SETTINGS_KEY, JSON.stringify(favoriteSettingIds));
       }
     } catch (_err) {}
   }
@@ -274,22 +375,36 @@ function createApp() {
     toastRegion.appendChild(toast);
     window.setTimeout(function () {
       if (toast.parentNode) toast.parentNode.removeChild(toast);
-    }, 4500);
+    }, 4200);
   }
 
   function setStatusMessage(text, isError) {
     if (!homeMessage) return;
     homeMessage.textContent = text || "";
-    homeMessage.className = "page-message" + (isError ? " error" : "");
+    homeMessage.className = "inline-status" + (isError ? " error" : "");
+  }
+
+  function activeProfileLabel() {
+    const pad = firstConnectedGamepad();
+    const prof = profileStore.getProfile(pad ? pad.id : "default");
+    if (!prof || !prof.preset) return "Standard / Xbox";
+    if (prof.preset === "razer-wolverine-24g") return "Razer 2.4GHz";
+    if (prof.preset === "playstation") return "PlayStation";
+    if (prof.preset === "nintendo") return "Nintendo Swap";
+    if (prof.preset === "custom") return "Custom Remap";
+    return "Standard / Xbox";
   }
 
   function isOverlayOpen() {
     return (
       picker.isOpen() ||
       radialMenu.isOpen() ||
-      toolbox.isOpen() ||
+      quickDrawer.isOpen() ||
+      pcToolbox.isOpen() ||
+      !softKbModal.hidden ||
       remapperModal.isOpen() ||
       !hostModal.hidden ||
+      !displayLockModal.hidden ||
       !conflictModal.hidden ||
       !pairModal.hidden
     );
@@ -307,49 +422,65 @@ function createApp() {
     profileStore: profileStore,
     picker: picker,
     onClose: function () {
-      if (toolbox.isOpen()) {
-        const firstBtn = streamMenuEl.querySelector(".tb-fav-pill, #tb-resume-btn");
-        if (firstBtn) focusElementWithRing(firstBtn);
-      } else if (currentView === "settings" && openRemapperSettingsBtn) {
+      syncSettingsUi();
+      quickDrawer.updateState({ profileLabel: activeProfileLabel() });
+      pcToolbox.updateState({ profileLabel: activeProfileLabel() });
+      if (quickDrawer.isOpen()) {
+        focusElementWithRing(quickDrawerEl.querySelector("#qd-profile-btn"));
+      } else if (currentView === "settings" && !isStreaming) {
         focusElementWithRing(openRemapperSettingsBtn);
       }
+    },
+    onCaptureStateChange: function (capturing) {
+      remapperCaptureActive = capturing;
     },
   });
 
   function toggleStickMouseAction() {
-    const engine = activeTransport && activeTransport.getGamepadEngine ? activeTransport.getGamepadEngine() : null;
-    if (!engine) return;
-    const next = engine.toggleStickMouseMode();
+    const ge = activeTransport && activeTransport.getGamepadEngine && activeTransport.getGamepadEngine();
+    if (!ge) return;
+    const next = ge.toggleStickMouseMode();
     stickMouseActive = next;
-    stickMouseBadge.hidden = !isStreaming || !next;
-    toolbox.updateState({ stickMouse: next });
+    stickMouseBadge.hidden = !next;
     radialMenu.updateState({ stickMouse: next });
-    showToast("Stick-Mouse Mode", next ? "Enabled (A=Left, B=Right, D-Pad=Scroll)" : "Disabled", false);
+    showToast("Stick-Mouse", next ? "Enabled (A=Left, B=Right, D-Pad=Scroll)" : "Disabled", false);
   }
 
   function toggleHudAction() {
     prefs.showHud = !prefs.showHud;
     savePrefs();
-    hudStats.hidden = !isStreaming || !prefs.showHud;
-    toolbox.updateState({ showHud: prefs.showHud });
+    if (isStreaming) {
+      hudStats.hidden = !prefs.showHud;
+    }
+    quickDrawer.updateState({ showHud: prefs.showHud });
+    pcToolbox.updateState({ showHud: prefs.showHud });
     radialMenu.updateState({ showHud: prefs.showHud });
+    syncSettingsUi();
   }
 
-  function toggleGamepadOverlayAction() {
-    prefs.showGamepadOverlay = !prefs.showGamepadOverlay;
-    savePrefs();
-    gamepadOverlay.setEnabled(prefs.showGamepadOverlay);
-    toolbox.updateState({ showGamepadOverlay: prefs.showGamepadOverlay });
-    radialMenu.updateState({ showGamepadOverlay: prefs.showGamepadOverlay });
-    showToast("Gamepad Visual Overlay", prefs.showGamepadOverlay ? "Enabled" : "Disabled (zero-copy video)", false);
+  function toggleAudioMuteAction() {
+    videoEl.muted = !videoEl.muted;
+    quickDrawer.updateState({ audioMuted: Boolean(videoEl.muted) });
+    showToast("Stream Audio", videoEl.muted ? "Muted" : "Unmuted", false);
   }
 
   function requestIdrAction() {
-    if (activeTransport && activeTransport.requestKeyframe()) {
-      showToast("IDR / Resync", "Sent instant keyframe request.", false);
+    if (activeTransport && activeTransport.requestKeyframe && activeTransport.requestKeyframe()) {
+      showToast("Instant IDR", "Requested keyframe / latency resync.", false);
     } else {
       showToast("IDR unavailable", "Current backend does not support client IDR requests.", true);
     }
+  }
+
+  function openSoftKeyboard() {
+    if (!isStreaming) return;
+    softKbInput.value = "";
+    softKbModal.hidden = false;
+    focusElementWithRing(softKbInput);
+  }
+
+  function closeSoftKeyboard() {
+    softKbModal.hidden = true;
   }
 
   const radialMenu = createRadialMenu({
@@ -358,18 +489,24 @@ function createApp() {
       remoteGuard.markGamepadActivity();
     },
     onAction: function (actionId) {
-      if (actionId === "settings") {
-        openToolbox();
+      // Hub Radial Menu actions (RT outside stream)
+      if (actionId === "hub-settings") {
+        previousView = currentView === "settings" ? "hosts" : currentView;
+        setView("settings", false);
+      } else if (actionId === "hub-profiles") {
+        remapperModal.open();
+      } else if (actionId === "hub-refresh") {
+        refreshCurrentHubView();
+      } else if (actionId === "hub-add-host") {
+        openHostEditor(null);
+      }
+      // In-Stream Radial Menu actions
+      else if (actionId === "quick-settings") {
+        openQuickDrawer();
+      } else if (actionId === "pc-toolbox") {
+        openPcToolbox();
       } else if (actionId === "mouse") {
         toggleStickMouseAction();
-      } else if (actionId === "idr") {
-        requestIdrAction();
-      } else if (actionId === "remapper") {
-        remapperModal.open();
-      } else if (actionId === "hud") {
-        toggleHudAction();
-      } else if (actionId === "gamepad-overlay") {
-        toggleGamepadOverlayAction();
       } else if (actionId === "disconnect") {
         stopStream(false);
       } else if (actionId === "quit") {
@@ -378,108 +515,165 @@ function createApp() {
     },
   });
 
-  const toolbox = createVoidLinkToolbox({
-    rootEl: streamMenuEl,
-    storage: storage,
-    picker: picker,
+  const quickDrawer = createVoidLinkToolbox({
+    rootEl: quickDrawerEl,
     onRequestIdr: function () {
       requestIdrAction();
-      toolbox.close();
-    },
-    onToggleStickMouse: function () {
-      toggleStickMouseAction();
-      toolbox.close();
     },
     onToggleHud: function () {
       toggleHudAction();
-      toolbox.close();
     },
-    onToggleGamepadOverlay: function () {
-      toggleGamepadOverlayAction();
-      toolbox.close();
+    onToggleMute: function () {
+      toggleAudioMuteAction();
     },
     onOpenRemapper: function () {
       remapperModal.open();
     },
     onApplyReconnect: function (newCfg) {
-      prefs.resolution = newCfg.resolution || prefs.resolution;
-      prefs.fps = Number(newCfg.fps) || prefs.fps;
-      prefs.hdr = Boolean(newCfg.hdr);
       prefs.bitrateKbps = Number(newCfg.bitrateKbps) || prefs.bitrateKbps;
       prefs.videoPacingMode = newCfg.videoPacingMode || prefs.videoPacingMode;
       savePrefs();
-      toolbox.close();
+      syncSettingsUi();
+      quickDrawer.close();
       if (activeStreamApp) {
         const target = Object.assign({}, activeStreamApp, { running: true });
-        showToast("Reconnecting", "Applying " + prefs.resolution + " @ " + String(prefs.fps) + " fps…", false);
+        showToast(
+          "Reconnecting",
+          "Applying " + String(Math.round(prefs.bitrateKbps / 1000)) + " Mbps • " + prefs.videoPacingMode + "…",
+          false
+        );
         launchApp(target, { resume: true, forceLaunch: true });
       }
     },
-    onDisconnect: function () {
-      toolbox.close();
-      stopStream(false);
+  });
+
+  const pcToolbox = createPcToolbox({
+    rootEl: pcToolboxEl,
+    onSwitchProfile: function () {
+      remapperModal.open();
     },
-    onQuitHostApp: function () {
-      toolbox.close();
+    onOpenSoftKeyboard: function () {
+      openSoftKeyboard();
+    },
+    onToggleHud: function () {
+      toggleHudAction();
+    },
+    onQuitApp: function () {
       stopStream(true);
+    },
+    onSendShortcut: function (shortcut) {
+      if (activeTransport && typeof activeTransport.sendKeyCombo === "function") {
+        const ok = activeTransport.sendKeyCombo(shortcut.codes);
+        showToast(
+          ok ? "Shortcut Sent" : "Shortcut Failed",
+          ok ? shortcut.title + " (" + shortcut.badge + ")" : "DataChannel not open.",
+          !ok
+        );
+      } else {
+        showToast("Shortcut Unavailable", "Keyboard shortcuts require Vibepollo Native WebRTC.", true);
+      }
     },
   });
 
-  function openRadialMenu() {
+  function openHubRadialMenu() {
+    if (isStreaming || isLaunching || isOverlayOpen()) return;
+    radialMenu.open({
+      mode: "hub",
+      appTitle: activeHost ? activeHost.name : "VoidLink-Tizen",
+    });
+  }
+
+  function openStreamRadialMenu() {
     if (!isStreaming) return;
     radialMenu.open({
+      mode: "stream",
       stickMouse: stickMouseActive,
       showHud: prefs.showHud,
-      showGamepadOverlay: prefs.showGamepadOverlay,
       appTitle: activeStreamApp ? activeStreamApp.title : "Stream",
     });
   }
 
-  function openToolbox() {
+  function openQuickDrawer() {
     if (!isStreaming) return;
     const caps = activeConnectionInfo && activeConnectionInfo.capabilities;
     const maxBitrate =
       caps && Array.isArray(caps.bitratesKbps) && caps.bitratesKbps.length > 0
         ? caps.bitratesKbps[caps.bitratesKbps.length - 1]
         : 120000;
-    const hdrSupported = Boolean(
-      (prefs.codec === "hevc" && localVideoCaps.hevc.hdr) ||
-        (prefs.codec === "av1" && localVideoCaps.av1.hdr)
-    );
-    toolbox.open(
+    quickDrawer.open(
       {
-        resolution: prefs.resolution,
-        fps: prefs.fps,
-        hdr: prefs.hdr,
         bitrateKbps: prefs.bitrateKbps,
         videoPacingMode: prefs.videoPacingMode,
       },
       {
-        stickMouse: stickMouseActive,
         showHud: prefs.showHud,
-        showGamepadOverlay: prefs.showGamepadOverlay,
+        audioMuted: Boolean(videoEl.muted),
+        profileLabel: activeProfileLabel(),
         appTitle: activeStreamApp ? activeStreamApp.title : "Stream",
         transportLabel:
           (activeConnectionInfo && activeConnectionInfo.protocolLabel) || "Vibepollo Native",
-        hdrSupported: hdrSupported,
         maxBitrateKbps: maxBitrate,
       }
     );
   }
 
+  function openPcToolbox() {
+    if (!isStreaming) return;
+    pcToolbox.open({
+      showHud: prefs.showHud,
+      profileLabel: activeProfileLabel(),
+      appTitle: activeStreamApp ? activeStreamApp.title : "Stream",
+    });
+  }
+
+  function updateControlHints() {
+    if (!controlHintsEl) return;
+    if (currentView === "hosts") {
+      controlHintsEl.innerHTML =
+        '<span class="hint-chip"><kbd>A</kbd><span>Select</span></span>' +
+        '<span class="hint-chip"><kbd>Y</kbd><span>Host Menu</span></span>' +
+        '<span class="hint-chip"><kbd>RT</kbd><span>Radial Menu</span></span>';
+    } else if (currentView === "apps") {
+      controlHintsEl.innerHTML =
+        '<span class="hint-chip"><kbd>A</kbd><span>Launch</span></span>' +
+        '<span class="hint-chip"><kbd>B</kbd><span>Back</span></span>' +
+        '<span class="hint-chip"><kbd>X</kbd><span>Quit App</span></span>' +
+        '<span class="hint-chip"><kbd>RT</kbd><span>Radial Menu</span></span>';
+    } else {
+      controlHintsEl.innerHTML =
+        '<span class="hint-chip"><kbd>A</kbd><span>Toggle</span></span>' +
+        '<span class="hint-chip"><kbd>&#9664;&#9654;</kbd><span>Adjust</span></span>' +
+        '<span class="hint-chip"><kbd>B</kbd><span>Back</span></span>';
+    }
+  }
+
   function handleBackAction() {
     if (picker.isOpen()) {
-      picker.close();
+      picker.close(true);
+      return;
+    }
+    if (!softKbModal.hidden) {
+      closeSoftKeyboard();
       return;
     }
     if (remapperModal.isOpen()) {
-      if (!remapperModal.cancelCapture()) {
-        remapperModal.close();
-      }
+      remapperModal.close();
+      return;
+    }
+    if (pcToolbox.isOpen()) {
+      pcToolbox.close();
+      return;
+    }
+    if (quickDrawer.isOpen()) {
+      quickDrawer.close();
       return;
     }
     if (radialMenu.isOpen()) {
       radialMenu.goBack();
+      return;
+    }
+    if (!displayLockModal.hidden) {
+      closeDisplayLockModal();
       return;
     }
     if (!conflictModal.hidden) {
@@ -494,90 +688,163 @@ function createApp() {
       pairModal.hidden = true;
       return;
     }
-    if (isStreaming) {
-      if (toolbox.isOpen()) {
-        toolbox.close();
-      } else {
-        openRadialMenu();
-      }
+    if (isLaunching) {
+      cancelLaunch();
       return;
     }
-    if (currentView === "launching") {
-      stopStream(false);
+    if (isStreaming) {
+      openStreamRadialMenu();
       return;
     }
     if (currentView === "settings") {
-      setView(activeTransport ? "apps" : "hosts");
+      setView(previousView || "hosts", false);
       return;
     }
     if (currentView === "apps") {
-      setView("hosts");
+      setView("hosts", false);
+    }
+  }
+
+  function handleGamepadX(activeEl) {
+    if (isStreaming || isLaunching || isOverlayOpen()) return;
+    if (currentView !== "apps" || !activeEl) return;
+    const card = activeEl.closest ? activeEl.closest(".app-card") : null;
+    if (!card) return;
+    const appId = card.getAttribute("data-app-id");
+    const app = activeApps.find(function (a) { return String(a.id) === String(appId); });
+    if (!app || !app.running) {
+      showToast("Not Running", "Highlight an active running app and press X to quit it.", false);
+      return;
+    }
+    quitRunningAppFromGrid(app);
+  }
+
+  function handleGamepadY(activeEl) {
+    if (isStreaming || isLaunching || isOverlayOpen()) return;
+    if (currentView !== "hosts" || !activeEl) return;
+    const card = activeEl.closest ? activeEl.closest(".gateway-card") : null;
+    if (!card) return;
+    const hostId = card.getAttribute("data-host-id");
+    const host = hostStore.list().find(function (h) { return h.id === hostId; });
+    if (host) {
+      openHostActionMenu(host, activeEl);
     }
   }
 
   const uiGamepadNav = createUiGamepadNavigator({
     isUiActive: function () {
-      // Radial menu owns its own stick/D-pad controller loop while open.
       if (radialMenu.isOpen()) return false;
-      return !isStreaming || isOverlayOpen();
+      if (isStreaming) {
+        return (
+          quickDrawer.isOpen() ||
+          pcToolbox.isOpen() ||
+          !softKbModal.hidden ||
+          remapperModal.isOpen() ||
+          picker.isOpen()
+        );
+      }
+      return true;
     },
     isCaptureMode: function () {
-      return remapperModal.isCapturing();
+      return remapperCaptureActive;
     },
     onBack: handleBackAction,
+    onX: handleGamepadX,
+    onY: handleGamepadY,
+    onRT: openHubRadialMenu,
     onActivity: function () {
       remoteGuard.markGamepadActivity();
     },
   });
   uiGamepadNav.start();
 
-  function setView(nextView) {
-    picker.close();
-    radialMenu.close();
+  function setView(nextView, streaming) {
     currentView = nextView;
-    const streaming = nextView === "streaming";
-    isStreaming = streaming;
-    remoteGuard.setGamepadPollingActive(streaming);
-    gamepadOverlay.setEnabled(prefs.showGamepadOverlay);
-    gamepadOverlay.setStreaming(streaming);
+    isStreaming = Boolean(streaming);
+    radialMenu.close();
+    quickDrawer.close();
+    pcToolbox.close();
+    closeSoftKeyboard();
 
-    // 10-foot zero-copy rule: hide all UI layers during active playback.
-    homeScreen.hidden = nextView === "launching" || streaming;
-    launchingScreen.hidden = nextView !== "launching";
-    streamingScreen.hidden = !streaming;
-    videoEl.hidden = !streaming;
+    homeScreen.hidden = isStreaming || isLaunching;
+    streamingScreen.hidden = !isStreaming;
+    videoEl.hidden = !isStreaming;
+    gamepadOverlay.setEnabled(prefs.showGamepadOverlay);
+    gamepadOverlay.setStreaming(isStreaming);
 
     gatewayScreen.hidden = nextView !== "hosts";
     applicationsScreen.hidden = nextView !== "apps";
     settingsScreen.hidden = nextView !== "settings";
+
     topBackButton.hidden = nextView === "hosts";
+    topAddHostBtn.hidden = nextView !== "hosts";
+    settingsButton.hidden = nextView === "settings";
 
     if (nextView === "hosts") {
-      topTitle.textContent = "VoidLink-Tizen";
+      topTitle.textContent = "Hosts";
       renderHosts();
     } else if (nextView === "apps") {
+      topBackLabel.textContent = "Hosts";
       topTitle.textContent =
         (activeConnectionInfo && activeConnectionInfo.hostName) ||
         (activeHost && activeHost.name) ||
         "Applications";
       renderApps();
     } else if (nextView === "settings") {
+      topBackLabel.textContent = previousView === "apps" ? "Applications" : "Hosts";
       topTitle.textContent = "Settings";
       syncSettingsUi();
-      renderSettingsVisibility();
     }
 
-    if (streaming) {
-      toolbox.close();
+    updateControlHints();
+
+    if (isStreaming) {
       hudStats.hidden = !prefs.showHud;
       stickMouseBadge.hidden = !stickMouseActive;
     } else {
-      toolbox.close();
       hudStats.hidden = true;
       stickMouseBadge.hidden = true;
       stickMouseActive = false;
       playbackPrompt.hidden = true;
+      focusInitialForView(nextView);
     }
+  }
+
+  function focusInitialForView(view) {
+    if (view === "hosts") {
+      const first = gatewayGrid.querySelector(".focusable") || emptyAddHostBtn || topAddHostBtn;
+      if (first) focusElementWithRing(first);
+    } else if (view === "apps") {
+      const first = applicationsGrid.querySelector(".focusable") || topBackButton;
+      if (first) focusElementWithRing(first);
+    } else if (view === "settings") {
+      const selCat = settingsScreen.querySelector(".settings-category.is-selected");
+      if (selCat) focusElementWithRing(selCat);
+    }
+  }
+
+  function openHostActionMenu(host, triggerEl) {
+    activeHostMenuId = host.id;
+    picker.open({
+      title: host.name,
+      triggerEl: triggerEl,
+      value: "",
+      options: [
+        { value: "edit", label: "Host Settings", icon: "settings" },
+        { value: "remove", label: "Remove Host", icon: "trash", danger: true },
+      ],
+      onSelect: function (val) {
+        const target = hostStore.list().find(function (h) { return h.id === activeHostMenuId; });
+        if (!target) return;
+        if (val === "edit") {
+          openHostEditor(target);
+        } else if (val === "remove") {
+          hostStore.remove(target.id);
+          renderHosts();
+          showToast("Host Removed", target.name, false);
+        }
+      },
+    });
   }
 
   function renderHosts() {
@@ -588,56 +855,54 @@ function createApp() {
     hosts.forEach(function (host) {
       const card = document.createElement("div");
       card.className = "gateway-card";
+      card.setAttribute("data-host-id", host.id);
 
       const isNative = host.backend === BACKENDS.VIBEPOLLO_NATIVE;
+      const isAuthed = isNative ? Boolean(host.apiToken) : Boolean(host.clientId);
       const addrLabel = isNative
         ? host.baseUrl
         : "ws://" + host.host + ":" + String(host.port || 8000);
-      const statusText = isNative
-        ? host.apiToken
-          ? "Ready (Token Saved)"
-          : "API Token Needed"
-        : host.clientId
-          ? "Paired (WS 8000)"
-          : "WS 8000";
+      const isActiveHost = Boolean(activeHost && activeHost.id === host.id && activeConnectionInfo);
+      const runningApp = isActiveHost
+        ? activeApps.find(function (a) { return a.running; })
+        : null;
+
+      const statusText = isAuthed ? "● Online" : isNative ? "Token Needed" : "Pair Required";
+      const statusClass = isAuthed ? "host-status-pill is-online" : "host-status-pill is-warn";
+      const quickLabel = runningApp ? "▶ Resume" : "▶ Desktop";
 
       card.innerHTML =
-        '<div class="host-card-header">' +
-        '<div class="host-card-icon-box"><img src="assets/voidlink-icon.svg" alt=""></div>' +
+        '<div class="host-card-top">' +
+        '<div class="host-squircle-badge' + (isAuthed ? " is-authed" : "") + '">' +
+        (isAuthed ? MONITOR_ICON_SVG : LOCK_ICON_SVG) +
+        "</div>" +
         '<div class="host-card-meta">' +
         '<span class="gateway-name"></span>' +
         '<span class="gateway-address"></span>' +
         "</div>" +
+        '<button type="button" class="host-more-btn focusable" data-action="menu" aria-label="Host options">⋯</button>' +
         "</div>" +
-        '<div class="host-card-status-bar">' +
-        '<span class="host-card-status-left"><span class="status-dot"></span><span class="host-token-note"></span></span>' +
-        '<span class="host-badge"></span>' +
+        '<div class="host-card-status-row">' +
+        '<span class="' + statusClass + '"></span>' +
+        '<span class="host-proto-tag"></span>' +
         "</div>" +
-        '<div class="host-card-separator"></div>' +
         '<div class="host-card-actions">' +
-        '<button type="button" class="host-primary-btn focusable" data-action="connect">Applications</button>' +
-        '<button type="button" class="host-mini-btn focusable" data-action="edit">Host Settings</button>' +
-        '<button type="button" class="host-mini-btn is-danger focusable" data-action="remove">Remove</button>' +
+        '<button type="button" class="oneui-btn-secondary focusable" data-action="apps">Applications</button>' +
+        '<button type="button" class="oneui-btn-primary focusable" data-action="quick">' + quickLabel + "</button>" +
         "</div>";
 
       card.querySelector(".gateway-name").textContent = host.name;
       card.querySelector(".gateway-address").textContent = addrLabel;
-      card.querySelector(".host-token-note").textContent = statusText;
-      const badge = card.querySelector(".host-badge");
-      badge.textContent = isNative ? "Vibepollo :47990" : "WS :8000";
-      if (!isNative) badge.className += " is-secondary";
-      if ((isNative && host.apiToken) || (!isNative && host.clientId)) {
-        card.querySelector(".status-dot").className += " is-connected";
-      }
+      card.querySelector(".host-status-pill").textContent = statusText;
+      card.querySelector(".host-proto-tag").textContent = isNative ? "Vibepollo :47990" : "WS :8000";
 
       card.addEventListener("click", function (ev) {
         const actionBtn = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
-        const action = actionBtn ? actionBtn.getAttribute("data-action") : "connect";
-        if (action === "edit") {
-          openHostEditor(host);
-        } else if (action === "remove") {
-          hostStore.remove(host.id);
-          renderHosts();
+        const action = actionBtn ? actionBtn.getAttribute("data-action") : "apps";
+        if (action === "menu") {
+          openHostActionMenu(host, actionBtn);
+        } else if (action === "quick") {
+          quickLaunchHost(host);
         } else {
           connectToHost(host);
         }
@@ -645,28 +910,6 @@ function createApp() {
 
       gatewayGrid.appendChild(card);
     });
-
-    const addCard = document.createElement("div");
-    addCard.className = "gateway-card gateway-add-card";
-    addCard.innerHTML =
-      '<div class="host-card-header">' +
-      '<div class="host-card-icon-box is-add"><span class="gateway-add-symbol" aria-hidden="true">+</span></div>' +
-      '<div class="host-card-meta">' +
-      '<span class="gateway-name">Add Host</span>' +
-      '<span class="gateway-address">Vibepollo :47990 / LAN :47991 / WS :8000</span>' +
-      "</div>" +
-      "</div>" +
-      '<div class="host-card-status-bar">' +
-      '<span class="host-card-status-left"><span class="host-token-note">Direct WebRTC or WS Gateway</span></span>' +
-      "</div>" +
-      '<div class="host-card-separator"></div>' +
-      '<div class="host-card-actions is-single">' +
-      '<button type="button" class="host-primary-btn focusable" data-action="add-host">+ Add Host</button>' +
-      "</div>";
-    addCard.addEventListener("click", function () {
-      openHostEditor(null);
-    });
-    gatewayGrid.appendChild(addCard);
   }
 
   function updateHostModalVisibility() {
@@ -755,20 +998,19 @@ function createApp() {
     }
     closeHostEditor();
     renderHosts();
-    showToast("Host saved", saved.name, false);
+    showToast("Host Saved", saved.name, false);
   }
 
   function openConflictModal(app, conflictErr) {
     pendingConflictApp = app;
-    const activeName = conflictErr && conflictErr.activeAppName
-      ? conflictErr.activeAppName
-      : "another session";
+    const activeName =
+      conflictErr && conflictErr.activeAppName ? conflictErr.activeAppName : "another session";
     conflictSummary.textContent =
       'Cannot launch "' +
       app.title +
       '" because "' +
       activeName +
-      '" is currently active on the host.';
+      '" is currently active on Vibepollo.';
     conflictServerError.textContent =
       (conflictErr && (conflictErr.serverError || conflictErr.message)) ||
       "RTSP session already active";
@@ -779,16 +1021,89 @@ function createApp() {
   function closeConflictModal() {
     conflictModal.hidden = true;
     pendingConflictApp = null;
+    focusInitialForView(currentView);
   }
 
-  async function forceQuitAndRetryLaunch() {
+  function openDisplayLockModal(app, err, permissionNote) {
+    pendingDisplayLockApp = app;
+    displayLockSummary.textContent =
+      'Cannot start "' +
+      ((app && app.title) || "Application") +
+      '" because Windows virtual display capture is still locked by an earlier session.';
+    displayLockError.textContent =
+      (err && (err.serverError || err.message)) ||
+      "The previous app's display is still being released; retry after its capture stops";
+    if (permissionNote) {
+      displayLockPermNote.textContent = permissionNote;
+      displayLockPermNote.hidden = false;
+    } else {
+      displayLockPermNote.textContent = "";
+      displayLockPermNote.hidden = true;
+    }
+    displayLockModal.hidden = false;
+    focusElementWithRing(displayLockRestartBtn);
+  }
+
+  function closeDisplayLockModal() {
+    displayLockModal.hidden = true;
+    pendingDisplayLockApp = null;
+    focusInitialForView(currentView);
+  }
+
+  async function forceRestartAndRetryApp() {
+    const app = pendingDisplayLockApp;
+    if (!app || !activeTransport) {
+      closeDisplayLockModal();
+      return;
+    }
+    displayLockModal.hidden = true;
+    isLaunching = true;
+    homeScreen.hidden = true;
+    launchingScreen.hidden = false;
+    launchingHeading.textContent = "Restarting Vibepollo";
+    launchingApp.textContent = app.title;
+    launchingStatus.textContent = "Closing orphaned app & restarting capture service…";
+
+    try {
+      if (typeof activeTransport.forceRestartService === "function") {
+        await activeTransport.forceRestartService(function (statusText) {
+          launchingStatus.textContent = statusText;
+        });
+      }
+      await refreshAppsFromHost();
+      pendingDisplayLockApp = null;
+      await launchApp(app, { resume: false, forceLaunch: true });
+    } catch (err) {
+      isLaunching = false;
+      launchingScreen.hidden = true;
+      setView("apps", false);
+      if (err && err.isPermissionDenied) {
+        openDisplayLockModal(
+          app,
+          { message: "The previous app's display is still being released; retry after its capture stops" },
+          err.message
+        );
+        return;
+      }
+      openDisplayLockModal(
+        app,
+        err,
+        "If restart did not clear the capture lock, grant /api/restart + /api/apps/close to your API token or click Restart in :47990/troubleshooting."
+      );
+    }
+  }
+
+  async function forceQuitAndLaunchConflictApp() {
     const app = pendingConflictApp;
     closeConflictModal();
     if (!app || !activeTransport) return;
 
-    launchingAppEl.textContent = app.title;
-    launchingStatusEl.textContent = "Stopping active host session…";
-    setView("launching");
+    isLaunching = true;
+    homeScreen.hidden = true;
+    launchingScreen.hidden = false;
+    launchingHeading.textContent = "Closing active session";
+    launchingApp.textContent = app.title;
+    launchingStatus.textContent = "Stopping current host session via /api/apps/close…";
 
     try {
       if (typeof activeTransport.forceQuitActiveSession === "function") {
@@ -796,669 +1111,689 @@ function createApp() {
       } else {
         await activeTransport.stopHostApp();
       }
-      await launchApp(Object.assign({}, app, { running: false }), { forceLaunch: true, resume: false });
+      await launchApp(app, { resume: false, forceLaunch: true });
     } catch (err) {
-      const msg = (err && err.message) || String(err);
-      showToast("Force quit failed", msg, true);
-      setView("apps");
+      isLaunching = false;
+      launchingScreen.hidden = true;
+      setView("apps", false);
+      showToast("Force quit failed", String((err && err.message) || err), true);
     }
   }
 
-  async function connectToHost(host) {
-    setStatusMessage("Connecting to " + host.name + "…", false);
+  async function quitRunningAppFromGrid(app) {
+    if (!activeTransport || !app) return;
+    showToast("Quitting App", "Stopping " + app.title + "…", false);
+    try {
+      if (typeof activeTransport.forceQuitActiveSession === "function") {
+        await activeTransport.forceQuitActiveSession();
+      } else {
+        await activeTransport.stopHostApp();
+      }
+      await refreshAppsFromHost();
+      showToast("App Closed", app.title + " stopped.", false);
+    } catch (err) {
+      showToast("Quit Failed", String((err && err.message) || err), true);
+    }
+  }
+
+  async function establishHostConnection(host) {
     if (activeTransport) {
       try {
         await activeTransport.disconnect();
       } catch (_err) {}
       activeTransport = null;
     }
-    coverCache.revokeAll();
 
+    activeHost = host;
     const transport = createTransport(host, {
-      log: logLine,
       coverCache: coverCache,
       profileStore: profileStore,
-      onCredentialsUpdated: function (clientId, clientSecret) {
+      onPinRequired: function (pin) {
+        pairPinDisplay.textContent = String(pin || "0000");
+        pairModal.hidden = false;
+      },
+      onPaired: function (credentials) {
+        pairModal.hidden = true;
         hostStore.upsert(
-          Object.assign({}, host, { clientId: clientId, clientSecret: clientSecret })
+          Object.assign({}, host, {
+            clientId: credentials.clientId,
+            clientSecret: credentials.clientSecret,
+          })
         );
       },
-      onPairingPin: function (pin) {
-        if (pin) {
-          pairPinDisplay.textContent = pin;
-          pairModal.hidden = false;
-        } else {
-          pairModal.hidden = true;
+      onDisconnect: function () {
+        if (isStreaming) {
+          showToast("Disconnected", "Host connection closed.", true);
+          stopStream(false);
         }
       },
+      log: function (msg) {
+        console.log("[VoidLink-Tizen]", msg);
+      },
     });
+    activeTransport = transport;
 
+    const info = await transport.connect();
+    activeConnectionInfo = info;
+    activeApps = Array.isArray(info.apps) ? info.apps : [];
+    updateConnectionInfoUi("Connected");
+    return info;
+  }
+
+  async function connectToHost(host) {
+    setStatusMessage("Connecting to " + host.name + "…", false);
     try {
-      const info = await transport.connect();
-      pairModal.hidden = true;
-      activeHost = host;
-      activeTransport = transport;
-      activeConnectionInfo = info;
-      activeApps = info.apps || [];
+      await establishHostConnection(host);
       setStatusMessage("", false);
-
-      connectionHostName.textContent = info.hostName || host.name;
-      connectionHostAddr.textContent =
-        host.backend === BACKENDS.VIBEPOLLO_NATIVE
-          ? host.baseUrl
-          : "ws://" + host.host + ":" + String(host.port || 8000);
-      connectionBackend.textContent = info.protocolLabel || host.backend;
-
-      syncSettingsUi();
-      setView("apps");
+      if (appsHostStatus) {
+        appsHostStatus.hidden = false;
+      }
+      setView("apps", false);
     } catch (err) {
       pairModal.hidden = true;
-      const msg = (err && err.message) || String(err);
-      setStatusMessage(msg, true);
-      showToast("Connection failed", msg, true);
+      setStatusMessage(String((err && err.message) || err), true);
+      showToast("Connection Failed", String((err && err.message) || err), true);
+    }
+  }
+
+  async function quickLaunchHost(host) {
+    setStatusMessage("Preparing " + host.name + "…", false);
+    try {
+      await establishHostConnection(host);
+      setStatusMessage("", false);
+      const running = activeApps.find(function (a) { return a.running; });
+      const desktop = activeApps.find(function (a) {
+        return String(a.title || "").toLowerCase().indexOf("desktop") !== -1;
+      });
+      const target = running || desktop || activeApps[0];
+      if (!target) {
+        setView("apps", false);
+        showToast("No Apps", "No applications returned by host.", true);
+        return;
+      }
+      await launchApp(target, { resume: Boolean(running) });
+    } catch (err) {
+      pairModal.hidden = true;
+      setStatusMessage(String((err && err.message) || err), true);
+      showToast("Quick Launch Failed", String((err && err.message) || err), true);
+    }
+  }
+
+  async function refreshAppsFromHost() {
+    if (!activeTransport || typeof activeTransport.getApps !== "function") return;
+    try {
+      const live = await activeTransport.getApps();
+      if (live && Array.isArray(live.apps)) {
+        activeApps = live.apps;
+        if (currentView === "apps") {
+          renderApps();
+        } else if (currentView === "hosts") {
+          renderHosts();
+        }
+      }
+    } catch (_err) {}
+  }
+
+  async function refreshCurrentHubView() {
+    if (currentView === "apps" && activeHost) {
+      showToast("Refreshing", "Reloading apps from " + activeHost.name + "…", false);
+      await refreshAppsFromHost();
+    } else if (activeHost) {
+      showToast("Refreshing", "Updating host status…", false);
+      await refreshAppsFromHost();
+    } else {
+      renderHosts();
+      showToast("Refreshed", "Host list updated.", false);
     }
   }
 
   function renderApps() {
     applicationsGrid.innerHTML = "";
-    if (!activeApps || activeApps.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "page-message";
-      empty.textContent = "No applications returned by host.";
-      applicationsGrid.appendChild(empty);
-      return;
-    }
-
     activeApps.forEach(function (app) {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "application-card focusable";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "app-card focusable";
+      btn.setAttribute("data-app-id", String(app.id));
 
-      const artBox = document.createElement("div");
-      artBox.className = "application-art fallback" + (app.running ? " is-running" : "");
-      artBox.textContent = (app.title || "?").slice(0, 1).toUpperCase();
+      const fallback = getAppFallbackArtwork(app);
+      const runningBadge = app.running
+        ? '<span class="app-running-badge">● Running</span>'
+        : "";
+      const runningDim = app.running
+        ? '<div class="app-card-running-dim"><div class="app-play-circle">&#9654;</div></div>'
+        : "";
+      const subTag = app.remoteSession
+        ? '<span class="app-card-subtag">' + app.remoteSession + "</span>"
+        : app.running
+          ? '<span class="app-card-subtag">Resume</span>'
+          : "";
 
-      const posterLabel = document.createElement("span");
-      posterLabel.className = "app-poster-label";
-      posterLabel.textContent = app.title === "Steam Big Picture" ? "Steam" : app.title;
+      btn.innerHTML =
+        '<div class="app-card-artwork">' +
+        '<div class="app-card-fallback">' +
+        fallback.svg +
+        '<span class="app-card-fallback-tag"></span>' +
+        "</div>" +
+        runningBadge +
+        runningDim +
+        "</div>" +
+        '<div class="app-card-footer">' +
+        '<span class="app-card-title"></span>' +
+        subTag +
+        "</div>";
 
-      const appendOverlays = function () {
-        if (app.running) {
-          const playCircle = document.createElement("span");
-          playCircle.className = "app-play-overlay";
-          playCircle.textContent = "▶";
-          artBox.appendChild(playCircle);
+      btn.querySelector(".app-card-fallback-tag").textContent = fallback.tag;
+      btn.querySelector(".app-card-title").textContent = app.title;
 
-          const pill = document.createElement("span");
-          pill.className = "app-running-pill";
-          pill.textContent = "Resume";
-          artBox.appendChild(pill);
-        }
-        artBox.appendChild(posterLabel);
-      };
-
-      appendOverlays();
-      card.appendChild(artBox);
-
-      card.addEventListener("click", function () {
+      btn.addEventListener("click", function () {
         launchApp(app);
       });
+      applicationsGrid.appendChild(btn);
 
-      applicationsGrid.appendChild(card);
-
-      if (activeTransport && typeof activeTransport.fetchAppCover === "function") {
+      if (app.artworkAvailable && activeTransport && activeTransport.fetchAppCover) {
         activeTransport.fetchAppCover(app).then(function (objectUrl) {
-          if (!objectUrl) return;
+          if (!objectUrl || !btn.isConnected) return;
+          const art = btn.querySelector(".app-card-artwork");
           const img = document.createElement("img");
-          img.alt = app.title;
+          img.alt = "";
+          img.onload = function () {
+            const fb = art.querySelector(".app-card-fallback");
+            if (fb) fb.hidden = true;
+          };
+          img.onerror = function () {
+            if (img.parentNode) img.parentNode.removeChild(img);
+          };
           img.src = objectUrl;
-          artBox.className = "application-art has-artwork" + (app.running ? " is-running" : "");
-          artBox.textContent = "";
-          artBox.appendChild(img);
-          appendOverlays();
+          art.insertBefore(img, art.firstChild);
         });
       }
     });
   }
 
-  // Upstream VoidLink tvOS All Settings <-> Favorite Settings visibility
-  function renderSettingsVisibility() {
-    const isFavMode = settingsMode === "favorites";
-    settingsModeAllBtn.classList.toggle("is-selected", !isFavMode);
-    settingsModeFavBtn.classList.toggle("is-selected", isFavMode);
-
-    const catButtons = Array.prototype.slice.call(
-      document.querySelectorAll(".settings-category")
-    );
-    catButtons.forEach(function (btn) {
-      btn.hidden = isFavMode;
-      btn.classList.toggle(
-        "is-selected",
-        !isFavMode && btn.getAttribute("data-category") === activeSettingsCategory
-      );
-    });
-
-    const panels = Array.prototype.slice.call(
-      document.querySelectorAll("[data-settings-panel]")
-    );
-    let visibleFavCount = 0;
-    panels.forEach(function (panel) {
-      const cat = panel.getAttribute("data-settings-panel");
-      const rows = Array.prototype.slice.call(panel.querySelectorAll(".setting-row"));
-      if (isFavMode) {
-        let panelHasVisible = false;
-        rows.forEach(function (row) {
-          const sid = row.getAttribute("data-setting-id");
-          const show = Boolean(sid && favoriteSettingIds.indexOf(sid) !== -1);
-          row.hidden = !show;
-          if (show) {
-            panelHasVisible = true;
-            visibleFavCount += 1;
-          }
-        });
-        panel.hidden = !panelHasVisible;
-      } else {
-        rows.forEach(function (row) {
-          row.hidden = false;
-        });
-        panel.hidden = cat !== activeSettingsCategory;
-      }
-    });
-
-    if (favoritesEmptyNote) {
-      favoritesEmptyNote.hidden = !isFavMode || visibleFavCount > 0;
+  function updateConnectionInfoUi(webrtcState) {
+    if (connHostName) connHostName.textContent = activeHost ? activeHost.name : "-";
+    if (connHostAddr) {
+      connHostAddr.textContent = activeHost
+        ? activeHost.backend === BACKENDS.VIBEPOLLO_NATIVE
+          ? activeHost.baseUrl
+          : "ws://" + activeHost.host + ":" + String(activeHost.port || 8000)
+        : "-";
     }
-
-    const pinBtns = Array.prototype.slice.call(
-      document.querySelectorAll("[data-pin-setting]")
-    );
-    pinBtns.forEach(function (btn) {
-      const sid = btn.getAttribute("data-pin-setting");
-      const pinned = favoriteSettingIds.indexOf(sid) !== -1;
-      btn.classList.toggle("is-pinned", pinned);
-      btn.textContent = pinned ? "★" : "☆";
-    });
+    if (connBackend) {
+      connBackend.textContent =
+        (activeConnectionInfo && activeConnectionInfo.protocolLabel) || "-";
+    }
+    if (connWebrtc && webrtcState) {
+      connWebrtc.textContent = webrtcState;
+    }
   }
 
   function syncSettingsUi() {
-    const caps = activeConnectionInfo && activeConnectionInfo.capabilities;
-    const modes =
-      caps && Array.isArray(caps.videoModes) && caps.videoModes.length > 0
-        ? caps.videoModes
-        : [
-            { width: 1280, height: 720, frameRates: [60], codecs: ["h264", "hevc"], hdrCodecs: [], defaultBitrateKbps: 12000 },
-            { width: 1920, height: 1080, frameRates: [60, 120], codecs: ["h264", "hevc"], hdrCodecs: ["hevc"], defaultBitrateKbps: 20000 },
-            { width: 2560, height: 1440, frameRates: [60, 120], codecs: ["hevc"], hdrCodecs: ["hevc"], defaultBitrateKbps: 35000 },
-            { width: 3840, height: 2160, frameRates: [60, 120], codecs: ["hevc"], hdrCodecs: ["hevc"], defaultBitrateKbps: 60000 },
-          ];
+    // Segmented pills
+    const segGroups = settingsScreen.querySelectorAll(".oneui-segment[data-segment]");
+    for (let g = 0; g < segGroups.length; g += 1) {
+      const group = segGroups[g];
+      const key = group.getAttribute("data-segment");
+      let currentVal = "";
+      if (key === "resolution") currentVal = prefs.resolution;
+      else if (key === "fps") currentVal = String(prefs.fps);
+      else if (key === "codec") currentVal = prefs.codec;
+      else if (key === "videoPacingMode") currentVal = prefs.videoPacingMode;
+      else if (key === "showHud") currentVal = prefs.showHud ? "on" : "off";
 
-    const resItems = modes.map(function (m) {
-      const val = String(m.width) + "x" + String(m.height);
-      return { value: val, label: String(m.width) + " × " + String(m.height) };
-    });
-    if (!resItems.some(function (r) { return r.value === prefs.resolution; })) {
-      prefs.resolution = resItems[0].value;
+      const btns = group.querySelectorAll(".oneui-seg-btn");
+      for (let i = 0; i < btns.length; i += 1) {
+        const active = btns[i].getAttribute("data-value") === currentVal;
+        btns[i].classList.toggle("is-active", active);
+        btns[i].setAttribute("aria-checked", active ? "true" : "false");
+      }
     }
-    settingsChoices.resolutions = resItems;
-    updatePickerTriggerLabel(resolutionBtn, findOptionLabel(resItems, prefs.resolution, prefs.resolution));
 
-    const activeMode =
-      modes.find(function (m) {
-        return String(m.width) + "x" + String(m.height) === prefs.resolution;
-      }) || modes[0];
-
-    const rates =
-      Array.isArray(activeMode.frameRates) && activeMode.frameRates.length > 0
-        ? activeMode.frameRates
-        : [60];
-    if (rates.indexOf(Number(prefs.fps)) === -1) {
-      prefs.fps = rates.indexOf(60) !== -1 ? 60 : rates[0];
+    // Sliders
+    if (bitrateSlider) {
+      const mbps = Math.min(120, Math.max(10, Math.round((prefs.bitrateKbps || 30000) / 1000)));
+      bitrateSlider.value = String(mbps);
+      updateSliderTrackFill(bitrateSlider);
+      if (bitrateSliderVal) bitrateSliderVal.textContent = String(mbps) + " Mbps";
     }
-    settingsChoices.frameRates = rates.map(function (r) {
-      return { value: String(r), label: String(r) + " fps" };
-    });
-    updatePickerTriggerLabel(fpsBtn, String(prefs.fps) + " fps");
-
-    const hostCodecs = Array.isArray(activeMode.codecs) ? activeMode.codecs : ["h264", "hevc"];
-    const filteredCodecs = hostCodecs.filter(function (c) {
-      if (c === "av1") return localVideoCaps.av1.supported;
-      if (c === "hevc") return localVideoCaps.hevc.supported;
-      return true;
-    });
-    const codecChoices = filteredCodecs.length > 0 ? filteredCodecs : ["h264"];
-    if (codecChoices.indexOf(prefs.codec) === -1) {
-      prefs.codec = codecChoices.indexOf("hevc") !== -1 ? "hevc" : codecChoices[0];
+    if (queueLimitSlider) {
+      const ms = Math.min(100, Math.max(10, Number(prefs.queueLimitMs) || 30));
+      queueLimitSlider.value = String(ms);
+      updateSliderTrackFill(queueLimitSlider);
+      if (queueLimitSliderVal) queueLimitSliderVal.textContent = String(ms) + " ms";
     }
-    const codecLabels = { h264: "H.264", hevc: "HEVC (H.265)", av1: "AV1" };
-    settingsChoices.codecs = codecChoices.map(function (c) {
-      return { value: c, label: codecLabels[c] || c };
-    });
-    updatePickerTriggerLabel(codecBtn, codecLabels[prefs.codec] || prefs.codec);
 
-    const hostHdrCodecs = Array.isArray(activeMode.hdrCodecs) ? activeMode.hdrCodecs : [];
-    const localHdrOk =
-      (prefs.codec === "hevc" && localVideoCaps.hevc.hdr) ||
-      (prefs.codec === "av1" && localVideoCaps.av1.hdr);
-    const hdrAllowed = hostHdrCodecs.indexOf(prefs.codec) !== -1 && localHdrOk;
-    if (!hdrAllowed) {
-      prefs.hdr = false;
+    // Capsule switches
+    if (hdrSwitch) hdrSwitch.setAttribute("aria-checked", prefs.hdr ? "true" : "false");
+    if (gamepadOverlaySwitch) {
+      gamepadOverlaySwitch.setAttribute("aria-checked", prefs.showGamepadOverlay ? "true" : "false");
     }
-    const hdrItems = [{ value: "false", label: "Off" }];
-    if (hdrAllowed) {
-      hdrItems.push({ value: "true", label: "HDR10 (10-bit)" });
+    if (hostAudioSwitch) {
+      hostAudioSwitch.setAttribute("aria-checked", prefs.playAudioOnPc ? "true" : "false");
     }
-    settingsChoices.hdrOptions = hdrItems;
-    updatePickerTriggerLabel(hdrBtn, prefs.hdr ? "HDR10 (10-bit)" : "Off");
+    if (swapAbxySwitch) {
+      const pad = firstConnectedGamepad();
+      const prof = profileStore.getProfile(pad ? pad.id : "default");
+      const isSwapped = Boolean(
+        prof && (prof.preset === "nintendo" || (prof.buttonMap && prof.buttonMap.A === 1 && prof.buttonMap.B === 0))
+      );
+      swapAbxySwitch.setAttribute("aria-checked", isSwapped ? "true" : "false");
+    }
 
-    const bitrates =
-      caps && Array.isArray(caps.bitratesKbps) && caps.bitratesKbps.length > 0
-        ? caps.bitratesKbps
-        : [15000, 20000, 30000, 50000, 60000, 80000, 100000, 120000];
-    if (bitrates.indexOf(Number(prefs.bitrateKbps)) === -1) {
-      prefs.bitrateKbps = bitrates[Math.min(bitrates.length - 1, 3)];
+    const padNow = firstConnectedGamepad();
+    if (inputControllerName) {
+      inputControllerName.textContent = padNow ? padNow.id : "Not connected";
     }
-    settingsChoices.bitrates = bitrates.map(function (b) {
-      return { value: String(b), label: String(b / 1000) + " Mbps" };
-    });
-    updatePickerTriggerLabel(bitrateBtn, String(prefs.bitrateKbps / 1000) + " Mbps");
 
-    updatePickerTriggerLabel(
-      videoPathBtn,
-      findOptionLabel(PACING_OPTIONS, prefs.videoPacingMode, PACING_OPTIONS[0].label)
-    );
-    updatePickerTriggerLabel(queueLimitBtn, String(prefs.queueLimitMs || 30) + " ms");
-    updatePickerTriggerLabel(hudToggleBtn, prefs.showHud ? "On" : "Off");
-    updatePickerTriggerLabel(gamepadOverlayBtn, prefs.showGamepadOverlay ? "On" : "Off");
-    savePrefs();
+    updateConnectionInfoUi();
   }
 
   function updateHud(stats) {
     if (!stats || hudStats.hidden) return;
-    hudFields.path.textContent = stats.transportPath || "-";
-    const codecName = stats.codec
-      ? stats.codec.replace(/^video\//i, "")
-      : prefs.codec.toUpperCase();
-    const resText =
-      stats.frameWidth && stats.frameHeight
-        ? String(stats.frameWidth) + "×" + String(stats.frameHeight)
-        : prefs.resolution;
-    hudFields.codec.textContent =
-      codecName + " " + resText + (prefs.hdr ? " HDR10" : "");
-    hudFields.bitrate.textContent =
+    hudPath.textContent = stats.transportPath || "-";
+    hudCodec.textContent =
+      (stats.codec || "-") +
+      (stats.width && stats.height ? " " + stats.width + "×" + stats.height : "");
+    hudBitrate.textContent =
       stats.bitrateMbps !== null ? stats.bitrateMbps.toFixed(1) + " Mbps" : "-";
-    hudFields.rtt.textContent =
-      stats.rttMs !== null
-        ? stats.rttMs.toFixed(1) +
-          " ms" +
-          (stats.jitterMs !== null ? " (±" + stats.jitterMs.toFixed(1) + ")" : "")
-        : "-";
-    hudFields.fps.textContent =
-      (stats.decodedFps !== null ? stats.decodedFps.toFixed(1) : "-") +
-      " fps / " +
-      String(stats.framesDropped !== null ? stats.framesDropped : 0) +
-      " drop";
-    hudFields.decode.textContent =
-      stats.decodeTimeMs !== null ? stats.decodeTimeMs.toFixed(2) + " ms/f" : "-";
-    hudFields.playout.textContent =
-      (stats.playoutDelayState || "-") +
-      (stats.jitterBufferMs !== null ? " (" + stats.jitterBufferMs.toFixed(1) + " ms)" : "");
+    hudRtt.textContent =
+      (stats.rttMs !== null ? stats.rttMs.toFixed(1) + " ms" : "-") +
+      " / " +
+      (stats.jitterMs !== null ? stats.jitterMs.toFixed(1) + " ms" : "-");
+    hudFps.textContent =
+      (stats.fps !== null ? Math.round(stats.fps) + " fps" : "-") +
+      " (" +
+      String(stats.framesDropped || 0) +
+      " drop)";
+    hudDecode.textContent =
+      stats.decodeTimeMs !== null ? stats.decodeTimeMs.toFixed(2) + " ms" : "-";
+    hudPlayout.textContent = stats.playoutDelayState || "-";
+  }
+
+  async function tryPlayVideo() {
+    videoEl.muted = false;
+    try {
+      await videoEl.play();
+      playbackPrompt.hidden = true;
+    } catch (_err) {
+      playbackPrompt.hidden = false;
+    }
   }
 
   async function launchApp(app, launchOptions) {
-    if (!activeTransport) return;
+    if (!activeTransport || !app) return;
     const opts = launchOptions || {};
     activeStreamApp = app;
-    const dims = String(prefs.resolution || "1920x1080").split("x");
-    const pacingMode = prefs.videoPacingMode || "latency";
+    isLaunching = true;
+    homeScreen.hidden = true;
+    launchingScreen.hidden = false;
+    launchingHeading.textContent =
+      opts.resume || app.running ? "Resuming session" : "Starting session";
+    launchingApp.textContent = app.title;
+    launchingStatus.textContent = "Checking host session status…";
+
+    const dims = parseResolution(prefs.resolution);
     const streamConfig = {
-      width: Number(dims[0]) || 1920,
-      height: Number(dims[1]) || 1080,
+      width: dims.width,
+      height: dims.height,
       fps: Number(prefs.fps) || 60,
       codec: prefs.codec || "hevc",
       hdr: Boolean(prefs.hdr),
       bitrateKbps: Number(prefs.bitrateKbps) || 30000,
-      videoPacingMode: pacingMode,
-      videoPath:
-        pacingMode === "smoothness"
-          ? "smooth"
-          : pacingMode === "balanced"
-            ? "queue"
-            : "webrtc",
+      videoPacingMode: prefs.videoPacingMode || "latency",
       queueLimitMs: Number(prefs.queueLimitMs) || 30,
-      resume: Boolean(opts.resume || app.running),
+      playAudioOnPc: Boolean(prefs.playAudioOnPc),
+      resume: opts.resume !== undefined ? Boolean(opts.resume) : Boolean(app.running),
       forceLaunch: Boolean(opts.forceLaunch),
     };
 
-    launchingAppEl.textContent = app.title;
-    launchingStatusEl.textContent = app.running
-      ? "Resuming " + app.title + "…"
-      : "Starting WebRTC session…";
-    setView("launching");
-
+    let notifiedDisplayWait = false;
     try {
       await activeTransport.startSession(app, streamConfig, {
-        onStatus: function (state, detail) {
-          launchingStatusEl.textContent = detail || state;
-          connectionWebRtcState.textContent = state;
-          if (state === "streaming" && currentView === "launching") {
-            setView("streaming");
-          }
-        },
-        onConnectionState: function (state) {
-          connectionWebRtcState.textContent = state;
-          if (state === "connected" && currentView === "launching") {
-            setView("streaming");
-          } else if (state === "failed") {
-            showToast("Stream disconnected", "WebRTC peer connection failed.", true);
-            stopStream(false);
+        onStatus: function (phase, text) {
+          launchingStatus.textContent = text || "Connecting…";
+          if (phase === "waiting-display" && !notifiedDisplayWait) {
+            notifiedDisplayWait = true;
+            showToast("Releasing Display", text || "Waiting for previous display to release…", false);
           }
         },
         onRemoteStream: function (stream) {
           videoEl.srcObject = stream;
-          videoEl.muted = false;
-          const playPromise = videoEl.play();
-          if (playPromise && typeof playPromise.catch === "function") {
-            playPromise.catch(function () {
-              playbackPrompt.hidden = false;
-            });
-          }
-          if (currentView === "launching") {
-            setView("streaming");
+          tryPlayVideo();
+        },
+        onConnectionState: function (state) {
+          updateConnectionInfoUi(state);
+          if (state === "connected") {
+            isLaunching = false;
+            launchingScreen.hidden = true;
+            setView("apps", true);
+          } else if (state === "failed") {
+            showToast("WebRTC Failed", "Peer connection failed.", true);
+            stopStream(false);
           }
         },
         onStats: updateHud,
+        isInputSuspended: function () {
+          return isOverlayOpen();
+        },
         onToolboxChord: function () {
-          if (picker.isOpen()) {
-            picker.close();
-          } else if (toolbox.isOpen()) {
-            toolbox.close();
+          if (!isStreaming) return;
+          if (quickDrawer.isOpen()) {
+            quickDrawer.close();
+          } else if (pcToolbox.isOpen()) {
+            pcToolbox.close();
           } else if (radialMenu.isOpen()) {
             radialMenu.close();
           } else {
-            openRadialMenu();
+            openStreamRadialMenu();
           }
         },
         onGamepadActivity: function () {
           remoteGuard.markGamepadActivity();
         },
         onControllerChange: function (names) {
-          inputControllerName.textContent =
-            names && names.length > 0 ? names.join(", ") : "Not connected";
+          if (inputControllerName) {
+            inputControllerName.textContent =
+              names && names.length > 0 ? names.join(", ") : "Not connected";
+          }
+          quickDrawer.updateState({ profileLabel: activeProfileLabel() });
+          pcToolbox.updateState({ profileLabel: activeProfileLabel() });
         },
         onStickMouseChange: function (enabled) {
           stickMouseActive = Boolean(enabled);
-          stickMouseBadge.hidden = !isStreaming || !stickMouseActive;
-          toolbox.updateState({ stickMouse: stickMouseActive });
+          stickMouseBadge.hidden = !stickMouseActive;
           radialMenu.updateState({ stickMouse: stickMouseActive });
-        },
-        isInputSuspended: function () {
-          return !isStreaming || isOverlayOpen();
-        },
-        onError: function (err) {
-          showToast("Stream error", (err && err.message) || String(err), true);
-          stopStream(false);
         },
       });
     } catch (err) {
+      isLaunching = false;
+      launchingScreen.hidden = true;
+      if (err && err.isDisplayLockError) {
+        setView("apps", false);
+        openDisplayLockModal(app, err, "");
+        return;
+      }
       if (err && err.isSessionConflict) {
-        setView("apps");
+        setView("apps", false);
         openConflictModal(app, err);
         return;
       }
-      const msg = (err && err.message) || String(err);
-      showToast("Launch failed", msg, true);
-      setView("apps");
+      setView("apps", false);
+      showToast("Launch Failed", String((err && err.message) || err), true);
     }
   }
 
-  async function stopStream(quitHost) {
-    if (!activeTransport) {
-      setView("apps");
-      return;
-    }
-    try {
-      if (quitHost) {
-        await activeTransport.stopHostApp();
-        showToast("Host app closed", "Session terminated cleanly.", false);
-      } else {
+  async function cancelLaunch() {
+    isLaunching = false;
+    launchingScreen.hidden = true;
+    if (activeTransport) {
+      try {
         await activeTransport.stopSession();
-      }
-    } catch (err) {
-      showToast("Stop error", (err && err.message) || String(err), true);
+      } catch (_err) {}
     }
-    videoEl.srcObject = null;
-    activeStreamApp = null;
+    setView("apps", false);
+  }
+
+  async function stopStream(quitHostApp) {
+    isLaunching = false;
+    isStreaming = false;
+    launchingScreen.hidden = true;
+    radialMenu.close();
+    quickDrawer.close();
+    pcToolbox.close();
+    closeSoftKeyboard();
+    remapperModal.close();
+    picker.close(false);
+    gamepadOverlay.setStreaming(false);
+
     try {
-      const refreshed = await activeTransport.getApps();
-      activeApps = refreshed.apps || activeApps;
+      videoEl.pause();
     } catch (_err) {}
-    setView("apps");
-  }
+    videoEl.srcObject = null;
+    videoEl.muted = false;
 
-  // Wire navigation & Settings controls
-  topBackButton.addEventListener("click", function () {
-    if (currentView === "settings") {
-      setView(activeTransport ? "apps" : "hosts");
-    } else if (currentView === "apps") {
-      setView("hosts");
-    }
-  });
-
-  settingsButton.addEventListener("click", function () {
-    if (currentView === "settings") {
-      setView(activeTransport ? "apps" : "hosts");
-    } else {
-      setView("settings");
-    }
-  });
-
-  settingsModeAllBtn.addEventListener("click", function () {
-    settingsMode = "all";
-    renderSettingsVisibility();
-  });
-
-  settingsModeFavBtn.addEventListener("click", function () {
-    settingsMode = "favorites";
-    renderSettingsVisibility();
-  });
-
-  const catButtons = Array.prototype.slice.call(
-    document.querySelectorAll(".settings-category")
-  );
-  catButtons.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      settingsMode = "all";
-      activeSettingsCategory = btn.getAttribute("data-category");
-      renderSettingsVisibility();
-    });
-  });
-
-  const pinButtons = Array.prototype.slice.call(
-    document.querySelectorAll("[data-pin-setting]")
-  );
-  pinButtons.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const sid = btn.getAttribute("data-pin-setting");
-      const idx = favoriteSettingIds.indexOf(sid);
-      if (idx >= 0) {
-        favoriteSettingIds.splice(idx, 1);
-      } else {
-        favoriteSettingIds.push(sid);
+    if (activeTransport) {
+      try {
+        if (quitHostApp) {
+          await activeTransport.stopHostApp();
+        } else {
+          await activeTransport.stopSession();
+        }
+      } catch (err) {
+        showToast("Teardown Notice", String((err && err.message) || err), false);
       }
-      saveFavoriteSettings();
-      renderSettingsVisibility();
-    });
-  });
-
-  resolutionBtn.addEventListener("click", function () {
-    picker.open({
-      title: "Resolution",
-      triggerEl: resolutionBtn,
-      value: prefs.resolution,
-      options: settingsChoices.resolutions,
-      onSelect: function (val) {
-        prefs.resolution = String(val);
-        syncSettingsUi();
-      },
-    });
-  });
-
-  fpsBtn.addEventListener("click", function () {
-    picker.open({
-      title: "Frame rate",
-      triggerEl: fpsBtn,
-      value: String(prefs.fps),
-      options: settingsChoices.frameRates,
-      onSelect: function (val) {
-        prefs.fps = Number(val) || 60;
-        syncSettingsUi();
-      },
-    });
-  });
-
-  codecBtn.addEventListener("click", function () {
-    picker.open({
-      title: "Codec",
-      triggerEl: codecBtn,
-      value: prefs.codec,
-      options: settingsChoices.codecs,
-      onSelect: function (val) {
-        prefs.codec = String(val);
-        syncSettingsUi();
-      },
-    });
-  });
-
-  hdrBtn.addEventListener("click", function () {
-    picker.open({
-      title: "HDR",
-      triggerEl: hdrBtn,
-      value: String(Boolean(prefs.hdr)),
-      options: settingsChoices.hdrOptions,
-      onSelect: function (val) {
-        prefs.hdr = val === "true";
-        syncSettingsUi();
-      },
-    });
-  });
-
-  bitrateBtn.addEventListener("click", function () {
-    picker.open({
-      title: "Bitrate",
-      triggerEl: bitrateBtn,
-      value: String(prefs.bitrateKbps),
-      options: settingsChoices.bitrates,
-      onSelect: function (val) {
-        prefs.bitrateKbps = Number(val) || 30000;
-        syncSettingsUi();
-      },
-    });
-  });
-
-  videoPathBtn.addEventListener("click", function () {
-    picker.open({
-      title: "Video pacing mode",
-      triggerEl: videoPathBtn,
-      value: prefs.videoPacingMode || "latency",
-      options: PACING_OPTIONS,
-      onSelect: function (val) {
-        prefs.videoPacingMode = String(val);
-        syncSettingsUi();
-      },
-    });
-  });
-
-  queueLimitBtn.addEventListener("click", function () {
-    picker.open({
-      title: "Max frame age (balanced)",
-      triggerEl: queueLimitBtn,
-      value: String(prefs.queueLimitMs || 30),
-      options: QUEUE_LIMIT_OPTIONS,
-      onSelect: function (val) {
-        prefs.queueLimitMs = Number(val) || 30;
-        syncSettingsUi();
-      },
-    });
-  });
-
-  hudToggleBtn.addEventListener("click", function () {
-    picker.open({
-      title: "1 Hz Telemetry HUD",
-      triggerEl: hudToggleBtn,
-      value: String(Boolean(prefs.showHud)),
-      options: BOOL_OPTIONS,
-      onSelect: function (val) {
-        prefs.showHud = val === "true";
-        syncSettingsUi();
-      },
-    });
-  });
-
-  gamepadOverlayBtn.addEventListener("click", function () {
-    picker.open({
-      title: "Gamepad Visual Feedback Overlay",
-      triggerEl: gamepadOverlayBtn,
-      value: String(Boolean(prefs.showGamepadOverlay)),
-      options: BOOL_OPTIONS,
-      onSelect: function (val) {
-        prefs.showGamepadOverlay = val === "true";
-        gamepadOverlay.setEnabled(prefs.showGamepadOverlay);
-        syncSettingsUi();
-      },
-    });
-  });
-
-  if (openRemapperSettingsBtn) {
-    openRemapperSettingsBtn.addEventListener("click", function () {
-      remapperModal.open();
-    });
+    }
+    activeStreamApp = null;
+    updateConnectionInfoUi("Idle");
+    await refreshAppsFromHost();
+    setView("apps", false);
   }
 
+  // Wire Floating Top Bar & Empty State
+  topBackButton.addEventListener("click", handleBackAction);
+  topAddHostBtn.addEventListener("click", function () {
+    openHostEditor(null);
+  });
+  emptyAddHostBtn.addEventListener("click", function () {
+    openHostEditor(null);
+  });
+  settingsButton.addEventListener("click", function () {
+    previousView = currentView === "settings" ? "hosts" : currentView;
+    setView("settings", false);
+  });
+
+  // Wire Host Editor Modal
   hostBackendBtn.addEventListener("click", function () {
     picker.open({
-      title: "Host Backend",
+      title: "Host Transport Backend",
       triggerEl: hostBackendBtn,
       value: hostEditorBackend,
       options: HOST_BACKEND_OPTIONS,
       onSelect: function (val) {
-        hostEditorBackend = String(val);
+        hostEditorBackend = val;
         updateHostModalVisibility();
       },
     });
   });
-  hostSaveButton.addEventListener("click", saveHostFromModal);
-  hostCancelButton.addEventListener("click", closeHostEditor);
+  hostModalCancel.addEventListener("click", closeHostEditor);
+  hostModalSave.addEventListener("click", saveHostFromModal);
 
+  // Wire Conflict, Display-Lock & Pair Modals
   conflictCancelBtn.addEventListener("click", closeConflictModal);
-  conflictForceBtn.addEventListener("click", forceQuitAndRetryLaunch);
-
-  pairCancelButton.addEventListener("click", function () {
+  conflictForceBtn.addEventListener("click", forceQuitAndLaunchConflictApp);
+  displayLockCancelBtn.addEventListener("click", closeDisplayLockModal);
+  displayLockRestartBtn.addEventListener("click", forceRestartAndRetryApp);
+  pairModalCancel.addEventListener("click", function () {
     pairModal.hidden = true;
-    if (activeTransport) activeTransport.disconnect();
   });
 
-  playbackPrompt.addEventListener("click", function () {
-    playbackPrompt.hidden = true;
-    videoEl.play().catch(function () {});
-  });
-
-  // Global Back / Return (Tizen KeyCode 10009 / Escape) handler
-  window.addEventListener("keydown", function (ev) {
-    if (!isTizenBackEvent(ev)) {
-      return;
+  // Wire Soft Keyboard Modal
+  softKbCancel.addEventListener("click", closeSoftKeyboard);
+  softKbSend.addEventListener("click", function () {
+    const val = softKbInput.value;
+    if (val && activeTransport && typeof activeTransport.sendText === "function") {
+      activeTransport.sendText(val);
+      showToast("Soft Keyboard", "Sent text to host PC.", false);
     }
-    ev.preventDefault();
-    handleBackAction();
+    closeSoftKeyboard();
+  });
+  softKbEnter.addEventListener("click", function () {
+    const val = softKbInput.value;
+    if (activeTransport && typeof activeTransport.sendText === "function") {
+      activeTransport.sendText((val || "") + "\n");
+      showToast("Soft Keyboard", "Sent text + Enter to host PC.", false);
+    }
+    closeSoftKeyboard();
   });
 
-  // Boot
-  hostStore.load();
-  probeLocalVideoCapabilities().then(function (caps) {
-    localVideoCaps = caps;
-    logLine("Local WebRTC video capabilities: " + JSON.stringify(caps));
+  // Wire 2-Column Settings Category Rail
+  const categoryButtons = settingsScreen.querySelectorAll(".settings-category");
+  const settingsPanels = settingsScreen.querySelectorAll(".settings-panel");
+  for (let i = 0; i < categoryButtons.length; i += 1) {
+    (function (btn) {
+      btn.addEventListener("click", function () {
+        activeSettingsCategory = btn.getAttribute("data-category") || "video";
+        for (let j = 0; j < categoryButtons.length; j += 1) {
+          categoryButtons[j].classList.toggle("is-selected", categoryButtons[j] === btn);
+        }
+        for (let k = 0; k < settingsPanels.length; k += 1) {
+          settingsPanels[k].hidden =
+            settingsPanels[k].getAttribute("data-settings-panel") !== activeSettingsCategory;
+        }
+      });
+    })(categoryButtons[i]);
+  }
+
+  // Wire One UI Segmented Pill Selectors in Settings
+  const allSegGroups = settingsScreen.querySelectorAll(".oneui-segment[data-segment]");
+  for (let g = 0; g < allSegGroups.length; g += 1) {
+    (function (group) {
+      const key = group.getAttribute("data-segment");
+      const btns = group.querySelectorAll(".oneui-seg-btn");
+      for (let i = 0; i < btns.length; i += 1) {
+        (function (btn) {
+          btn.addEventListener("click", function () {
+            const val = btn.getAttribute("data-value");
+            if (key === "resolution") prefs.resolution = val;
+            else if (key === "fps") prefs.fps = Number(val) || 60;
+            else if (key === "codec") prefs.codec = val;
+            else if (key === "videoPacingMode") prefs.videoPacingMode = val;
+            else if (key === "showHud") prefs.showHud = val === "on";
+            savePrefs();
+            syncSettingsUi();
+          });
+        })(btns[i]);
+      }
+    })(allSegGroups[g]);
+  }
+
+  // Wire One UI Horizontal Step Sliders in Settings
+  bitrateSlider.addEventListener("input", function () {
+    const mbps = Number(bitrateSlider.value) || 30;
+    prefs.bitrateKbps = mbps * 1000;
+    if (bitrateSliderVal) bitrateSliderVal.textContent = String(mbps) + " Mbps";
+    updateSliderTrackFill(bitrateSlider);
+    savePrefs();
+  });
+
+  queueLimitSlider.addEventListener("input", function () {
+    const ms = Number(queueLimitSlider.value) || 30;
+    prefs.queueLimitMs = ms;
+    if (queueLimitSliderVal) queueLimitSliderVal.textContent = String(ms) + " ms";
+    updateSliderTrackFill(queueLimitSlider);
+    savePrefs();
+  });
+
+  // Wire One UI Capsule Switches in Settings
+  hdrSwitch.addEventListener("click", function () {
+    prefs.hdr = !prefs.hdr;
+    savePrefs();
     syncSettingsUi();
   });
-  setView("hosts");
+
+  swapAbxySwitch.addEventListener("click", function () {
+    const pad = firstConnectedGamepad();
+    const id = pad ? pad.id : "default";
+    const cur = profileStore.getProfile(id);
+    const isCurrentlySwapped = Boolean(
+      cur && (cur.preset === "nintendo" || (cur.buttonMap && cur.buttonMap.A === 1 && cur.buttonMap.B === 0))
+    );
+    const nextPreset = isCurrentlySwapped ? "standard" : "nintendo";
+    const nextProf = Object.assign({}, cur, clonePreset(nextPreset));
+    profileStore.setProfile(id, nextProf);
+    syncSettingsUi();
+    showToast(
+      "Controller Layout",
+      isCurrentlySwapped ? "Standard A/B X/Y restored" : "Swapped A↔B & X↔Y (Nintendo)",
+      false
+    );
+  });
+
+  gamepadOverlaySwitch.addEventListener("click", function () {
+    prefs.showGamepadOverlay = !prefs.showGamepadOverlay;
+    gamepadOverlay.setEnabled(prefs.showGamepadOverlay);
+    savePrefs();
+    syncSettingsUi();
+  });
+
+  hostAudioSwitch.addEventListener("click", function () {
+    prefs.playAudioOnPc = !prefs.playAudioOnPc;
+    savePrefs();
+    syncSettingsUi();
+  });
+
+  openRemapperSettingsBtn.addEventListener("click", function () {
+    remapperModal.open();
+  });
+
+  playbackPrompt.addEventListener("click", tryPlayVideo);
+
+  // Global keyboard & Samsung TV Remote handler
+  window.addEventListener("keydown", function (ev) {
+    const active = document.activeElement;
+    const isTyping =
+      active &&
+      ((active.tagName === "INPUT" && active.type !== "range" && active.type !== "button") ||
+        active.tagName === "TEXTAREA");
+
+    if (BACK_KEY_CODES.indexOf(ev.keyCode) !== -1 || ev.key === "Escape") {
+      ev.preventDefault();
+      handleBackAction();
+      return;
+    }
+
+    if (isTyping) return;
+
+    // Desktop keyboard shortcut for Hub Radial Menu (Tab or M)
+    if (!isStreaming && !isLaunching && !isOverlayOpen() && (ev.key === "Tab" || ev.key === "m" || ev.key === "M")) {
+      ev.preventDefault();
+      openHubRadialMenu();
+      return;
+    }
+
+    if (isStreaming && !isOverlayOpen()) {
+      const ge = activeTransport && activeTransport.getGamepadEngine && activeTransport.getGamepadEngine();
+      if (ge && ge.sendKey) {
+        ge.sendKey(true, ev.key, ev.code, ev.repeat, {
+          alt: ev.altKey,
+          ctrl: ev.ctrlKey,
+          shift: ev.shiftKey,
+          meta: ev.metaKey,
+        });
+      }
+    }
+  });
+
+  window.addEventListener("keyup", function (ev) {
+    if (isStreaming && !isOverlayOpen()) {
+      const ge = activeTransport && activeTransport.getGamepadEngine && activeTransport.getGamepadEngine();
+      if (ge && ge.sendKey) {
+        ge.sendKey(false, ev.key, ev.code, false, {
+          alt: ev.altKey,
+          ctrl: ev.ctrlKey,
+          shift: ev.shiftKey,
+          meta: ev.metaKey,
+        });
+      }
+    }
+  });
+
+  // Auto-seed Vite dev proxy host for instant Mac testing if store is empty
+  if (
+    hostStore.list().length === 0 &&
+    typeof __VIBEPOLLO_DEV_PROXY__ !== "undefined" &&
+    __VIBEPOLLO_DEV_PROXY__
+  ) {
+    hostStore.upsert({
+      backend: BACKENDS.VIBEPOLLO_NATIVE,
+      name: "Vibepollo (Tailscale Proxy)",
+      baseUrl: "/vibepollo-api",
+      apiToken: "",
+    });
+  }
+
+  syncSettingsUi();
+  setView("hosts", false);
 }
 
 if (document.readyState === "loading") {

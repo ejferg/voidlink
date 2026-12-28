@@ -1,36 +1,79 @@
 /**
- * VoidLink tvOS In-Stream Circular Radial Menu (Chrome 85 safe)
+ * VoidLink-Tizen — Compact Concentric 340x340 One UI Radial Menu (Chrome 85 safe)
  *
- * Modeled directly on upstream VoidLink's RadialMenuOverlayView.swift +
- * ControllerNavigator.swift (tvOS 430px diameter circular sector ring):
- *  - Main ring:     Top = Settings & Toolbox, Right = Controller Mouse,
- *                   Bottom = Disconnect / Quit, Left = More Options
- *  - More ring:     Top = Instant IDR / Resync, Right = Controller Remapper,
- *                   Bottom = 1 Hz Stats HUD, Left = Gamepad Overlay
- *  - Disconnect ring: Top = Disconnect (Keep Running), Bottom = Quit Host App
- *
- * Supports BOTH analog stick sector selection (sweep stick -> release or press A)
- * AND deterministic D-pad / TV remote arrow keys + OK/Enter + mouse clicks.
- * Strictly zero backdrop-filter; hidden via [hidden] (display: none !important)
- * during active gameplay.
+ * Geometry:
+ *  - viewBox="0 0 340 340", center (170, 170)
+ *  - Concentric annular wedges: R_inner = 76, R_outer = 162, R_mid = 119
+ *  - Uniform 4° angular gap between wedges; active wedge NEVER protrudes off-circle
+ *  - Monochrome 26px white SVG icons ONLY on wedges (zero emojis, zero text clutter)
+ *  - Highlighted item's Icon, Bold Title, and Muted Subtitle rendered in the
+ *    132px diameter (R = 66) #0B0D12 center hub (10px clear ring from R_inner = 76)
  */
 
 const STICK_DEADZONE = 0.35;
+const SVG_SIZE = 340;
+const CX = 170;
+const CY = 170;
+const R_INNER = 76;
+const R_OUTER = 162;
+const R_MID = 119;
+const GAP_DEG = 4;
+
+// Clean 24x24 monochrome stroke SVG icon paths (rendered white at 26px on wedges)
+const ICONS = {
+  gamepad:
+    '<rect x="2" y="6" width="20" height="12" rx="6"></rect>' +
+    '<line x1="6" y1="12" x2="10" y2="12"></line>' +
+    '<line x1="8" y1="10" x2="8" y2="14"></line>' +
+    '<circle cx="15.5" cy="11" r="1" fill="currentColor" stroke="none"></circle>' +
+    '<circle cx="17.5" cy="13" r="1" fill="currentColor" stroke="none"></circle>',
+  refresh:
+    '<path d="M21 12a9 9 0 1 1-2.64-6.36"></path>' +
+    '<polyline points="21 3 21 9 15 9"></polyline>',
+  plus:
+    '<line x1="12" y1="5" x2="12" y2="19"></line>' +
+    '<line x1="5" y1="12" x2="19" y2="12"></line>',
+  settings:
+    '<circle cx="12" cy="12" r="3"></circle>' +
+    '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
+  toolbox:
+    '<rect x="2" y="5" width="20" height="14" rx="3"></rect>' +
+    '<line x1="6" y1="9" x2="8" y2="9"></line>' +
+    '<line x1="11" y1="9" x2="13" y2="9"></line>' +
+    '<line x1="16" y1="9" x2="18" y2="9"></line>' +
+    '<line x1="6" y1="13" x2="8" y2="13"></line>' +
+    '<line x1="11" y1="13" x2="18" y2="13"></line>' +
+    '<line x1="7" y1="16" x2="17" y2="16"></line>',
+  mouse:
+    '<rect x="6" y="2" width="12" height="20" rx="6"></rect>' +
+    '<line x1="12" y1="6" x2="12" y2="10"></line>',
+  power:
+    '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>' +
+    '<line x1="12" y1="2" x2="12" y2="12"></line>',
+  disconnect:
+    '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>' +
+    '<polyline points="16 17 21 12 16 7"></polyline>' +
+    '<line x1="21" y1="12" x2="9" y2="12"></line>',
+  quit:
+    '<circle cx="12" cy="12" r="9"></circle>' +
+    '<line x1="15" y1="9" x2="9" y2="15"></line>' +
+    '<line x1="9" y1="9" x2="15" y2="15"></line>',
+};
 
 function polarToCartesian(cx, cy, r, angleDeg) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  const rad = (angleDeg * Math.PI) / 180;
   return {
     x: cx + r * Math.cos(rad),
     y: cy + r * Math.sin(rad),
   };
 }
 
-function buildSectorPath(cx, cy, rInner, rOuter, startAngle, endAngle) {
-  const p1 = polarToCartesian(cx, cy, rOuter, startAngle);
-  const p2 = polarToCartesian(cx, cy, rOuter, endAngle);
-  const p3 = polarToCartesian(cx, cy, rInner, endAngle);
-  const p4 = polarToCartesian(cx, cy, rInner, startAngle);
-  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+function buildConcentricWedgePath(cx, cy, rInner, rOuter, startDeg, endDeg) {
+  const p1 = polarToCartesian(cx, cy, rOuter, startDeg);
+  const p2 = polarToCartesian(cx, cy, rOuter, endDeg);
+  const p3 = polarToCartesian(cx, cy, rInner, endDeg);
+  const p4 = polarToCartesian(cx, cy, rInner, startDeg);
+  const largeArc = endDeg - startDeg > 180 ? 1 : 0;
   return [
     "M", p1.x.toFixed(2), p1.y.toFixed(2),
     "A", rOuter, rOuter, 0, largeArc, 1, p2.x.toFixed(2), p2.y.toFixed(2),
@@ -38,6 +81,19 @@ function buildSectorPath(cx, cy, rInner, rOuter, startAngle, endAngle) {
     "A", rInner, rInner, 0, largeArc, 0, p4.x.toFixed(2), p4.y.toFixed(2),
     "Z",
   ].join(" ");
+}
+
+function renderIconSvg(iconName, sizePx) {
+  const pathMarkup = ICONS[iconName] || ICONS.settings;
+  return (
+    '<svg viewBox="0 0 24 24" width="' +
+    String(sizePx) +
+    '" height="' +
+    String(sizePx) +
+    '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    pathMarkup +
+    "</svg>"
+  );
 }
 
 /**
@@ -50,7 +106,6 @@ export function selectRadialSectorFromVector(x, y, sectorCount) {
   if (mag < STICK_DEADZONE || sectorCount <= 0) {
     return -1;
   }
-  // Angle in degrees where 0 = Top (0, -1), increasing clockwise.
   let deg = (Math.atan2(y, x) * 180) / Math.PI + 90;
   if (deg < 0) deg += 360;
   const span = 360 / sectorCount;
@@ -63,99 +118,103 @@ export function createRadialMenu(options) {
   const rootEl = opts.rootEl;
 
   let isOpen = false;
-  let ringState = "main"; // "main" | "more" | "disconnect"
+  let menuMode = "stream"; // "hub" | "stream"
+  let ringState = "main";  // "main" | "disconnect"
   let selectedIndex = 0;
   let stickTimer = null;
-  let stickActiveIndex = -1;
-  let prevA = false;
-  let prevB = false;
+  let prevA = true;
+  let prevB = true;
   let prevDpad = 0;
 
   let runtimeState = {
     stickMouse: false,
     showHud: false,
-    showGamepadOverlay: false,
-    appTitle: "Stream",
+    appTitle: "VoidLink-Tizen",
   };
 
   function currentSectors() {
+    if (menuMode === "hub") {
+      return [
+        {
+          id: "hub-profiles",
+          title: "Profiles",
+          subtitle: "2.4GHz & Deadzone",
+          icon: "gamepad",
+          danger: false,
+        },
+        {
+          id: "hub-refresh",
+          title: "Refresh",
+          subtitle: "Reload Host & Apps",
+          icon: "refresh",
+          danger: false,
+        },
+        {
+          id: "hub-add-host",
+          title: "Add Host",
+          subtitle: "Vibepollo / WS 8000",
+          icon: "plus",
+          danger: false,
+        },
+        {
+          id: "hub-settings",
+          title: "Settings",
+          subtitle: "Video & Audio",
+          icon: "settings",
+          danger: false,
+        },
+      ];
+    }
+
     if (ringState === "disconnect") {
       return [
         {
           id: "disconnect",
           title: "Disconnect",
           subtitle: "Keep app running",
-          icon: "⏏",
+          icon: "disconnect",
           danger: false,
         },
         {
           id: "quit",
           title: "Quit App",
           subtitle: "Close host app",
-          icon: "✕",
+          icon: "quit",
           danger: true,
         },
       ];
     }
-    if (ringState === "more") {
-      return [
-        {
-          id: "idr",
-          title: "Instant IDR",
-          subtitle: "Latency resync",
-          icon: "⚡",
-          danger: false,
-        },
-        {
-          id: "remapper",
-          title: "Remapper",
-          subtitle: "2.4GHz / Deadzone",
-          icon: "🎮",
-          danger: false,
-        },
-        {
-          id: "hud",
-          title: "Stats HUD",
-          subtitle: runtimeState.showHud ? "ON" : "OFF",
-          icon: "📊",
-          active: runtimeState.showHud,
-        },
-        {
-          id: "gamepad-overlay",
-          title: "Gamepad HUD",
-          subtitle: runtimeState.showGamepadOverlay ? "ON" : "OFF",
-          icon: "🕹",
-          active: runtimeState.showGamepadOverlay,
-        },
-      ];
-    }
+
+    // In-Stream 4-Wedge Ring:
+    // Top = PC Toolbox, Right = Stick Mouse, Bottom = Disconnect / Quit, Left = Quick Settings
     return [
       {
-        id: "settings",
-        title: "Settings Menu",
-        subtitle: "Presets & Toolbox",
-        icon: "⚙",
+        id: "pc-toolbox",
+        title: "PC Toolbox",
+        subtitle: "Shortcuts & Keys",
+        icon: "toolbox",
         danger: false,
       },
       {
         id: "mouse",
-        title: "Stick-Mouse",
-        subtitle: runtimeState.stickMouse ? "ON" : "OFF",
-        icon: "🖱",
+        title: "Stick Mouse",
+        subtitle: runtimeState.stickMouse ? "Active (ON)" : "Currently OFF",
+        icon: "mouse",
         active: runtimeState.stickMouse,
+        danger: false,
       },
       {
         id: "disconnect-menu",
         title: "Disconnect",
-        subtitle: "Leave / Quit App",
-        icon: "⏻",
+        subtitle: "Leave or Quit App",
+        icon: "power",
         danger: true,
       },
       {
-        id: "more",
-        title: "More…",
-        subtitle: "IDR, HUD, Remap",
-        icon: "⋯",
+        id: "quick-settings",
+        title: "Quick Panel",
+        subtitle: "HUD, Bitrate, Audio",
+        icon: "settings",
         danger: false,
       },
     ];
@@ -163,12 +222,6 @@ export function createRadialMenu(options) {
 
   function executeSector(sector) {
     if (!sector) return;
-    if (sector.id === "more") {
-      ringState = "more";
-      selectedIndex = 0;
-      render();
-      return;
-    }
     if (sector.id === "disconnect-menu") {
       ringState = "disconnect";
       selectedIndex = 0;
@@ -181,9 +234,24 @@ export function createRadialMenu(options) {
     }
   }
 
+  function wedgeAngleBounds(index, count) {
+    if (count === 4) {
+      // Exact quadrants with 4° gap:
+      // Top: -133°..-47°, Right: -43°..43°, Bottom: 47°..133°, Left: 137°..223°
+      const centers = [-90, 0, 90, 180];
+      const c = centers[index];
+      return { start: c - 43, end: c + 43, mid: c };
+    }
+    // 2-wedge Disconnect/Quit sub-ring: Top (-178°..-2°), Bottom (2°..178°)
+    const centers2 = [-90, 90];
+    const c2 = centers2[index];
+    return { start: c2 - (90 - GAP_DEG / 2), end: c2 + (90 - GAP_DEG / 2), mid: c2 };
+  }
+
   function render() {
     if (!rootEl) return;
     const svgEl = rootEl.querySelector("#radial-menu-svg");
+    const centerIcon = rootEl.querySelector("#radial-center-icon");
     const centerTitle = rootEl.querySelector("#radial-center-title");
     const centerSub = rootEl.querySelector("#radial-center-sub");
     if (!svgEl) return;
@@ -195,88 +263,59 @@ export function createRadialMenu(options) {
     }
 
     const active = sectors[selectedIndex];
+    if (centerIcon && active) {
+      centerIcon.innerHTML = renderIconSvg(active.icon, 24);
+    }
     if (centerTitle) {
       centerTitle.textContent = active ? active.title : "VoidLink";
     }
     if (centerSub) {
-      centerSub.textContent =
-        ringState === "main"
-          ? runtimeState.appTitle
-          : ringState === "more"
-            ? "More Options"
-            : "End Stream";
+      centerSub.textContent = active ? active.subtitle : "";
     }
 
-    const cx = 215;
-    const cy = 215;
-    const rInner = 82;
-    const rOuter = 204;
-    const span = 360 / count;
-    const gapDeg = 3;
+    svgEl.setAttribute("viewBox", "0 0 " + String(SVG_SIZE) + " " + String(SVG_SIZE));
+    svgEl.setAttribute("width", String(SVG_SIZE));
+    svgEl.setAttribute("height", String(SVG_SIZE));
 
     let markup = "";
     for (let i = 0; i < count; i += 1) {
       const s = sectors[i];
-      const startDeg = i * span - span / 2 + gapDeg / 2;
-      const endDeg = (i + 1) * span - span / 2 - gapDeg / 2;
-      const midDeg = i * span;
-      const d = buildSectorPath(cx, cy, rInner, rOuter, startDeg, endDeg);
-      const labelPos = polarToCartesian(cx, cy, (rInner + rOuter) / 2, midDeg);
+      const bounds = wedgeAngleBounds(i, count);
+      const d = buildConcentricWedgePath(CX, CY, R_INNER, R_OUTER, bounds.start, bounds.end);
+      const iconPos = polarToCartesian(CX, CY, R_MID, bounds.mid);
       const isSel = i === selectedIndex;
 
-      let fill = "#2c2c2e";
-      let stroke = "#3a3a3c";
+      let fill = "rgba(23, 26, 33, 0.94)";
+      let stroke = "rgba(255, 255, 255, 0.08)";
+      let strokeWidth = "1.5";
       if (isSel) {
-        fill = s.danger ? "#ff453a" : "#0a84ff";
+        fill = s.danger ? "#d93848" : "#387aff";
         stroke = "#ffffff";
+        strokeWidth = "2";
       } else if (s.active) {
-        fill = "#193a5e";
-        stroke = "#0a84ff";
+        fill = "rgba(56, 122, 255, 0.28)";
+        stroke = "#387aff";
+        strokeWidth = "1.5";
       } else if (s.danger) {
-        fill = "#3a1e20";
-        stroke = "#693236";
+        fill = "rgba(38, 22, 28, 0.94)";
+        stroke = "rgba(255, 90, 101, 0.28)";
       }
 
+      const iconPath = ICONS[s.icon] || ICONS.settings;
+      const ix = (iconPos.x - 13).toFixed(1);
+      const iy = (iconPos.y - 13).toFixed(1);
+      const iconOpacity = isSel ? "1" : "0.86";
+
       markup +=
-        '<g class="radial-sector-group" data-sector-index="' +
-        String(i) +
-        '" style="cursor:pointer;">' +
-        '<path d="' +
-        d +
-        '" fill="' +
-        fill +
-        '" stroke="' +
-        stroke +
-        '" stroke-width="' +
-        (isSel ? "3" : "1.5") +
-        '"/>' +
-        '<text x="' +
-        labelPos.x.toFixed(1) +
-        '" y="' +
-        (labelPos.y - 12).toFixed(1) +
-        '" text-anchor="middle" fill="#ffffff" font-size="24" font-family="sans-serif">' +
-        s.icon +
-        "</text>" +
-        '<text x="' +
-        labelPos.x.toFixed(1) +
-        '" y="' +
-        (labelPos.y + 12).toFixed(1) +
-        '" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700" font-family="sans-serif">' +
-        s.title +
-        "</text>" +
-        '<text x="' +
-        labelPos.x.toFixed(1) +
-        '" y="' +
-        (labelPos.y + 30).toFixed(1) +
-        '" text-anchor="middle" fill="' +
-        (isSel ? "#eef6ff" : "#aeaeb2") +
-        '" font-size="12" font-family="sans-serif">' +
-        (s.subtitle || "") +
-        "</text>" +
+        '<g class="radial-sector-group" data-sector-idx="' + String(i) + '">' +
+        '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + strokeWidth + '"></path>' +
+        '<g transform="translate(' + ix + "," + iy + ') scale(1.0833)" fill="none" stroke="#ffffff" stroke-opacity="' + iconOpacity + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#ffffff">' +
+        iconPath +
+        "</g>" +
         "</g>";
     }
-
     svgEl.innerHTML = markup;
+
     const groups = svgEl.querySelectorAll(".radial-sector-group");
     for (let i = 0; i < groups.length; i += 1) {
       (function (idx) {
@@ -330,7 +369,6 @@ export function createRadialMenu(options) {
       return Boolean(pad.buttons && pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5));
     };
 
-    // Analog stick sector sweep (Left or Right stick)
     const lx = pad.axes && typeof pad.axes[0] === "number" ? pad.axes[0] : 0;
     const ly = pad.axes && typeof pad.axes[1] === "number" ? pad.axes[1] : 0;
     const rx = pad.axes && typeof pad.axes[2] === "number" ? pad.axes[2] : 0;
@@ -342,14 +380,10 @@ export function createRadialMenu(options) {
     const stickIdx = selectRadialSectorFromVector(sx, sy, sectors.length);
     if (stickIdx >= 0 && stickIdx !== selectedIndex) {
       selectedIndex = stickIdx;
-      stickActiveIndex = stickIdx;
       if (opts.onActivity) opts.onActivity();
       render();
-    } else if (stickIdx === -1 && stickActiveIndex >= 0) {
-      stickActiveIndex = -1;
     }
 
-    // D-pad cardinal selection
     let dpad = 0;
     if (btn(12)) dpad |= 1;
     if (btn(13)) dpad |= 2;
@@ -416,13 +450,12 @@ export function createRadialMenu(options) {
   }
 
   function open(stateSnapshot) {
-    if (stateSnapshot) {
-      runtimeState = Object.assign({}, runtimeState, stateSnapshot);
-    }
+    const snap = stateSnapshot || {};
+    menuMode = snap.mode === "hub" ? "hub" : "stream";
+    runtimeState = Object.assign({}, runtimeState, snap);
     ringState = "main";
     selectedIndex = 0;
-    stickActiveIndex = -1;
-    prevA = true; // Ignore held A/chord from opening frame
+    prevA = true;
     prevB = true;
     prevDpad = 0;
     isOpen = true;
@@ -462,6 +495,7 @@ export function createRadialMenu(options) {
     close: close,
     goBack: goBack,
     isOpen: function () { return isOpen; },
+    getMode: function () { return menuMode; },
     updateState: function (partial) {
       runtimeState = Object.assign({}, runtimeState, partial || {});
       if (isOpen) render();

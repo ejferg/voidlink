@@ -190,10 +190,14 @@ export function activeScopeRoot() {
   // Ordered strictly from topmost modal/popover down to main shell.
   const modalIds = [
     "picker-popover",
+    "soft-keyboard-dialog",
     "remapper-dialog",
+    "pc-toolbox-modal",
+    "display-lock-dialog",
     "session-conflict-dialog",
     "host-editor-dialog",
     "gateway-pair-dialog",
+    "quick-settings-drawer",
     "stream-menu",
   ];
   for (let i = 0; i < modalIds.length; i += 1) {
@@ -293,6 +297,9 @@ export function createUiGamepadNavigator(options) {
   const isUiActive = opts.isUiActive || function () { return true; };
   const isCaptureMode = opts.isCaptureMode || function () { return false; };
   const onBack = opts.onBack || function () {};
+  const onX = opts.onX || function () {};
+  const onY = opts.onY || function () {};
+  const onRT = opts.onRT || function () {};
   const onActivity = opts.onActivity || function () {};
 
   let timer = null;
@@ -300,6 +307,9 @@ export function createUiGamepadNavigator(options) {
   let nextRepeatAt = 0;
   let prevA = true;
   let prevB = true;
+  let prevX = true;
+  let prevY = true;
+  let prevRT = true;
   let wasInactive = true;
 
   function readDirection(pad) {
@@ -321,6 +331,9 @@ export function createUiGamepadNavigator(options) {
       lastDir = "";
       prevA = true;
       prevB = true;
+      prevX = true;
+      prevY = true;
+      prevRT = true;
       return;
     }
     if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") {
@@ -343,21 +356,33 @@ export function createUiGamepadNavigator(options) {
       lastDir = "";
       prevA = false;
       prevB = false;
+      prevX = false;
+      prevY = false;
+      prevRT = false;
       return;
     }
 
     const now = performance.now();
     const dir = readDirection(pad);
-    const aDown = Boolean(pad.buttons && pad.buttons[0] && (pad.buttons[0].pressed || pad.buttons[0].value > 0.5));
-    const bDown = Boolean(pad.buttons && pad.buttons[1] && (pad.buttons[1].pressed || pad.buttons[1].value > 0.5));
+    const readBtn = function (idx) {
+      return Boolean(pad.buttons && pad.buttons[idx] && (pad.buttons[idx].pressed || pad.buttons[idx].value > 0.5));
+    };
+    const aDown = readBtn(0);
+    const bDown = readBtn(1);
+    const xDown = readBtn(2);
+    const yDown = readBtn(3);
+    const rtDown = readBtn(7);
 
     // When waking up from gameplay, Radial Menu, or Remapper capture mode,
-    // latch any currently-held buttons/directions so a held A/B/stick press
+    // latch any currently-held buttons/directions so a held A/B/X/Y/RT/stick press
     // cannot bleed through and accidentally click the first focused control.
     if (wasInactive) {
       wasInactive = false;
       prevA = aDown;
       prevB = bDown;
+      prevX = xDown;
+      prevY = yDown;
+      prevRT = rtDown;
       lastDir = dir;
       nextRepeatAt = now + INITIAL_REPEAT_MS;
       return;
@@ -384,13 +409,24 @@ export function createUiGamepadNavigator(options) {
       if (active && typeof active.click === "function") {
         active.click();
       }
-    }
-    if (bDown && !prevB) {
+    } else if (bDown && !prevB) {
       onActivity();
       onBack();
+    } else if (xDown && !prevX) {
+      onActivity();
+      onX(document.activeElement);
+    } else if (yDown && !prevY) {
+      onActivity();
+      onY(document.activeElement);
+    } else if (rtDown && !prevRT) {
+      onActivity();
+      onRT();
     }
     prevA = aDown;
     prevB = bDown;
+    prevX = xDown;
+    prevY = yDown;
+    prevRT = rtDown;
   }
 
   function onRemoteArrows(ev) {

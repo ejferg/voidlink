@@ -31,6 +31,11 @@ const ICE_POLL_INTERVAL_MS = 250;
 const ICE_FLUSH_DELAY_MS = 60;
 const IDLE_POLL_INTERVAL_MS = 250;
 const IDLE_WAIT_TIMEOUT_MS = 6000;
+const VDD_RELEASE_MAX_ATTEMPTS = 8;
+const VDD_RELEASE_RETRY_DELAY_MS = 2000;
+const RESTART_INITIAL_WAIT_MS = 5000;
+const RESTART_POLL_INTERVAL_MS = 1000;
+const RESTART_POLL_TIMEOUT_MS = 25000;
 
 const DEFAULT_VIDEO_MODES = [
   { width: 1280, height: 720, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 12000, hdrSupported: false },
@@ -61,6 +66,17 @@ function isNetworkOrTlsFailure(err) {
     msg.indexOf("NetworkError") !== -1 ||
     msg.indexOf("Load failed") !== -1
   );
+}
+
+export function isDisplayReleaseRetryable(httpStatus, message) {
+  const statusOk =
+    httpStatus === undefined ||
+    httpStatus === null ||
+    httpStatus === 400 ||
+    httpStatus === 409 ||
+    httpStatus === 503;
+  if (!statusOk) return false;
+  return /still being released|capture stops|display is busy/i.test(String(message || ""));
 }
 
 export function isSessionConflictMessage(message) {
@@ -193,19 +209,30 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     }
 
     if (!response.ok) {
-      const detail =
-        (payload && (payload.error || payload.message)) ||
-        "HTTP " + String(response.status);
+      const serverMsg =
+        payload && typeof payload.error === "string" && payload.error.trim()
+          ? payload.error.trim()
+          : payload && typeof payload.message === "string" && payload.message.trim()
+            ? payload.message.trim()
+            : payload && typeof payload.raw === "string" && payload.raw.trim()
+              ? payload.raw.trim()
+              : "";
+      const detail = serverMsg || "HTTP " + String(response.status);
       if (response.status === 401 || response.status === 403) {
-        throw new Error(
+        const authErr = new Error(
           "Vibepollo auth failed (" +
             String(response.status) +
             "): " +
             detail +
             ". Check your Bearer API Token and scopes."
         );
+        authErr.status = response.status;
+        authErr.httpStatus = response.status;
+        authErr.payload = payload;
+        throw authErr;
       }
       const err = new Error(detail);
+      err.status = response.status;
       err.httpStatus = response.status;
       err.payload = payload;
       throw err;
@@ -314,8 +341,11 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     for (let i = 0; i < rawApps.length; i += 1) {
       const entry = rawApps[i];
       if (!entry || typeof entry !== "object") continue;
-      if (entry["remote-session"]) continue;
 
+      const remoteSessionType =
+        typeof entry["remote-session"] === "string"
+          ? entry["remote-session"].trim().toLowerCase()
+          : "";
       const numericId =
         entry.id !== undefined && entry.id !== null ? String(entry.id) : String(i + 1);
       const uuid = typeof entry.uuid === "string" ? entry.uuid.trim() : "";
@@ -327,10 +357,13 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         "";
 
       const matchesUuid = Boolean(currentAppUuid && uuid && uuid === currentAppUuid);
+      const matchesId = Boolean(
+        currentAppUuid && String(currentAppUuid) === String(numericId)
+      );
       const matchesName = Boolean(
         !currentAppUuid && status.appRunning && status.appName && title === status.appName
       );
-      const isRunning = matchesUuid || matchesName;
+      const isRunning = matchesUuid || matchesId || matchesName;
       if (isRunning) {
         runningAppId = numericId;
       }
@@ -342,6 +375,8 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         title: title,
         running: isRunning,
         paused: Boolean(isRunning && status.paused),
+        remoteSession: remoteSessionType,
+        virtualDisplay: Boolean(entry["virtual-display"]),
         coverVersion: String(coverVersion || ""),
         artworkAvailable: Boolean(uuid || entry["image-path"]),
       });
@@ -608,8 +643,13 @@ export function createVibepolloNativeTransport(hostProfile, options) {
       if (gen !== sessionGeneration) return;
       precheckStatus = live.sessionStatus;
       const currentUuid = live.currentAppUuid || "";
+      const liveMatch = (live.apps || []).find(function (a) {
+        return a.running && (String(a.id) === String(app.id) || (a.uuid && app.uuid && a.uuid === app.uuid));
+      });
       const isSameApp = Boolean(
-        (currentUuid && app.uuid && app.uuid === currentUuid) ||
+        liveMatch ||
+          (currentUuid && app.uuid && app.uuid === currentUuid) ||
+          (currentUuid && String(currentUuid) === String(app.id)) ||
           (precheckStatus.appRunning && precheckStatus.appName && precheckStatus.appName === app.title)
       );
       if (isSameApp) {
@@ -666,7 +706,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
       audio: true,
       audio_channels: 2,
       audio_codec: "opus",
-      host_audio: false,
+      host_audio: Boolean(streamConfig.playAudioOnPc),
       video_pacing_mode: pacingMode,
       video_max_frame_age_ms: maxFrameAgeMs,
     };
@@ -674,19 +714,73 @@ export function createVibepolloNativeTransport(hostProfile, options) {
       createBody.client_uuid = clientUuid;
     }
 
-    let created;
-    try {
-      created = await apiRequest("POST", "/api/webrtc/sessions", createBody);
-    } catch (err) {
-      if (err && isSessionConflictMessage(err.message)) {
-        throw makeConflictError(
-          err.message,
-          precheckStatus.appName || "Active RTSP / Host Session",
-          Math.max(1, precheckStatus.activeSessions || 1)
-        );
+    async function nudgeOrphanedDisplayClose() {
+      try {
+        await apiRequest("POST", "/api/apps/close", {});
+        log("Force-close escalation (/api/apps/close) sent during display release retry");
+      } catch (closeErr) {
+        const st = closeErr && (closeErr.status !== undefined ? closeErr.status : closeErr.httpStatus);
+        if (st === 400 || st === 404) {
+          log("Ignoring HTTP " + String(st) + " from /api/apps/close escalation (already closed)");
+        } else {
+          log("Non-fatal /api/apps/close escalation error: " + String((closeErr && closeErr.message) || closeErr));
+        }
       }
-      throw err;
     }
+
+    async function createWebRtcSessionWithRetry() {
+      for (let attempt = 1; attempt <= VDD_RELEASE_MAX_ATTEMPTS; attempt += 1) {
+        if (gen !== sessionGeneration) return null;
+        try {
+          return await apiRequest("POST", "/api/webrtc/sessions", createBody);
+        } catch (err) {
+          const status = err && (err.status !== undefined ? err.status : err.httpStatus);
+          if (err && isDisplayReleaseRetryable(status, err.message)) {
+            if (attempt < VDD_RELEASE_MAX_ATTEMPTS) {
+              if (attempt === 2) {
+                onStatus(
+                  "waiting-display",
+                  "Force-closing orphaned display lock (attempt " +
+                    String(attempt) +
+                    "/" +
+                    String(VDD_RELEASE_MAX_ATTEMPTS) +
+                    ")..."
+                );
+                await nudgeOrphanedDisplayClose();
+                if (gen !== sessionGeneration) return null;
+              } else {
+                const msg =
+                  "Releasing previous virtual display (attempt " +
+                  String(attempt) +
+                  "/" +
+                  String(VDD_RELEASE_MAX_ATTEMPTS) +
+                  ")...";
+                onStatus("waiting-display", msg);
+                log(msg + " Retrying in " + String(VDD_RELEASE_RETRY_DELAY_MS) + "ms");
+              }
+              await delay(VDD_RELEASE_RETRY_DELAY_MS);
+              if (gen !== sessionGeneration) return null;
+              continue;
+            }
+            err.isDisplayLockError = true;
+            err.serverError = err.message;
+            throw err;
+          }
+          if (err && isSessionConflictMessage(err.message)) {
+            throw makeConflictError(
+              err.message,
+              precheckStatus.appName || "Active RTSP / Host Session",
+              Math.max(1, precheckStatus.activeSessions || 1)
+            );
+          }
+          throw err;
+        }
+      }
+      return null;
+    }
+
+    const created = await createWebRtcSessionWithRetry();
+    if (!created) return;
 
     if (gen !== sessionGeneration) {
       if (created && created.session && created.session.id) {
@@ -890,6 +984,67 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     }
   }
 
+  async function forceRestartService(onStatus) {
+    const notify = typeof onStatus === "function" ? onStatus : function () {};
+    sessionGeneration += 1;
+    await teardownLocalPeer(true);
+
+    notify("Closing any orphaned host app…");
+    try {
+      await apiRequest("POST", "/api/apps/close", {});
+    } catch (closeErr) {
+      const st = closeErr && (closeErr.status !== undefined ? closeErr.status : closeErr.httpStatus);
+      if (st !== 400 && st !== 404 && st !== 401 && st !== 403) {
+        log("Ignoring /api/apps/close error prior to restart: " + String((closeErr && closeErr.message) || closeErr));
+      }
+    }
+
+    notify("Requesting Vibepollo service restart (/api/restart)…");
+    try {
+      await apiRequest("POST", "/api/restart", {});
+    } catch (restartErr) {
+      const st = restartErr && (restartErr.status !== undefined ? restartErr.status : restartErr.httpStatus);
+      if (st === 401 || st === 403) {
+        const permErr = new Error(
+          "Your Bearer API token does not have permission for /api/restart (HTTP " +
+            String(st) +
+            "). Grant /api/restart and /api/apps/close scopes to this token in Vibepollo, or click Restart in :47990/troubleshooting."
+        );
+        permErr.status = st;
+        permErr.isPermissionDenied = true;
+        throw permErr;
+      }
+      // If Vibepollo closed the connection mid-restart, proceed to poll readiness.
+      log("Vibepollo restart connection closed as expected; polling for readiness…");
+    }
+
+    csrfToken = "";
+    notify("Waiting 5s for Vibepollo to restart…");
+    await delay(RESTART_INITIAL_WAIT_MS);
+
+    const deadline = Date.now() + RESTART_POLL_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      notify("Waiting for Vibepollo (/api/session/status) to come back online…");
+      try {
+        const resp = await fetch(baseUrl + "/api/session/status", {
+          method: "GET",
+          headers: authHeaders({ Accept: "application/json" }),
+        });
+        if (resp && resp.status === 200) {
+          notify("Vibepollo is back online! Re-launching…");
+          return true;
+        }
+      } catch (_err) {
+        // Still restarting
+      }
+      await delay(RESTART_POLL_INTERVAL_MS);
+    }
+
+    throw new Error(
+      "Timed out waiting for Vibepollo to return after /api/restart. Check :47990/troubleshooting on your PC."
+    );
+  }
+
   async function stopSession() {
     sessionGeneration += 1;
     await teardownLocalPeer(true);
@@ -906,6 +1061,20 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     await teardownLocalPeer(true);
   }
 
+  function sendKeyCombo(codes) {
+    if (!gamepadEngine || typeof gamepadEngine.sendKeyCombo !== "function") {
+      return false;
+    }
+    return gamepadEngine.sendKeyCombo(codes);
+  }
+
+  function sendText(text) {
+    if (!gamepadEngine || typeof gamepadEngine.sendText !== "function") {
+      return false;
+    }
+    return gamepadEngine.sendText(text);
+  }
+
   return {
     backend: "vibepollo-native",
     connect: connect,
@@ -914,7 +1083,10 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     fetchAppCover: fetchAppCover,
     startSession: startSession,
     forceQuitActiveSession: forceQuitActiveSession,
+    forceRestartService: forceRestartService,
     requestKeyframe: requestKeyframe,
+    sendKeyCombo: sendKeyCombo,
+    sendText: sendText,
     stopSession: stopSession,
     stopHostApp: stopHostApp,
     disconnect: disconnect,

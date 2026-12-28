@@ -16,7 +16,7 @@ import { applyDeadzoneRange, createGamepadProfileStore } from "./gamepad-profile
 const POLL_INTERVAL_MS = 1000 / 120;
 const VIBEPOLLO_HEARTBEAT_MS = 500;
 const WS_KEEPALIVE_MS = 250;
-const CHORD_HOLD_MS = 750;
+const CHORD_HOLD_MS = 500;
 const RUMBLE_DURATION_MS = 5000;
 const MAX_BUFFERED_BYTES = 64 * 1024;
 
@@ -519,10 +519,10 @@ export function createGamepadEngine(options) {
 
       const profile = getCachedProfile(rec);
 
-      // Start + Select chord (mapped through profile) opens/closes the VoidLink Toolbox.
+      // Long-press Start (500ms) OR Start + Select (500ms) opens/closes the in-stream Radial Menu.
       const startHeld = readButtonPressed(pad, profile.buttonMap.START);
       const backHeld = readButtonPressed(pad, profile.buttonMap.BACK);
-      if (startHeld && backHeld) {
+      if (startHeld || (startHeld && backHeld)) {
         anyChordHeld = true;
       }
 
@@ -767,6 +767,93 @@ export function createGamepadEngine(options) {
         modifiers: modifiers || { alt: false, ctrl: false, shift: false, meta: false },
         ts: Math.round(performance.now()),
       });
+    },
+    sendKeyCombo: function (codes) {
+      if (mode !== "vibepollo" || !Array.isArray(codes) || codes.length === 0) return false;
+      const ch = getInputChannel();
+      if (!ch || ch.readyState !== "open") return false;
+      const mods = {
+        ctrl: codes.indexOf("ControlLeft") !== -1 || codes.indexOf("ControlRight") !== -1,
+        shift: codes.indexOf("ShiftLeft") !== -1 || codes.indexOf("ShiftRight") !== -1,
+        alt: codes.indexOf("AltLeft") !== -1 || codes.indexOf("AltRight") !== -1,
+        meta: codes.indexOf("MetaLeft") !== -1 || codes.indexOf("MetaRight") !== -1,
+      };
+      const keyName = function (code) {
+        if (code === "MetaLeft" || code === "MetaRight") return "Meta";
+        if (code === "ControlLeft" || code === "ControlRight") return "Control";
+        if (code === "ShiftLeft" || code === "ShiftRight") return "Shift";
+        if (code === "AltLeft" || code === "AltRight") return "Alt";
+        if (code === "Space") return " ";
+        if (code.indexOf("Key") === 0 && code.length === 4) return code.charAt(3).toLowerCase();
+        if (code.indexOf("Digit") === 0 && code.length === 6) return code.charAt(5);
+        return code;
+      };
+      for (let i = 0; i < codes.length; i += 1) {
+        const c = codes[i];
+        sendJson(ch, {
+          type: "key_down",
+          key: keyName(c),
+          code: c,
+          repeat: false,
+          modifiers: mods,
+          ts: Math.round(performance.now()),
+        });
+      }
+      window.setTimeout(function () {
+        const ch2 = getInputChannel();
+        for (let i = codes.length - 1; i >= 0; i -= 1) {
+          const c = codes[i];
+          sendJson(ch2, {
+            type: "key_up",
+            key: keyName(c),
+            code: c,
+            repeat: false,
+            modifiers: { alt: false, ctrl: false, shift: false, meta: false },
+            ts: Math.round(performance.now()),
+          });
+        }
+      }, 65);
+      return true;
+    },
+    sendText: function (text) {
+      if (mode !== "vibepollo" || !text) return false;
+      const ch = getInputChannel();
+      if (!ch || ch.readyState !== "open") return false;
+      const str = String(text);
+      for (let i = 0; i < str.length; i += 1) {
+        const chChar = str.charAt(i);
+        let code = "";
+        let needShift = false;
+        if (chChar >= "a" && chChar <= "z") {
+          code = "Key" + chChar.toUpperCase();
+        } else if (chChar >= "A" && chChar <= "Z") {
+          code = "Key" + chChar;
+          needShift = true;
+        } else if (chChar >= "0" && chChar <= "9") {
+          code = "Digit" + chChar;
+        } else if (chChar === " ") {
+          code = "Space";
+        } else if (chChar === "\n") {
+          code = "Enter";
+        }
+        if (!code) continue;
+        const delayMs = i * 24;
+        (function (c, k, sh, ms) {
+          window.setTimeout(function () {
+            const cRef = getInputChannel();
+            const m = { alt: false, ctrl: false, shift: sh, meta: false };
+            if (sh) {
+              sendJson(cRef, { type: "key_down", key: "Shift", code: "ShiftLeft", repeat: false, modifiers: m, ts: Math.round(performance.now()) });
+            }
+            sendJson(cRef, { type: "key_down", key: k, code: c, repeat: false, modifiers: m, ts: Math.round(performance.now()) });
+            sendJson(cRef, { type: "key_up", key: k, code: c, repeat: false, modifiers: m, ts: Math.round(performance.now()) });
+            if (sh) {
+              sendJson(cRef, { type: "key_up", key: "Shift", code: "ShiftLeft", repeat: false, modifiers: { alt: false, ctrl: false, shift: false, meta: false }, ts: Math.round(performance.now()) });
+            }
+          }, ms);
+        })(code, chChar, needShift, delayMs);
+      }
+      return true;
     },
   };
 }

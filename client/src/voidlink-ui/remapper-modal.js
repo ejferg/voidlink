@@ -50,6 +50,20 @@ function rumbleSwapDisplayLabel(swapped) {
   return swapped ? "Swapped (L↔R)" : "Normal (Strong=Left, Weak=Right)";
 }
 
+function updateRangeFill(el) {
+  if (!el) return;
+  const min = Number(el.min) || 0;
+  const max = Number(el.max) || 100;
+  const val = Number(el.value) || min;
+  const pct = max > min ? Math.round(((val - min) / (max - min)) * 100) : 0;
+  el.style.background =
+    "linear-gradient(90deg, #387aff 0%, #387aff " +
+    String(pct) +
+    "%, #282e3c " +
+    String(pct) +
+    "%, #282e3c 100%)";
+}
+
 export function createRemapperModal(options) {
   const opts = options || {};
   const rootEl = opts.rootEl;
@@ -151,18 +165,22 @@ export function createRemapperModal(options) {
     if (innerRange && innerVal) {
       innerRange.value = String(Math.round(profile.innerDeadzone * 100));
       innerVal.textContent = String(Math.round(profile.innerDeadzone * 100)) + "%";
+      updateRangeFill(innerRange);
     }
     if (outerRange && outerVal) {
       outerRange.value = String(Math.round(profile.outerDeadzone * 100));
       outerVal.textContent = String(Math.round(profile.outerDeadzone * 100)) + "%";
+      updateRangeFill(outerRange);
     }
     if (rumbleGain && rumbleVal) {
       rumbleGain.value = String(Math.round(profile.rumbleGain * 100));
       rumbleVal.textContent = String(Math.round(profile.rumbleGain * 100)) + "%";
+      updateRangeFill(rumbleGain);
     }
     if (mouseSpeed && mouseSpeedVal) {
       mouseSpeed.value = String(Math.round(profile.stickMouseSpeed * 100));
       mouseSpeedVal.textContent = profile.stickMouseSpeed.toFixed(2) + "x";
+      updateRangeFill(mouseSpeed);
     }
 
     if (hint) {
@@ -250,6 +268,7 @@ export function createRemapperModal(options) {
         profile = profileStore.setProfile(activeGamepadId, profile);
         const valEl = rootEl.querySelector("#remap-inner-dz-val");
         if (valEl) valEl.textContent = String(Math.round(profile.innerDeadzone * 100)) + "%";
+        updateRangeFill(innerRange);
       });
     }
     if (outerRange) {
@@ -258,6 +277,7 @@ export function createRemapperModal(options) {
         profile = profileStore.setProfile(activeGamepadId, profile);
         const valEl = rootEl.querySelector("#remap-outer-dz-val");
         if (valEl) valEl.textContent = String(Math.round(profile.outerDeadzone * 100)) + "%";
+        updateRangeFill(outerRange);
       });
     }
     if (rumbleGain) {
@@ -266,6 +286,7 @@ export function createRemapperModal(options) {
         profile = profileStore.setProfile(activeGamepadId, profile);
         const valEl = rootEl.querySelector("#remap-rumble-gain-val");
         if (valEl) valEl.textContent = String(Math.round(profile.rumbleGain * 100)) + "%";
+        updateRangeFill(rumbleGain);
       });
     }
     if (mouseSpeed) {
@@ -274,6 +295,7 @@ export function createRemapperModal(options) {
         profile = profileStore.setProfile(activeGamepadId, profile);
         const valEl = rootEl.querySelector("#remap-mouse-speed-val");
         if (valEl) valEl.textContent = profile.stickMouseSpeed.toFixed(2) + "x";
+        updateRangeFill(mouseSpeed);
       });
     }
     if (resetBtn) {
