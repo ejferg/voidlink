@@ -103,8 +103,10 @@ export function createVibepolloNativeTransport(hostProfile, options) {
   const opts = options || {};
   const log = typeof opts.log === "function" ? opts.log : function () {};
   const baseUrl = normalizeBaseUrl(hostProfile.baseUrl);
-  const apiToken = String(hostProfile.apiToken || "").trim();
+  let apiToken = String(hostProfile.apiToken || "").trim();
   const clientUuid = String(hostProfile.clientUuid || "").trim();
+  const getLatestToken =
+    typeof opts.getApiToken === "function" ? opts.getApiToken : null;
   const coverCache = opts.coverCache || createCoverCache();
   const profileStore = opts.profileStore || null;
 
@@ -124,10 +126,26 @@ export function createVibepolloNativeTransport(hostProfile, options) {
   let receiverHintTimer = null;
   let playoutDelayActive = false;
 
+  function resolveToken() {
+    if (getLatestToken) {
+      const latest = String(getLatestToken() || "").trim();
+      if (latest) {
+        apiToken = latest;
+      }
+    }
+    return apiToken;
+  }
+
+  function setApiToken(nextToken) {
+    apiToken = String(nextToken || "").trim();
+    csrfToken = "";
+  }
+
   function authHeaders(extra) {
     const headers = Object.assign({}, extra || {});
-    if (apiToken) {
-      headers["Authorization"] = "Bearer " + apiToken;
+    const token = resolveToken();
+    if (token) {
+      headers["Authorization"] = "Bearer " + token;
     }
     return headers;
   }
@@ -1084,6 +1102,8 @@ export function createVibepolloNativeTransport(hostProfile, options) {
 
   return {
     backend: "vibepollo-native",
+    setApiToken: setApiToken,
+    getApiToken: resolveToken,
     connect: connect,
     getApps: getApps,
     getSessionStatus: getSessionStatus,

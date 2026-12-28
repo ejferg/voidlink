@@ -562,8 +562,12 @@
           <small class="host-field-note">Use <code>/vibepollo-api</code> via Vite proxy on Mac, <code>http://&lt;pc-ip&gt;:47991</code> via Windows LAN Bridge on TV, or <code>https://&lt;host&gt;:47990</code>.</small>
         </label>
         <label id="host-token-group" class="host-field" for="host-token-input">
-          <span>Scoped API Token (Bearer)</span>
+          <div class="host-token-head">
+            <span>Scoped API Token (Bearer)</span>
+            <button id="host-clear-token-btn" class="oneui-pill-btn oneui-pill-sm host-clear-token-btn focusable" type="button" hidden>Clear Token</button>
+          </div>
           <input id="host-token-input" class="oneui-input focusable" type="password" placeholder="Paste token from Vibepollo Web UI -> API Tokens">
+          <small id="host-token-saved-note" class="host-field-note host-token-saved-note" hidden>API token saved. Leave blank to keep your existing token, or enter a new token to replace it.</small>
         </label>
         <div id="host-ws-group" class="host-form" hidden>
           <label class="host-field" for="host-ws-ip-input">

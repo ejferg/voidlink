@@ -32,7 +32,8 @@ import {
 import { hydrateDataIcons, renderIcon } from "./ui/icons.js";
 import { createSettingsNavigator } from "./ui/settings-nav.js";
 
-const PREFS_STORAGE_KEY = "voidlink.tizen.prefs.v2";
+const PREFS_STORAGE_KEY = "voidlink_tizen_settings_v1";
+const LEGACY_PREFS_KEYS = ["voidlink.tizen.prefs.v2", "voidlink.tizen.prefs.v1"];
 const BACK_KEY_CODES = [10009, 27, 461];
 
 const DEFAULT_PREFS = {
@@ -252,6 +253,8 @@ function createApp() {
   const hostUrlInput = document.getElementById("host-url-input");
   const hostTokenGroup = document.getElementById("host-token-group");
   const hostTokenInput = document.getElementById("host-token-input");
+  const hostClearTokenBtn = document.getElementById("host-clear-token-btn");
+  const hostTokenSavedNote = document.getElementById("host-token-saved-note");
   const hostWsGroup = document.getElementById("host-ws-group");
   const hostWsIpInput = document.getElementById("host-ws-ip-input");
   const hostWsPortInput = document.getElementById("host-ws-port-input");
@@ -296,6 +299,8 @@ function createApp() {
   let stickMouseActive = false;
   let remapperCaptureActive = false;
   let editingHostId = null;
+  let editingHostExistingToken = "";
+  let editingTokenCleared = false;
   let hostEditorBackend = BACKENDS.VIBEPOLLO_NATIVE;
   let activeHostMenuId = null;
 
@@ -303,9 +308,16 @@ function createApp() {
 
   function loadPrefs() {
     try {
-      const raw = storage ? storage.getItem(PREFS_STORAGE_KEY) : null;
-      const legacyRaw = !raw && storage ? storage.getItem("voidlink.tizen.prefs.v1") : null;
-      const src = raw || legacyRaw;
+      let src = storage ? storage.getItem(PREFS_STORAGE_KEY) : null;
+      if (!src && storage) {
+        for (let i = 0; i < LEGACY_PREFS_KEYS.length; i += 1) {
+          const legacyVal = storage.getItem(LEGACY_PREFS_KEYS[i]);
+          if (legacyVal) {
+            src = legacyVal;
+            break;
+          }
+        }
+      }
       if (src) {
         const parsed = JSON.parse(src);
         const merged = Object.assign({}, DEFAULT_PREFS, parsed);
@@ -984,18 +996,24 @@ function createApp() {
   }
 
   function openHostEditor(existing) {
-    editingHostId = existing ? existing.id : null;
-    hostModalHeading.textContent = existing ? "Host Settings" : "Add Host";
+    const freshExisting = existing ? hostStore.find(existing.id) || existing : null;
+    editingHostId = freshExisting ? freshExisting.id : null;
+    editingHostExistingToken =
+      freshExisting && typeof freshExisting.apiToken === "string"
+        ? freshExisting.apiToken.trim()
+        : "";
+    editingTokenCleared = false;
+    hostModalHeading.textContent = freshExisting ? "Host Settings" : "Add Host";
     hostModalError.hidden = true;
 
     const hasDevProxy = typeof __VIBEPOLLO_DEV_PROXY__ !== "undefined" && __VIBEPOLLO_DEV_PROXY__;
-    if (existing) {
-      hostEditorBackend = existing.backend || BACKENDS.VIBEPOLLO_NATIVE;
-      hostNameInput.value = existing.name || "";
-      hostUrlInput.value = existing.baseUrl || "";
-      hostTokenInput.value = existing.apiToken || "";
-      hostWsIpInput.value = existing.host || "192.168.1.100";
-      hostWsPortInput.value = String(existing.port || 8000);
+    if (freshExisting) {
+      hostEditorBackend = freshExisting.backend || BACKENDS.VIBEPOLLO_NATIVE;
+      hostNameInput.value = freshExisting.name || "";
+      hostUrlInput.value = freshExisting.baseUrl || "";
+      hostTokenInput.value = "";
+      hostWsIpInput.value = freshExisting.host || "192.168.1.100";
+      hostWsPortInput.value = String(freshExisting.port || 8000);
     } else {
       hostEditorBackend = BACKENDS.VIBEPOLLO_NATIVE;
       hostNameInput.value = hasDevProxy ? "Vibepollo (Tailscale Proxy)" : "Vibepollo PC";
@@ -1004,6 +1022,18 @@ function createApp() {
       hostWsIpInput.value = "192.168.1.100";
       hostWsPortInput.value = "8000";
     }
+
+    const hasSavedToken = Boolean(editingHostExistingToken);
+    hostTokenInput.placeholder = hasSavedToken
+      ? "•••••••• (Saved — enter new token to replace)"
+      : "Paste token from Vibepollo Web UI -> API Tokens";
+    if (hostClearTokenBtn) hostClearTokenBtn.hidden = !hasSavedToken;
+    if (hostTokenSavedNote) {
+      hostTokenSavedNote.textContent =
+        "API token saved. Leave blank to keep your existing token, or enter a new token to replace it.";
+      hostTokenSavedNote.hidden = !hasSavedToken;
+    }
+
     updateHostModalVisibility();
     hostModal.hidden = false;
     focusElementWithRing(hostNameInput);
@@ -1012,12 +1042,15 @@ function createApp() {
   function closeHostEditor() {
     hostModal.hidden = true;
     editingHostId = null;
+    editingHostExistingToken = "";
+    editingTokenCleared = false;
   }
 
   function saveHostFromModal() {
     const backend = hostEditorBackend;
     const name = hostNameInput.value.trim();
     let candidate;
+    let shouldClearToken = false;
     if (backend === BACKENDS.VIBEPOLLO_NATIVE) {
       const baseUrl = hostUrlInput.value.trim();
       if (!baseUrl) {
@@ -1026,12 +1059,22 @@ function createApp() {
         hostModalError.hidden = false;
         return;
       }
+      const typedToken = hostTokenInput.value.trim();
+      const existingRecord = editingHostId ? hostStore.find(editingHostId) : null;
+      const existingToken =
+        (existingRecord && existingRecord.apiToken) || editingHostExistingToken || "";
+      const nextToken = typedToken
+        ? typedToken
+        : editingTokenCleared
+          ? ""
+          : existingToken;
+      shouldClearToken = Boolean(editingTokenCleared && !typedToken);
       candidate = {
         id: editingHostId || undefined,
         backend: BACKENDS.VIBEPOLLO_NATIVE,
         name: name,
         baseUrl: baseUrl,
-        apiToken: hostTokenInput.value.trim(),
+        apiToken: nextToken,
       };
     } else {
       const host = hostWsIpInput.value.trim();
@@ -1050,11 +1093,18 @@ function createApp() {
       };
     }
 
-    const saved = hostStore.upsert(candidate);
+    const saved = hostStore.upsert(candidate, { clearToken: shouldClearToken });
     if (!saved) {
       hostModalError.textContent = "Invalid host settings.";
       hostModalError.hidden = false;
       return;
+    }
+    // Immediately sync in-memory activeHost & activeTransport Bearer token
+    if (activeHost && (activeHost.id === saved.id || activeHost.baseUrl === saved.baseUrl)) {
+      activeHost = saved;
+      if (activeTransport && typeof activeTransport.setApiToken === "function") {
+        activeTransport.setApiToken(saved.apiToken || "");
+      }
     }
     closeHostEditor();
     renderHosts();
@@ -1204,10 +1254,16 @@ function createApp() {
       activeTransport = null;
     }
 
-    activeHost = host;
-    const transport = createTransport(host, {
+    // Hydrate latest persisted host record (including saved apiToken) before connecting.
+    const hydratedHost = (host && hostStore.find(host.id)) || host;
+    activeHost = hydratedHost;
+    const transport = createTransport(hydratedHost, {
       coverCache: coverCache,
       profileStore: profileStore,
+      getApiToken: function () {
+        const latest = hydratedHost && hostStore.find(hydratedHost.id);
+        return (latest && latest.apiToken) || (hydratedHost && hydratedHost.apiToken) || "";
+      },
       onPinRequired: function (pin) {
         pairPinDisplay.textContent = String(pin || "0000");
         pairModal.hidden = false;
@@ -1717,6 +1773,20 @@ function createApp() {
       },
     });
   });
+  if (hostClearTokenBtn) {
+    hostClearTokenBtn.addEventListener("click", function () {
+      editingTokenCleared = true;
+      hostTokenInput.value = "";
+      hostTokenInput.placeholder = "Token will be cleared when you click Save Host";
+      hostClearTokenBtn.hidden = true;
+      if (hostTokenSavedNote) {
+        hostTokenSavedNote.textContent =
+          "Token marked for removal. Paste a new token or click Save Host to clear it.";
+        hostTokenSavedNote.hidden = false;
+      }
+      focusElementWithRing(hostTokenInput);
+    });
+  }
   hostModalCancel.addEventListener("click", closeHostEditor);
   hostModalSave.addEventListener("click", saveHostFromModal);
 
@@ -1945,20 +2015,8 @@ function createApp() {
     }
   });
 
-  // Auto-seed Vite dev proxy host for instant Mac testing if store is empty
-  if (
-    hostStore.list().length === 0 &&
-    typeof __VIBEPOLLO_DEV_PROXY__ !== "undefined" &&
-    __VIBEPOLLO_DEV_PROXY__
-  ) {
-    hostStore.upsert({
-      backend: BACKENDS.VIBEPOLLO_NATIVE,
-      name: "Vibepollo (Tailscale Proxy)",
-      baseUrl: "/vibepollo-api",
-      apiToken: "",
-    });
-  }
-
+  // Host store hydrates automatically from `voidlink_tizen_hosts_v1` (with migration &
+  // non-destructive dev-proxy seeding only when no hosts exist).
   syncSettingsUi();
   setView("hosts", false);
 }

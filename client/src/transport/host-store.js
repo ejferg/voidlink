@@ -1,8 +1,17 @@
 /**
- * Persistent Host Store for VoidLink-Tizen.
+ * Persistent Host Store for VoidLink-Tizen (Chrome 85 safe)
  *
- * Primary backend:  "vibepollo-native" (HTTPS :47990, LAN Bridge HTTP :47991, or /vibepollo-api dev proxy)
- * Secondary backend: "ws-gateway"       (WebSocket :8000 for tsoas Gateway v1 / OpenstreamCo Direct v2)
+ * Uses an isolated storage key (`voidlink_tizen_hosts_v1`) completely separate
+ * from app settings (`voidlink_tizen_settings_v1`) so saving Video/Controller/Audio
+ * preferences can never reset hosts or Bearer API tokens.
+ *
+ * Guarantees:
+ *  - Auto-loads from storage on creation (survives page refresh & Vite HMR).
+ *  - Seamlessly migrates existing entries from `voidlink.tizen.hosts.v1` and
+ *    legacy `moonlight-webrtc.client.gateways.v1`.
+ *  - Matches existing hosts by `id` OR normalized `baseUrl` / `host:port`.
+ *  - NEVER clobbers an existing saved `apiToken` with an empty string unless
+ *    `options.clearToken === true` is explicitly requested.
  */
 
 export const BACKENDS = Object.freeze({
@@ -10,7 +19,8 @@ export const BACKENDS = Object.freeze({
   WS_GATEWAY: "ws-gateway",
 });
 
-const STORAGE_KEY = "voidlink.tizen.hosts.v1";
+export const HOSTS_STORAGE_KEY = "voidlink_tizen_hosts_v1";
+const PREV_HOSTS_STORAGE_KEY = "voidlink.tizen.hosts.v1";
 const LEGACY_GATEWAY_KEY = "moonlight-webrtc.client.gateways.v1";
 
 function sanitizeBaseUrl(raw) {
@@ -22,11 +32,23 @@ function sanitizeBaseUrl(raw) {
   if (/^https?:\/\//i.test(trimmed)) {
     return trimmed;
   }
-  // Default to http:// for LAN bridge port 47991, https:// otherwise (e.g. 47990).
   if (/:47991$/.test(trimmed)) {
     return "http://" + trimmed;
   }
   return "https://" + trimmed;
+}
+
+function extractToken(candidate) {
+  if (!candidate || typeof candidate !== "object") return "";
+  const raw =
+    typeof candidate.apiToken === "string"
+      ? candidate.apiToken
+      : typeof candidate.token === "string"
+        ? candidate.token
+        : typeof candidate.bearerToken === "string"
+          ? candidate.bearerToken
+          : "";
+  return raw.trim();
 }
 
 export function normalizeHostProfile(candidate) {
@@ -39,7 +61,7 @@ export function normalizeHostProfile(candidate) {
       : BACKENDS.VIBEPOLLO_NATIVE;
 
   if (backend === BACKENDS.VIBEPOLLO_NATIVE) {
-    const baseUrl = sanitizeBaseUrl(candidate.baseUrl);
+    const baseUrl = sanitizeBaseUrl(candidate.baseUrl || candidate.url || candidate.endpoint);
     if (!baseUrl) return null;
     const id =
       typeof candidate.id === "string" && candidate.id.trim()
@@ -54,7 +76,7 @@ export function normalizeHostProfile(candidate) {
       backend: BACKENDS.VIBEPOLLO_NATIVE,
       name: name,
       baseUrl: baseUrl,
-      apiToken: typeof candidate.apiToken === "string" ? candidate.apiToken.trim() : "",
+      apiToken: extractToken(candidate),
       clientUuid: typeof candidate.clientUuid === "string" ? candidate.clientUuid.trim() : "",
     };
   }
@@ -97,57 +119,96 @@ export function createHostStore(storage) {
   function save() {
     try {
       if (backing) {
-        backing.setItem(STORAGE_KEY, JSON.stringify(hosts));
+        backing.setItem(HOSTS_STORAGE_KEY, JSON.stringify(hosts));
       }
     } catch (_err) {
       // Non-fatal if TV storage is temporarily read-only.
     }
   }
 
+  function findMatchIndex(norm) {
+    for (let i = 0; i < hosts.length; i += 1) {
+      const h = hosts[i];
+      if (h.id === norm.id) return i;
+      if (
+        h.backend === BACKENDS.VIBEPOLLO_NATIVE &&
+        norm.backend === BACKENDS.VIBEPOLLO_NATIVE &&
+        h.baseUrl.toLowerCase() === norm.baseUrl.toLowerCase()
+      ) {
+        return i;
+      }
+      if (
+        h.backend === BACKENDS.WS_GATEWAY &&
+        norm.backend === BACKENDS.WS_GATEWAY &&
+        h.host.toLowerCase() === norm.host.toLowerCase() &&
+        Number(h.port) === Number(norm.port)
+      ) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function readArrayFromKey(key) {
+    if (!backing) return null;
+    try {
+      const raw = backing.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
   function load() {
     hosts = [];
-    try {
-      const raw = backing ? backing.getItem(STORAGE_KEY) : null;
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          for (let i = 0; i < parsed.length; i += 1) {
-            const norm = normalizeHostProfile(parsed[i]);
+    let migrated = false;
+
+    const primaryList = readArrayFromKey(HOSTS_STORAGE_KEY);
+    if (primaryList) {
+      for (let i = 0; i < primaryList.length; i += 1) {
+        const norm = normalizeHostProfile(primaryList[i]);
+        if (norm) hosts.push(norm);
+      }
+    } else {
+      // One-time migration from previous key (`voidlink.tizen.hosts.v1`) or legacy gateway key
+      const prevList = readArrayFromKey(PREV_HOSTS_STORAGE_KEY);
+      if (prevList && prevList.length > 0) {
+        for (let i = 0; i < prevList.length; i += 1) {
+          const norm = normalizeHostProfile(prevList[i]);
+          if (norm) hosts.push(norm);
+        }
+        migrated = true;
+      } else {
+        const legacyList = readArrayFromKey(LEGACY_GATEWAY_KEY);
+        if (legacyList && legacyList.length > 0) {
+          for (let i = 0; i < legacyList.length; i += 1) {
+            const norm = normalizeHostProfile(
+              Object.assign({}, legacyList[i], { backend: BACKENDS.WS_GATEWAY })
+            );
             if (norm) hosts.push(norm);
           }
-        }
-      } else if (backing) {
-        // One-time migration from legacy GatewayStore entries if present.
-        const legacyRaw = backing.getItem(LEGACY_GATEWAY_KEY);
-        if (legacyRaw) {
-          const legacyParsed = JSON.parse(legacyRaw);
-          if (Array.isArray(legacyParsed)) {
-            for (let i = 0; i < legacyParsed.length; i += 1) {
-              const norm = normalizeHostProfile(
-                Object.assign({}, legacyParsed[i], { backend: BACKENDS.WS_GATEWAY })
-              );
-              if (norm) hosts.push(norm);
-            }
-          }
+          migrated = true;
         }
       }
-    } catch (_err) {
-      hosts = [];
     }
 
-    // Convenience: in Vite dev mode with VIBEPOLLO_URL set, seed a ready-to-use
-    // /vibepollo-api host entry when no hosts are saved yet.
+    // Convenience: in Vite dev mode with VIBEPOLLO_URL set, seed a dev-proxy host
+    // ONLY if no hosts exist at all. Never overwrite an existing /vibepollo-api entry or its token.
     const hasDevProxy = typeof __VIBEPOLLO_DEV_PROXY__ !== "undefined" && __VIBEPOLLO_DEV_PROXY__;
     if (hosts.length === 0 && hasDevProxy) {
       hosts.push(
         normalizeHostProfile({
           id: "vp:/vibepollo-api",
           backend: BACKENDS.VIBEPOLLO_NATIVE,
-          name: "Vibepollo (Dev Proxy)",
+          name: "Vibepollo (Tailscale Proxy)",
           baseUrl: "/vibepollo-api",
           apiToken: "",
         })
       );
+      save();
+    } else if (migrated && hosts.length > 0) {
       save();
     }
 
@@ -167,13 +228,24 @@ export function createHostStore(storage) {
     return match ? Object.assign({}, match) : null;
   }
 
-  function upsert(candidate) {
+  function upsert(candidate, options) {
+    const opts = options || {};
     const norm = normalizeHostProfile(candidate);
     if (!norm) return null;
-    const idx = hosts.findIndex(function (h) {
-      return h.id === norm.id;
-    });
+    const idx = findMatchIndex(norm);
     if (idx >= 0) {
+      const existing = hosts[idx];
+      if (norm.backend === BACKENDS.VIBEPOLLO_NATIVE && existing.backend === BACKENDS.VIBEPOLLO_NATIVE) {
+        if (!norm.apiToken && existing.apiToken && !opts.clearToken) {
+          norm.apiToken = existing.apiToken;
+        }
+        if (!norm.clientUuid && existing.clientUuid) {
+          norm.clientUuid = existing.clientUuid;
+        }
+      } else if (norm.backend === BACKENDS.WS_GATEWAY && existing.backend === BACKENDS.WS_GATEWAY) {
+        if (!norm.clientId && existing.clientId) norm.clientId = existing.clientId;
+        if (!norm.clientSecret && existing.clientSecret) norm.clientSecret = existing.clientSecret;
+      }
       hosts[idx] = norm;
     } else {
       hosts.push(norm);
@@ -191,6 +263,9 @@ export function createHostStore(storage) {
     save();
     return true;
   }
+
+  // Hydrate immediately on creation so stored hosts & tokens are always loaded.
+  load();
 
   return {
     load: load,

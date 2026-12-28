@@ -1542,6 +1542,33 @@ button {
   line-height: 1.4;
 }
 
+.host-token-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.host-clear-token-btn {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  background: var(--danger-soft);
+  border-color: rgba(255, 79, 94, 0.35);
+  color: #ff949e;
+}
+
+.host-clear-token-btn:hover,
+.host-clear-token-btn:focus,
+.host-clear-token-btn.gamepad-focus {
+  background: #d93848;
+  color: #ffffff;
+}
+
+.host-token-saved-note {
+  color: #6df0a2;
+}
+
 .oneui-input {
   width: 100%;
   min-height: 48px;
