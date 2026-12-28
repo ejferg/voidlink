@@ -303,6 +303,7 @@ export function createUiGamepadNavigator(options) {
   const onY = opts.onY || function () {};
   const onRT = opts.onRT || function () {};
   const onActivity = opts.onActivity || function () {};
+  const onGamepadChange = typeof opts.onGamepadChange === "function" ? opts.onGamepadChange : null;
 
   let timer = null;
   let lastDir = "";
@@ -313,6 +314,37 @@ export function createUiGamepadNavigator(options) {
   let prevY = true;
   let prevRT = true;
   let wasInactive = true;
+  let lastConnectedPadId = null;
+
+  function findFirstConnectedPad() {
+    if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") {
+      return null;
+    }
+    try {
+      const pads = navigator.getGamepads() || [];
+      for (let i = 0; i < pads.length; i += 1) {
+        if (pads[i] && pads[i].connected !== false) {
+          return pads[i];
+        }
+      }
+    } catch (_err) {}
+    return null;
+  }
+
+  function notifyPadStateIfChanged(pad) {
+    const nextId = pad && pad.id ? String(pad.id) : null;
+    if (nextId !== lastConnectedPadId) {
+      lastConnectedPadId = nextId;
+      if (onGamepadChange) {
+        onGamepadChange(pad || null);
+      }
+    }
+  }
+
+  function onGamepadEvent(ev) {
+    const pad = (ev && ev.type === "gamepadconnected" && ev.gamepad) || findFirstConnectedPad();
+    notifyPadStateIfChanged(pad);
+  }
 
   function readDirection(pad) {
     const btn = function (i) {
@@ -328,6 +360,9 @@ export function createUiGamepadNavigator(options) {
   }
 
   function poll() {
+    const pad = findFirstConnectedPad();
+    notifyPadStateIfChanged(pad);
+
     if (!isUiActive() || isCaptureMode()) {
       wasInactive = true;
       lastDir = "";
@@ -337,22 +372,6 @@ export function createUiGamepadNavigator(options) {
       prevY = true;
       prevRT = true;
       return;
-    }
-    if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") {
-      return;
-    }
-    let pads;
-    try {
-      pads = navigator.getGamepads() || [];
-    } catch (_err) {
-      return;
-    }
-    let pad = null;
-    for (let i = 0; i < pads.length; i += 1) {
-      if (pads[i] && pads[i].connected !== false) {
-        pad = pads[i];
-        break;
-      }
     }
     if (!pad) {
       lastDir = "";
@@ -479,11 +498,16 @@ export function createUiGamepadNavigator(options) {
       if (timer !== null) return;
       window.addEventListener("keydown", onRemoteArrows, false);
       window.addEventListener("focusin", onFocusIn, true);
+      window.addEventListener("gamepadconnected", onGamepadEvent, false);
+      window.addEventListener("gamepaddisconnected", onGamepadEvent, false);
+      notifyPadStateIfChanged(findFirstConnectedPad());
       timer = window.setInterval(poll, POLL_MS);
     },
     stop: function () {
       window.removeEventListener("keydown", onRemoteArrows, false);
       window.removeEventListener("focusin", onFocusIn, true);
+      window.removeEventListener("gamepadconnected", onGamepadEvent, false);
+      window.removeEventListener("gamepaddisconnected", onGamepadEvent, false);
       clearGamepadFocusClass();
       if (timer !== null) {
         window.clearInterval(timer);

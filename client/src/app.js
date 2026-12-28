@@ -243,6 +243,7 @@ function createApp() {
   const connBackend = document.getElementById("connection-sunshine-state");
   const connWebrtc = document.getElementById("connection-webrtc-state");
   const inputControllerName = document.getElementById("input-controller-name");
+  const inputControllerSub = document.getElementById("input-controller-sub");
 
   // Host Editor Modal
   const hostModal = document.getElementById("host-editor-dialog");
@@ -765,6 +766,30 @@ function createApp() {
     }
   }
 
+  function refreshConnectedControllerReadout(padOverride) {
+    const pad = padOverride !== undefined ? padOverride : firstConnectedGamepad();
+    if (inputControllerName) {
+      inputControllerName.textContent = pad && pad.id ? pad.id : "Not connected";
+    }
+    if (inputControllerSub) {
+      inputControllerSub.textContent =
+        pad && pad.id
+          ? "Active Gamepad API device"
+          : "Press any button on your controller to wake Gamepad API";
+    }
+    if (swapAbxySwitch) {
+      const prof = profileStore.getProfile(pad ? pad.id : "default");
+      const isSwapped = Boolean(
+        prof &&
+          (prof.preset === "nintendo" ||
+            (prof.buttonMap && prof.buttonMap.A === 1 && prof.buttonMap.B === 0))
+      );
+      swapAbxySwitch.setAttribute("aria-checked", isSwapped ? "true" : "false");
+    }
+    quickDrawer.updateState({ profileLabel: activeProfileLabel() });
+    pcToolbox.updateState({ profileLabel: activeProfileLabel() });
+  }
+
   const settingsNav = createSettingsNavigator({
     settingsScreen: settingsScreen,
     topBackButton: topBackButton,
@@ -773,6 +798,9 @@ function createApp() {
     },
     onCategoryChanged: function (tabId) {
       activeSettingsCategory = tabId;
+      if (tabId === "input") {
+        refreshConnectedControllerReadout();
+      }
     },
     onRowFocusChange: function (rowEl) {
       if (currentView === "settings") {
@@ -781,7 +809,7 @@ function createApp() {
     },
     onRefreshController: function () {
       const pad = firstConnectedGamepad();
-      syncSettingsUi();
+      refreshConnectedControllerReadout(pad);
       showToast(
         "Controller Status",
         pad ? pad.id : "No controller detected — press any button on your gamepad.",
@@ -817,6 +845,9 @@ function createApp() {
     onX: handleGamepadX,
     onY: handleGamepadY,
     onRT: openHubRadialMenu,
+    onGamepadChange: function (pad) {
+      refreshConnectedControllerReadout(pad);
+    },
     onActivity: function () {
       remoteGuard.markGamepadActivity();
     },
@@ -1526,11 +1557,7 @@ function createApp() {
       swapAbxySwitch.setAttribute("aria-checked", isSwapped ? "true" : "false");
     }
 
-    const padNow = firstConnectedGamepad();
-    if (inputControllerName) {
-      inputControllerName.textContent = padNow ? padNow.id : "Not connected";
-    }
-
+    refreshConnectedControllerReadout();
     applyStreamVolume();
     updateConnectionInfoUi();
   }
@@ -1670,12 +1697,10 @@ function createApp() {
           remoteGuard.markGamepadActivity();
         },
         onControllerChange: function (names) {
-          if (inputControllerName) {
-            inputControllerName.textContent =
-              names && names.length > 0 ? names.join(", ") : "Not connected";
+          refreshConnectedControllerReadout();
+          if (inputControllerName && names && names.length > 0) {
+            inputControllerName.textContent = names.join(", ");
           }
-          quickDrawer.updateState({ profileLabel: activeProfileLabel() });
-          pcToolbox.updateState({ profileLabel: activeProfileLabel() });
         },
         onStickMouseChange: function (enabled) {
           stickMouseActive = Boolean(enabled);
