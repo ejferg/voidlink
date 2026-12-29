@@ -780,13 +780,12 @@ export function renderMobilePairPage(params) {
           <button type="button" class="tab-btn" data-mode="token">Paste Token</button>
         </div>
 
-        ${
-          hasSaved
-            ? `<div class="pane" data-pane="saved">
+        ${hasSaved
+      ? `<div class="pane" data-pane="saved">
                 <p class="hint">Approve immediately using the pre-configured scoped token saved on <strong>${safeHost}</strong>.</p>
               </div>`
-            : ""
-        }
+      : ""
+    }
 
         <div class="pane" data-pane="credentials">
           <p class="hint">Sign in with your Vibepollo Web UI admin credentials to automatically mint a least-privilege API token for this TV.</p>
@@ -993,14 +992,13 @@ export function createBridgeServer(options) {
   const upstreamPort = Number(upstreamUrl.port) || (isUpstreamHttps ? 443 : 80);
   const upstreamBasePath = upstreamUrl.pathname.replace(/\/+$/, "");
 
-  // Relax TLS verification strictly on local loopback only.
-  const isLocalLoopback =
-    upstreamUrl.hostname === "127.0.0.1" ||
+  // Relax self-signed TLS verification for loopback, RFC1918 private LAN, and Tailscale upstream Vibepollo hosts.
+  const isTrustedPrivateUpstream =
     upstreamUrl.hostname === "localhost" ||
-    upstreamUrl.hostname === "::1";
+    isAllowedBridgeClientIp(upstreamUrl.hostname);
 
   const upstreamAgent = isUpstreamHttps
-    ? new https.Agent({ keepAlive: true, rejectUnauthorized: !isLocalLoopback })
+    ? new https.Agent({ keepAlive: true, rejectUnauthorized: !isTrustedPrivateUpstream })
     : new http.Agent({ keepAlive: true });
 
   const pairingStore = createPairingStore({
@@ -1042,6 +1040,21 @@ export function createBridgeServer(options) {
   }
 
   /**
+   * Formats a safe upstream error code/reason without leaking credentials.
+   * @param {unknown} err
+   * @returns {string}
+   */
+  function formatUpstreamError(err) {
+    if (err && typeof err === "object" && "code" in err && typeof err.code === "string" && err.code) {
+      return err.code;
+    }
+    if (err instanceof Error && err.message) {
+      return err.message;
+    }
+    return "UNKNOWN";
+  }
+
+  /**
    * Performs a direct JSON/HTTP request against upstream Vibepollo without logging secrets.
    * @param {{ method: string; reqPath: string; headers?: Record<string, string>; body?: string }} reqOpts
    * @returns {Promise<{ statusCode: number; bodyText: string }>}
@@ -1066,6 +1079,7 @@ export function createBridgeServer(options) {
           method: reqOpts.method,
           headers,
           agent: upstreamAgent,
+          ...(isUpstreamHttps ? { rejectUnauthorized: !isTrustedPrivateUpstream } : {}),
           timeout: 8000,
         },
         (res) => {
@@ -1094,7 +1108,7 @@ export function createBridgeServer(options) {
   /**
    * Validates a Vibepollo Bearer API token live against `GET /api/apps`.
    * @param {string} token
-   * @returns {Promise<{ ok: boolean; error?: string }>}
+   * @returns {Promise<{ ok: boolean; error?: string; unreachable?: boolean }>}
    */
   async function validateTokenAgainstVibepollo(token) {
     const clean = typeof token === "string" ? token.trim() : "";
@@ -1114,8 +1128,10 @@ export function createBridgeServer(options) {
         return { ok: false, error: "Vibepollo rejected that token (unauthorized or missing /api/apps scope)." };
       }
       return { ok: false, error: `Vibepollo returned HTTP ${res.statusCode} while verifying token.` };
-    } catch (_err) {
-      return { ok: false, error: "Could not reach local Vibepollo host to verify token." };
+    } catch (err) {
+      const reason = formatUpstreamError(err);
+      console.error(`[bridge] Vibepollo token verification failed against ${upstreamUrl.hostname}:${upstreamPort} (${reason})`);
+      return { ok: false, unreachable: true, error: `Could not reach Vibepollo host to verify token (${reason}).` };
     }
   }
 
@@ -1124,7 +1140,7 @@ export function createBridgeServer(options) {
    * admin username/password (`Authorization: Basic` against `POST /api/token`).
    * @param {string} username
    * @param {string} password
-   * @returns {Promise<{ ok: boolean; token?: string; error?: string }>}
+   * @returns {Promise<{ ok: boolean; token?: string; error?: string; unreachable?: boolean }>}
    */
   async function mintScopedTokenWithCredentials(username, password) {
     if (!username || !password) {
@@ -1157,8 +1173,10 @@ export function createBridgeServer(options) {
         ok: false,
         error: (parsed && typeof parsed.error === "string" && parsed.error) || "Vibepollo did not return a token.",
       };
-    } catch (_err) {
-      return { ok: false, error: "Could not reach local Vibepollo host to mint token." };
+    } catch (err) {
+      const reason = formatUpstreamError(err);
+      console.error(`[bridge] Vibepollo token mint failed against ${upstreamUrl.hostname}:${upstreamPort} (${reason})`);
+      return { ok: false, unreachable: true, error: `Could not reach Vibepollo host to mint token (${reason}).` };
     }
   }
 
@@ -1239,17 +1257,17 @@ export function createBridgeServer(options) {
       /** @type {import("@voidlink/core").PairApproveResponse} */
       const resp = guess.locked
         ? {
-            ok: false,
-            error: "Too many failed attempts. Refresh the pairing code on your TV.",
-            errorCode: "LOCKED",
-            attemptsRemaining: 0,
-          }
+          ok: false,
+          error: "Too many failed attempts. Refresh the pairing code on your TV.",
+          errorCode: "LOCKED",
+          attemptsRemaining: 0,
+        }
         : {
-            ok: false,
-            error: "PIN must be exactly 4 digits.",
-            errorCode: "INVALID_PIN",
-            attemptsRemaining: guess.attemptsRemaining,
-          };
+          ok: false,
+          error: "PIN must be exactly 4 digits.",
+          errorCode: "INVALID_PIN",
+          attemptsRemaining: guess.attemptsRemaining,
+        };
       sendJson(clientRes, guess.locked ? 429 : 400, resp);
       return;
     }
@@ -1260,17 +1278,17 @@ export function createBridgeServer(options) {
       /** @type {import("@voidlink/core").PairApproveResponse} */
       const resp = guess.locked
         ? {
-            ok: false,
-            error: "Too many failed PIN attempts. Refresh the pairing code on your TV.",
-            errorCode: "LOCKED",
-            attemptsRemaining: 0,
-          }
+          ok: false,
+          error: "Too many failed PIN attempts. Refresh the pairing code on your TV.",
+          errorCode: "LOCKED",
+          attemptsRemaining: 0,
+        }
         : {
-            ok: false,
-            error: "Invalid or expired PIN code.",
-            errorCode: "INVALID_PIN",
-            attemptsRemaining: guess.attemptsRemaining,
-          };
+          ok: false,
+          error: "Invalid or expired PIN code.",
+          errorCode: "INVALID_PIN",
+          attemptsRemaining: guess.attemptsRemaining,
+        };
       sendJson(clientRes, guess.locked ? 429 : 400, resp);
       return;
     }
@@ -1301,6 +1319,7 @@ export function createBridgeServer(options) {
     const mode = typeof rawBody.mode === "string" ? rawBody.mode : "";
     let resolvedToken = "";
     let authError = "";
+    let upstreamUnreachable = false;
 
     if (mode === "credentials") {
       const username = typeof rawBody.username === "string" ? rawBody.username.trim() : "";
@@ -1310,6 +1329,7 @@ export function createBridgeServer(options) {
         resolvedToken = minted.token;
       } else {
         authError = minted.error || "Vibepollo admin authentication failed.";
+        upstreamUnreachable = Boolean(minted.unreachable);
       }
     } else if (mode === "token") {
       const candidateToken = typeof rawBody.token === "string" ? rawBody.token.trim() : "";
@@ -1318,6 +1338,7 @@ export function createBridgeServer(options) {
         resolvedToken = candidateToken;
       } else {
         authError = check.error || "Token validation failed.";
+        upstreamUnreachable = Boolean(check.unreachable);
       }
     } else if (mode === "saved") {
       const savedToken = loadSavedHostToken(tokenFilePath);
@@ -1329,6 +1350,7 @@ export function createBridgeServer(options) {
           resolvedToken = savedToken;
         } else {
           authError = check.error || "Saved host token was rejected by Vibepollo.";
+          upstreamUnreachable = Boolean(check.unreachable);
         }
       }
     } else {
@@ -1336,21 +1358,35 @@ export function createBridgeServer(options) {
     }
 
     if (!resolvedToken) {
+      // Do not burn the user's 5 PIN attempts if upstream Vibepollo was simply unreachable.
+      if (upstreamUnreachable) {
+        const rem = Math.max(0, (Number(opts.pairMaxAttempts) || PAIR_MAX_PIN_ATTEMPTS) - session.failedAttempts);
+        /** @type {import("@voidlink/core").PairApproveResponse} */
+        const resp = {
+          ok: false,
+          error: authError,
+          errorCode: "AUTH_FAILED",
+          attemptsRemaining: rem,
+        };
+        sendJson(clientRes, 502, resp);
+        return;
+      }
+
       const fail = pairingStore.recordSessionAuthFailure(session);
       /** @type {import("@voidlink/core").PairApproveResponse} */
       const resp = fail.locked
         ? {
-            ok: false,
-            error: "Too many failed attempts. Refresh the pairing code on your TV.",
-            errorCode: "LOCKED",
-            attemptsRemaining: 0,
-          }
+          ok: false,
+          error: "Too many failed attempts. Refresh the pairing code on your TV.",
+          errorCode: "LOCKED",
+          attemptsRemaining: 0,
+        }
         : {
-            ok: false,
-            error: authError,
-            errorCode: "AUTH_FAILED",
-            attemptsRemaining: fail.attemptsRemaining,
-          };
+          ok: false,
+          error: authError,
+          errorCode: "AUTH_FAILED",
+          attemptsRemaining: fail.attemptsRemaining,
+        };
       sendJson(clientRes, fail.locked ? 429 : 401, resp);
       return;
     }
@@ -1478,6 +1514,7 @@ export function createBridgeServer(options) {
         method: clientReq.method,
         headers: forwardedHeaders,
         agent: upstreamAgent,
+        ...(isUpstreamHttps ? { rejectUnauthorized: !isTrustedPrivateUpstream } : {}),
       },
       (proxyRes) => {
         const responseHeaders = { ...proxyRes.headers };
@@ -1517,25 +1554,25 @@ export function createBridgeServer(options) {
       try {
         clientSocket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
         clientSocket.destroy();
-      } catch (_err) {}
+      } catch (_err) { }
       return;
     }
 
     const targetPath = `${upstreamBasePath}${req.url || "/"}`;
     const upstreamSocket = isUpstreamHttps
       ? tls.connect({
-          host: upstreamUrl.hostname,
-          port: upstreamPort,
-          rejectUnauthorized: !isLocalLoopback,
-        })
+        host: upstreamUrl.hostname,
+        port: upstreamPort,
+        rejectUnauthorized: !isTrustedPrivateUpstream,
+      })
       : net.connect({
-          host: upstreamUrl.hostname,
-          port: upstreamPort,
-        });
+        host: upstreamUrl.hostname,
+        port: upstreamPort,
+      });
 
     const onError = () => {
-      try { clientSocket.destroy(); } catch (_err) {}
-      try { upstreamSocket.destroy(); } catch (_err) {}
+      try { clientSocket.destroy(); } catch (_err) { }
+      try { upstreamSocket.destroy(); } catch (_err) { }
     };
 
     upstreamSocket.on("error", onError);
