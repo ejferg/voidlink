@@ -1,17 +1,22 @@
 /**
  * Fast Concurrent LAN Bridge Discovery for VoidLink-Tizen (Chrome 80 safe)
  *
- * Subnet detection priority:
- *  1. Samsung Tizen TV `window.webapis.network.getIp()` / `getGateway()` /24 prefix
- *  2. RFC1918 private IPv4 in typed Base URL input (10.x, 192.168.x, 172.16-31.x;
- *     strictly ignores Tailscale 100.64.0.0/10 and loopback 127.0.0.1)
- *  3. RFC1918 private IPv4 from previously saved hosts (`voidlink_tizen_hosts_v1`)
- *  4. RFC1918 private IPv4 in `window.location.hostname`
- *  5. WebRTC host ICE candidate RFC1918 IPv4 (when not mDNS-masked)
+ * Verified local subnet detection priority:
+ *  1. Samsung Tizen TV `window.webapis.network.getIp()` -> `getGateway()` (handles dual-stack IPv6)
+ *  2. Async Tizen `tizen.systeminfo.getPropertyValue("WIFI_NETWORK" | "ETHERNET_NETWORK")` (400ms guard)
+ *  3. RFC1918 private IPv4 in `window.location.hostname`
+ *  4. WebRTC host ICE candidate RFC1918 IPv4 (when not mDNS-masked)
  *
- * Uses pure CORS-simple `GET` requests (`cache: "no-store"`, zero custom headers)
- * and socket-queue-safe concurrency (`16` × `1100ms`) so embedded Tizen Chromium
- * never saturates its pending TCP SYN queue.
+ * Stale `typedHint` (e.g. a previously typed `192.168.1.100`) is intentionally
+ * NOT treated as a verified local subnet: when no verified local subnet is
+ * detected, we ALWAYS run an interleaved priority-octet sweep across all
+ * candidate subnets FIRST so `10.0.0.40` is discovered on a clean socket pool
+ * before any 254-host `/24` sweep runs.
+ *
+ * Uses pure CORS-simple `GET` (`{ method: "GET", signal }`), socket-safe
+ * `DEFAULT_CONCURRENCY = 10`, `DEFAULT_TIMEOUT_MS = 1200`, and a `180ms`
+ * breather delay between full `/24` sweeps so Tizen Chromium's outbound
+ * `SYN_SENT` kernel socket queue never saturates.
  */
 
 import {
@@ -34,16 +39,32 @@ export {
 };
 
 export const DEFAULT_PORT = DEFAULT_BRIDGE_PORT;
-export const DEFAULT_TIMEOUT_MS = 1100;
-export const DEFAULT_CONCURRENCY = 16;
+export const DEFAULT_TIMEOUT_MS = 1200;
+export const DEFAULT_CONCURRENCY = 10;
+export const INTER_SUBNET_BREATHER_MS = 180;
 
 const SAVED_HOSTS_KEY = "voidlink_tizen_hosts_v1";
+
+function delayMs(ms) {
+  return new Promise(function (resolve) {
+    if (!ms || ms <= 0) {
+      resolve();
+      return;
+    }
+    const setTimer =
+      typeof window !== "undefined" && typeof window.setTimeout === "function"
+        ? window.setTimeout
+        : setTimeout;
+    setTimer(resolve, ms);
+  });
+}
 
 /**
  * Detects the Samsung Tizen TV's active RFC1918 `/24` LAN prefix via Samsung
  * Product API (`$WEBAPIS/webapis/webapis.js` + `developer.samsung.com/privilege/network.public`).
  * Checks `webapis.network.getIp()` first, then falls back to `webapis.network.getGateway()`
- * when `getIp()` briefly returns `0.0.0.0` during link negotiation.
+ * (which often returns IPv4 `10.0.0.1` even on dual-stack IPv6 routers where `getIp()`
+ * returns an IPv6 address or `0.0.0.0`).
  */
 export function detectTizenWebApisSubnet() {
   try {
@@ -65,9 +86,86 @@ export function detectTizenWebApisSubnet() {
 }
 
 /**
+ * Async fallback querying Tizen `tizen.systeminfo.getPropertyValue` for
+ * `WIFI_NETWORK` and `ETHERNET_NETWORK` (`ipAddress`) with a strict 400ms
+ * timeout guard. Safe no-op when `tizen.systeminfo` is unavailable or denied.
+ */
+export function detectTizenSystemInfoSubnet(timeoutMs) {
+  const limitMs = typeof timeoutMs === "number" && timeoutMs > 0 ? timeoutMs : 400;
+  return new Promise(function (resolve) {
+    let sysInfo = null;
+    try {
+      if (typeof window !== "undefined" && window.tizen && window.tizen.systeminfo) {
+        sysInfo = window.tizen.systeminfo;
+      } else if (typeof tizen !== "undefined" && tizen && tizen.systeminfo) {
+        sysInfo = tizen.systeminfo;
+      }
+    } catch (_err) {
+      sysInfo = null;
+    }
+    if (!sysInfo || typeof sysInfo.getPropertyValue !== "function") {
+      resolve("");
+      return;
+    }
+
+    const props = ["ETHERNET_NETWORK", "WIFI_NETWORK"];
+    let remaining = props.length;
+    let settled = false;
+    const setTimer =
+      typeof window !== "undefined" && typeof window.setTimeout === "function"
+        ? window.setTimeout
+        : setTimeout;
+    const clearTimer =
+      typeof window !== "undefined" && typeof window.clearTimeout === "function"
+        ? window.clearTimeout
+        : clearTimeout;
+
+    const finish = function (subnet) {
+      if (settled) return;
+      settled = true;
+      clearTimer(timer);
+      resolve(subnet || "");
+    };
+
+    const timer = setTimer(function () {
+      finish("");
+    }, limitMs);
+
+    const onOneDone = function (subnet) {
+      if (subnet) {
+        finish(subnet);
+        return;
+      }
+      remaining -= 1;
+      if (remaining <= 0) {
+        finish("");
+      }
+    };
+
+    for (let i = 0; i < props.length; i += 1) {
+      try {
+        sysInfo.getPropertyValue(
+          props[i],
+          function (info) {
+            const sub =
+              extractSubnetFromString(info && info.ipAddress) ||
+              extractSubnetFromString(info && info.gateway);
+            onOneDone(sub);
+          },
+          function () {
+            onOneDone("");
+          }
+        );
+      } catch (_err) {
+        onOneDone("");
+      }
+    }
+  });
+}
+
+/**
  * Extracts unique RFC1918 `/24` subnet prefixes from any previously saved hosts
- * in `voidlink_tizen_hosts_v1` so returning TVs know their LAN prefix even when
- * `$WEBAPIS` is unavailable.
+ * in `voidlink_tizen_hosts_v1`.
  */
 export function detectSavedHostSubnets(storageOverride) {
   const result = [];
@@ -106,6 +204,14 @@ function detectLocalSubnetViaWebRtc() {
     }
     let finished = false;
     let pc = null;
+    const setTimer =
+      typeof window !== "undefined" && typeof window.setTimeout === "function"
+        ? window.setTimeout
+        : setTimeout;
+    const clearTimer =
+      typeof window !== "undefined" && typeof window.clearTimeout === "function"
+        ? window.clearTimeout
+        : clearTimeout;
     const finish = function (subnet) {
       if (finished) return;
       finished = true;
@@ -117,7 +223,7 @@ function detectLocalSubnetViaWebRtc() {
       resolve(subnet || "");
     };
 
-    const timer = window.setTimeout(function () {
+    const timer = setTimer(function () {
       finish("");
     }, 650);
 
@@ -128,7 +234,7 @@ function detectLocalSubnetViaWebRtc() {
         if (!ev || !ev.candidate || !ev.candidate.candidate) return;
         const sub = extractSubnetFromString(ev.candidate.candidate);
         if (sub) {
-          window.clearTimeout(timer);
+          clearTimer(timer);
           finish(sub);
         }
       };
@@ -137,11 +243,11 @@ function detectLocalSubnetViaWebRtc() {
           return pc.setLocalDescription(offer);
         })
         .catch(function () {
-          window.clearTimeout(timer);
+          clearTimer(timer);
           finish("");
         });
     } catch (_err) {
-      window.clearTimeout(timer);
+      clearTimer(timer);
       finish("");
     }
   });
@@ -169,14 +275,22 @@ function probeBridgeHost(ip, port, timeoutMs, isCancelled) {
     if (typeof AbortController === "function") {
       controller = new AbortController();
     }
+    const setTimer =
+      typeof window !== "undefined" && typeof window.setTimeout === "function"
+        ? window.setTimeout
+        : setTimeout;
+    const clearTimer =
+      typeof window !== "undefined" && typeof window.clearTimeout === "function"
+        ? window.clearTimeout
+        : clearTimeout;
     let settled = false;
     const done = function (result) {
       if (settled) return;
       settled = true;
-      window.clearTimeout(timer);
+      clearTimer(timer);
       resolve(result);
     };
-    const timer = window.setTimeout(function () {
+    const timer = setTimer(function () {
       if (controller) {
         try {
           controller.abort();
@@ -185,8 +299,8 @@ function probeBridgeHost(ip, port, timeoutMs, isCancelled) {
       done(null);
     }, timeoutMs);
 
-    // Pure CORS-simple GET (no custom headers) so Chromium never preflights on file://
-    const fetchOpts = { method: "GET", cache: "no-store" };
+    // Pure CORS-simple GET (zero custom headers) to avoid extra allocation/preflight on file://
+    const fetchOpts = { method: "GET" };
     if (controller) {
       fetchOpts.signal = controller.signal;
     }
@@ -234,7 +348,7 @@ async function runBoundedProbe(ips, port, timeoutMs, concurrency, isCancelled, o
         found = hit;
         return;
       }
-      if (onStep && (scanned % 16 === 0 || scanned === ips.length)) {
+      if (onStep && (scanned % 10 === 0 || scanned === ips.length)) {
         onStep(scanned, ips.length);
       }
     }
@@ -256,27 +370,37 @@ export async function scanLanForVibepolloBridge(options) {
   const opts = options || {};
   const port = Number(opts.port) || DEFAULT_PORT;
   const timeoutMs = Number(opts.timeoutMs) || DEFAULT_TIMEOUT_MS;
-  const concurrency = Math.max(4, Math.min(32, Number(opts.concurrency) || DEFAULT_CONCURRENCY));
+  const concurrency = Math.max(4, Math.min(24, Number(opts.concurrency) || DEFAULT_CONCURRENCY));
+  const breatherMs =
+    typeof opts.breatherMs === "number" && opts.breatherMs >= 0
+      ? opts.breatherMs
+      : INTER_SUBNET_BREATHER_MS;
   const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : function () {};
   const isCancelled =
     typeof opts.isCancelled === "function" ? opts.isCancelled : function () { return false; };
 
-  const tizenSubnet = detectTizenWebApisSubnet();
-  const typedSubnet = extractSubnetFromString(opts.typedHint || "");
+  let tizenSubnet = detectTizenWebApisSubnet();
+  if (!tizenSubnet && !opts.skipSystemInfoDetect) {
+    tizenSubnet = await detectTizenSystemInfoSubnet(400);
+  }
+  if (isCancelled()) return null;
+
   const savedSubnets = detectSavedHostSubnets();
   const hostSubnet =
     typeof window !== "undefined" && window.location && window.location.hostname
       ? extractSubnetFromString(window.location.hostname)
       : "";
   const webrtcSubnet =
-    tizenSubnet || typedSubnet || savedSubnets.length > 0 || opts.skipWebRtcDetect
+    tizenSubnet || hostSubnet || opts.skipWebRtcDetect
       ? ""
       : await detectLocalSubnetViaWebRtc();
   if (isCancelled()) return null;
 
-  const hasExactLocalSubnet = Boolean(
-    tizenSubnet || typedSubnet || savedSubnets.length > 0 || hostSubnet || webrtcSubnet
-  );
+  // IMPORTANT: Do NOT include stale `typedHint` (or saved hosts) in `hasVerifiedLocalSubnet`!
+  // If we lack a verified local subnet from Tizen/hostname/WebRTC, we MUST interleave
+  // priority octets across all candidate subnets FIRST so a stale `192.168.1.100` in the
+  // input field never exhausts Chromium's TCP SYN queue before `10.0.0.40` is probed.
+  const hasVerifiedLocalSubnet = Boolean(tizenSubnet || hostSubnet || webrtcSubnet);
   const subnets =
     Array.isArray(opts.subnets) && opts.subnets.length > 0
       ? opts.subnets
@@ -284,16 +408,14 @@ export async function scanLanForVibepolloBridge(options) {
 
   const alreadyProbed = {};
 
-  // Always sweep priority octets first on the primary subnet(s) so common DHCP
-  // leases (2..64 including .40, 100..130, etc.) match in <350ms without
-  // saturating Chromium's TCP SYN queue.
-  const prioritySubnets = hasExactLocalSubnet ? [subnets[0]] : subnets;
+  // Phase 1: Interleaved priority-octet pass on verified local subnet OR all candidate subnets
+  const prioritySubnets = hasVerifiedLocalSubnet ? [subnets[0]] : subnets;
   const fastIps = buildInterleavedPriorityIps(prioritySubnets);
   for (let i = 0; i < fastIps.length; i += 1) {
     alreadyProbed[fastIps[i]] = true;
   }
   onProgress(
-    hasExactLocalSubnet
+    hasVerifiedLocalSubnet
       ? "Quick-scanning " + prioritySubnets[0] + ".x…"
       : "Quick-scanning 10.0.0.x & 192.168.x.x…"
   );
@@ -311,8 +433,15 @@ export async function scanLanForVibepolloBridge(options) {
     return quickHit;
   }
 
+  // Phase 2: Full /24 fallback sweeps with a 180ms breather delay between subnets
+  // so kernel half-open TCP SYN_SENT sockets drain cleanly.
   for (let s = 0; s < subnets.length; s += 1) {
     if (isCancelled()) return null;
+    if (breatherMs > 0) {
+      await delayMs(breatherMs);
+      if (isCancelled()) return null;
+    }
+
     const prefix = subnets[s];
     const ips = [];
     for (let host = 1; host <= 254; host += 1) {
