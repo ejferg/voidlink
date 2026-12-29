@@ -23,6 +23,11 @@
       "import": "./src/sdp.ts",
       "default": "./src/sdp.ts"
     },
+    "./network": {
+      "types": "./src/network.ts",
+      "import": "./src/network.ts",
+      "default": "./src/network.ts"
+    },
     "./lan": {
       "types": "./src/lan.ts",
       "import": "./src/lan.ts",

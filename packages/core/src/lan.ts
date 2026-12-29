@@ -1,7 +1,9 @@
 /**
- * Pure, environment-agnostic RFC1918 LAN subnet helpers and LAN bridge
- * discovery contracts shared between VoidLink clients and the LAN bridge.
+ * Pure, environment-agnostic LAN bridge discovery constants and subnet sweep
+ * helpers shared between VoidLink clients and the LAN bridge.
  */
+
+import { getSubnet24Prefix, isRfc1918PrivateIpv4 } from "./network.js";
 
 export const DEFAULT_BRIDGE_PORT = 47991;
 export const BRIDGE_PING_PATH = "/vibepollo-bridge/ping";
@@ -37,32 +39,13 @@ export interface DiscoveredLanBridge {
   baseUrl: string;
 }
 
-/**
- * Strictly validates an RFC1918 private IPv4 address (10.0.0.0/8,
- * 172.16.0.0/12, 192.168.0.0/16), explicitly rejecting Tailscale CGNAT
- * (100.64.0.0/10), loopback (127.0.0.0/8), and link-local (169.254.0.0/16).
- */
-export function isRfc1918PrivateIpv4(ip: string): boolean {
-  const m = String(ip || "").trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!m) return false;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  const c = Number(m[3]);
-  const d = Number(m[4]);
-  if (a > 255 || b > 255 || c > 255 || d > 255) return false;
-  if (a === 10) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  return false;
-}
-
 export function extractSubnetFromString(raw: unknown): string {
   const matches = String(raw || "").match(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g);
   if (!matches) return "";
   for (let i = 0; i < matches.length; i += 1) {
     if (isRfc1918PrivateIpv4(matches[i])) {
-      const parts = matches[i].split(".");
-      return parts[0] + "." + parts[1] + "." + parts[2];
+      const prefix = getSubnet24Prefix(matches[i]);
+      if (prefix) return prefix;
     }
   }
   return "";
@@ -73,7 +56,9 @@ export function extractSubnetFromString(raw: unknown): string {
  * priority hints (e.g., Tizen TV IP, typed URL hint, page hostname, WebRTC ICE
  * candidate) followed by COMMON_SUBNETS.
  */
-export function buildCandidateSubnetsFromHints(hints: readonly (string | undefined | null)[]): string[] {
+export function buildCandidateSubnetsFromHints(
+  hints: readonly (string | undefined | null)[]
+): string[] {
   const list: string[] = [];
   const pushUnique = function (sub: string): void {
     if (sub && list.indexOf(sub) === -1) {
