@@ -561,12 +561,18 @@
         <div id="host-url-group" class="host-field">
           <div class="host-token-head">
             <label for="host-url-input">Vibepollo Base URL</label>
-            <button id="host-scan-lan-btn" class="oneui-pill-btn oneui-pill-sm host-scan-lan-btn focusable" type="button">
-              <span class="ui-icon" data-icon="wifi" data-icon-size="15" aria-hidden="true"></span>
-              <span>Scan LAN</span>
-            </button>
+            <div class="host-url-actions">
+              <button id="host-scan-lan-btn" class="oneui-pill-btn oneui-pill-sm host-scan-lan-btn focusable" type="button">
+                <span class="ui-icon" data-icon="wifi" data-icon-size="15" aria-hidden="true"></span>
+                <span>Scan LAN</span>
+              </button>
+              <button id="host-pair-qr-btn" class="oneui-pill-btn oneui-pill-sm host-pair-qr-btn focusable" type="button">
+                <span class="ui-icon" data-icon="qr-code" data-icon-size="15" aria-hidden="true"></span>
+                <span>Pair via QR / PIN</span>
+              </button>
+            </div>
           </div>
-          <input id="host-url-input" class="oneui-input focusable" type="text" placeholder="http://192.168.1.100:47991 or /vibepollo-api">
+          <input id="host-url-input" class="oneui-input focusable" type="text" placeholder="http://10.0.0.x:47991 or /vibepollo-api">
           <small id="host-scan-status" class="host-field-note host-scan-status" hidden aria-live="polite"></small>
           <small class="host-field-note">Use <code>http://&lt;pc-ip&gt;:47991</code> via the Windows LAN Bridge on Samsung TV, <code>/vibepollo-api</code> via Vite proxy on Mac, or <code>https://&lt;host&gt;:47990</code>.</small>
         </div>
@@ -620,6 +626,41 @@
       <div class="modal-actions">
         <button id="display-lock-cancel-btn" class="oneui-btn-secondary focusable" type="button">Cancel</button>
         <button id="display-lock-restart-btn" class="oneui-btn-danger focusable" type="button">Force Close &amp; Restart Service</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- RFC 8628 LAN Bridge SVG QR Code + 4-Digit PIN Pairing Modal -->
+  <div id="bridge-pair-dialog" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="bridge-pair-heading">
+    <section class="modal-panel bridge-pair-panel">
+      <div class="bridge-pair-header">
+        <div>
+          <p class="bridge-pair-eyebrow">LAN BRIDGE PAIRING</p>
+          <h2 id="bridge-pair-heading">Pair with <span id="bridge-pair-host-name">Vibepollo PC</span></h2>
+        </div>
+        <span id="bridge-pair-countdown" class="bridge-pair-countdown">Expires in 5:00</span>
+      </div>
+
+      <div class="bridge-pair-body">
+        <div class="bridge-pair-qr-card">
+          <div id="bridge-pair-qr-slot" class="bridge-pair-qr-slot"></div>
+        </div>
+
+        <div class="bridge-pair-details">
+          <p class="bridge-pair-step">1. Scan the QR code with your phone camera, or open:</p>
+          <div id="bridge-pair-url" class="bridge-pair-url">http://10.0.0.x:47991/pair</div>
+
+          <p class="bridge-pair-step">2. Confirm this 4-digit PIN and approve on your phone:</p>
+          <div id="bridge-pair-pin" class="bridge-pair-pin">— — — —</div>
+
+          <p id="bridge-pair-status" class="bridge-pair-status" role="status" aria-live="polite">Contacting Vibepollo LAN Bridge…</p>
+        </div>
+      </div>
+
+      <div class="modal-actions bridge-pair-actions">
+        <button id="bridge-pair-cancel-btn" class="oneui-btn-secondary focusable" type="button">Cancel</button>
+        <button id="bridge-pair-manual-btn" class="oneui-btn-secondary focusable" type="button">Enter Token Manually</button>
+        <button id="bridge-pair-refresh-btn" class="oneui-btn-primary focusable" type="button">Refresh Code</button>
       </div>
     </section>
   </div>

@@ -207,6 +207,7 @@ export function activeScopeRoot() {
     "exit-app-dialog",
     "display-lock-dialog",
     "session-conflict-dialog",
+    "bridge-pair-dialog",
     "host-editor-dialog",
     "gateway-pair-dialog",
     "quick-settings-drawer",
