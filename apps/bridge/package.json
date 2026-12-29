@@ -2,16 +2,23 @@
   "name": "@voidlink/bridge",
   "version": "1.0.0",
   "private": true,
-  "description": "Zero-dependency Windows/Node.js HTTP-to-HTTPS LAN bridge (:47991 -> Vibepollo :47990) and PowerShell startup installer",
+  "description": "Zero-dependency Windows/Node.js HTTP-to-HTTPS LAN bridge (:47991 -> Vibepollo :47990), RFC 8628 TV pairing service, standalone Windows .exe builder, and Windows Service installer",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "node vibepollo-lan-bridge.mjs",
     "start": "node vibepollo-lan-bridge.mjs",
+    "test": "node --test tests/bridge.test.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "build": "node scripts/build-dist.mjs"
+    "build:cjs": "node scripts/build-cjs.mjs",
+    "build:exe": "node scripts/build-exe.mjs",
+    "build": "node scripts/build-cjs.mjs && node scripts/build-dist.mjs"
   },
   "dependencies": {
     "@voidlink/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@yao-pkg/pkg": "^6.6.0",
+    "esbuild": "^0.25.12"
   }
 }

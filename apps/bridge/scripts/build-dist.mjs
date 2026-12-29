@@ -3,9 +3,11 @@
  * Produces a standalone, zero-dependency Windows distribution folder at
  * `apps/bridge/dist/` that can be copied straight onto a Windows Vibepollo PC
  * without needing pnpm, node_modules, or the rest of the monorepo.
+ *
+ * Preserves an already-built `VoidLink-Bridge-Windows-x64.exe` in `dist/` if present.
  */
 
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,9 +19,9 @@ const filesToCopy = [
   "vibepollo-lan-bridge.mjs",
   "install-windows-lan-bridge.ps1",
   "uninstall-windows-lan-bridge.ps1",
+  "README.txt",
 ];
 
-rmSync(distDir, { recursive: true, force: true });
 mkdirSync(distDir, { recursive: true });
 
 for (const name of filesToCopy) {
