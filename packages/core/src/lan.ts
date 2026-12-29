@@ -17,10 +17,10 @@ export const COMMON_SUBNETS: readonly string[] = [
   "192.168.68",
 ];
 
-// Standard home router DHCP pools (Xfinity/Comcast 10.0.0.2..253, Asus, Netgear,
-// UniFi, etc.): contiguous 2..64 (including .40), 100..130, 150, 200..210, 250, 254, 1.
+// Standard home router DHCP pools (Xfinity/Comcast 10.0.0.1..254, Asus, Netgear,
+// UniFi, etc.): contiguous 1..64 (including .40), plus common high DHCP octets.
 export const PRIORITY_OCTETS: readonly number[] = [
-  2, 3, 4, 5, 6, 7, 8, 9, 10,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
   11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
   21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
   31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
@@ -28,11 +28,8 @@ export const PRIORITY_OCTETS: readonly number[] = [
   51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
   61, 62, 63, 64,
   100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
-  111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
-  121, 122, 123, 124, 125, 126, 127, 128, 129, 130,
-  150,
-  200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210,
-  250, 254, 1,
+  115, 120, 128, 150,
+  200, 201, 202, 210, 250, 254,
 ];
 
 export interface BridgePingResponse {
