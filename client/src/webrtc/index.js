@@ -1,8 +1,10 @@
 export {
   PLAYOUT_DELAY_URI,
+  applyVideoBitrateFloor,
   createPeerConnectionInstance,
   declinePlayoutDelay,
   enforceHevcMainTier,
+  getSupportedWebRtcVideoCodecs,
   getVideoRtpCapabilities,
   hasPlayoutDelayExtension,
   minimizeReceiverDelay,

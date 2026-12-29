@@ -10,6 +10,7 @@
  */
 
 import {
+  applyVideoBitrateFloor,
   createPeerConnectionInstance,
   createStatsMonitor,
   declinePlayoutDelay,
@@ -57,6 +58,7 @@ export function createWsGatewayTransport(hostProfile, options) {
   let activeCallbacks = null;
   let pendingCandidates = [];
   let pendingVideoPath = "webrtc";
+  let pendingVideoConfig = { width: 1920, height: 1080, bitrateKbps: 20000 };
   let playoutDelayActive = false;
 
   let pendingAppsResolver = null;
@@ -231,15 +233,23 @@ export function createWsGatewayTransport(hostProfile, options) {
     if (pendingVideoPath === "smooth") {
       offerSdp = declinePlayoutDelay(offerSdp);
     }
+    offerSdp = applyVideoBitrateFloor(offerSdp, pendingVideoConfig.bitrateKbps, {
+      width: pendingVideoConfig.width,
+      height: pendingVideoConfig.height,
+    });
     playoutDelayActive = hasPlayoutDelayExtension(offerSdp);
 
     await pc.setRemoteDescription({ type: "offer", sdp: offerSdp });
     const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
+    const tunedAnswerSdp = applyVideoBitrateFloor(answer.sdp || "", pendingVideoConfig.bitrateKbps, {
+      width: pendingVideoConfig.width,
+      height: pendingVideoConfig.height,
+    });
+    await pc.setLocalDescription({ type: answer.type, sdp: tunedAnswerSdp });
     sendWs({
       type: "answer",
       sessionId: currentSessionId,
-      sdp: answer.sdp,
+      sdp: tunedAnswerSdp,
     });
 
     const buffered = pendingCandidates.splice(0);
@@ -505,6 +515,11 @@ export function createWsGatewayTransport(hostProfile, options) {
       codec: codec,
       bitrateKbps: bitrateKbps,
       hdr: Boolean(streamConfig.hdr && codec !== "h264" && Number(streamConfig.width) >= 1920),
+    };
+    pendingVideoConfig = {
+      width: video.width,
+      height: video.height,
+      bitrateKbps: video.bitrateKbps,
     };
     if (!isV1 && streamConfig.videoPath === "queue") {
       video.playoutDelayMaxMs = Math.min(500, Math.max(10, Number(streamConfig.queueLimitMs) || 30));

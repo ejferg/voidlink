@@ -84,25 +84,80 @@ button {
   appearance: none;
 }
 
-/* Signature One UI Gaming Hub 10-foot Focus State */
+/* Global Focus Outline Suppression (Chrome 69–85 safe: NO :focus-visible in selector list!) */
+*,
+*:focus,
+button:focus,
+input:focus,
+select:focus,
+[tabindex]:focus,
+[data-focused="true"],
+.gamepad-focus,
+.focused,
+.is-focused {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Unified Rounded Rollover Focus Physics (uses border + transform, NEVER outline) */
 .focusable {
-  transition: transform 140ms var(--ease-oneui), border-color 140ms ease, background-color 140ms ease;
-  outline: none;
+  transition: transform 120ms var(--ease-oneui), border-color 120ms ease-out, background-color 120ms ease-out, opacity 120ms ease-out;
 }
 
 .focusable:focus,
-.focusable.gamepad-focus {
-  transform: scale(1.035);
-  outline: 2.5px solid var(--focus-ring);
-  outline-offset: 3px;
+.focusable.gamepad-focus,
+.focusable.focused,
+.focusable.is-focused,
+.focusable[data-focused="true"] {
+  transform: scale(1.03);
+  border-color: var(--focus-ring);
   z-index: 3;
 }
 
-.oneui-slider.focusable:focus,
-.oneui-slider.focusable.gamepad-focus {
-  transform: scale(1.02);
-  outline: 2.5px solid var(--focus-ring);
-  outline-offset: 6px;
+/* Samsung Tizen Hardware Compositor Fast-Path (zero heavy shadows or slow transitions) */
+html.is-tizen,
+html.is-tizen body {
+  background-image: none;
+  background-color: var(--bg-canvas);
+}
+
+html.is-tizen * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.is-tizen .focusable,
+html.is-tizen .oneui-seg-btn,
+html.is-tizen .oneui-switch,
+html.is-tizen .oneui-switch-thumb,
+html.is-tizen .oneui-slider,
+html.is-tizen .oneui-slider::-webkit-slider-thumb,
+html.is-tizen .app-card,
+html.is-tizen .settings-category,
+html.is-tizen .setting-card {
+  transition: transform 80ms ease-out, opacity 80ms ease-out, background-color 80ms ease-out, border-color 80ms ease-out;
+}
+
+html.is-tizen .gateway-card,
+html.is-tizen .app-card,
+html.is-tizen .modal-panel,
+html.is-tizen .pc-toolbox-panel,
+html.is-tizen .picker-popover-panel,
+html.is-tizen .qd-panel,
+html.is-tizen .oneui-hint-capsule,
+html.is-tizen .launching-panel,
+html.is-tizen .radial-center-hub,
+html.is-tizen .toast {
+  box-shadow: none;
+}
+
+html.is-tizen .app-card:focus,
+html.is-tizen .app-card.gamepad-focus,
+html.is-tizen .app-card.is-focused,
+html.is-tizen .app-card[data-focused="true"] {
+  transform: scale(1.03);
+  border-color: #ffffff;
+  background: #1f2533;
 }
 
 /* Fullscreen Video Layer */
@@ -179,7 +234,7 @@ button {
   padding: 0 22px;
   border-radius: 999px;
   background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border: 2px solid var(--border-subtle);
   color: var(--text-primary);
   font-size: 17px;
   font-weight: 700;
@@ -187,20 +242,29 @@ button {
 
 .oneui-pill-btn:hover,
 .oneui-pill-btn:focus,
-.oneui-pill-btn.gamepad-focus {
+.oneui-pill-btn.gamepad-focus,
+.oneui-pill-btn.focused,
+.oneui-pill-btn.is-focused,
+.oneui-pill-btn[data-focused="true"] {
   background: var(--surface-hover);
+  border-color: #ffffff;
+  color: #ffffff;
 }
 
 .oneui-pill-accent {
   background: var(--accent);
-  border-color: transparent;
+  border: 2px solid transparent;
   color: #ffffff;
 }
 
 .oneui-pill-accent:hover,
 .oneui-pill-accent:focus,
-.oneui-pill-accent.gamepad-focus {
+.oneui-pill-accent.gamepad-focus,
+.oneui-pill-accent.focused,
+.oneui-pill-accent.is-focused,
+.oneui-pill-accent[data-focused="true"] {
   background: var(--accent-hover);
+  border-color: #ffffff;
 }
 
 .oneui-pill-sm {
@@ -342,7 +406,7 @@ button {
   width: 42px;
   height: 42px;
   border-radius: 999px;
-  border: 1px solid var(--border-subtle);
+  border: 2px solid var(--border-subtle);
   background: #111319;
   color: var(--text-secondary);
   font-size: 20px;
@@ -355,8 +419,12 @@ button {
 
 .host-more-btn:hover,
 .host-more-btn:focus,
-.host-more-btn.gamepad-focus {
+.host-more-btn.gamepad-focus,
+.host-more-btn.focused,
+.host-more-btn.is-focused,
+.host-more-btn[data-focused="true"] {
   background: #262b37;
+  border-color: #ffffff;
   color: #ffffff;
 }
 
@@ -410,7 +478,7 @@ button {
   min-height: 48px;
   padding: 10px 18px;
   border-radius: 999px;
-  border: 1px solid transparent;
+  border: 2px solid transparent;
   font-size: 16px;
   font-weight: 700;
   display: inline-flex;
@@ -426,8 +494,12 @@ button {
 
 .oneui-btn-primary:hover,
 .oneui-btn-primary:focus,
-.oneui-btn-primary.gamepad-focus {
+.oneui-btn-primary.gamepad-focus,
+.oneui-btn-primary.focused,
+.oneui-btn-primary.is-focused,
+.oneui-btn-primary[data-focused="true"] {
   background: var(--accent-hover);
+  border-color: #ffffff;
 }
 
 .oneui-btn-secondary {
@@ -438,8 +510,13 @@ button {
 
 .oneui-btn-secondary:hover,
 .oneui-btn-secondary:focus,
-.oneui-btn-secondary.gamepad-focus {
+.oneui-btn-secondary.gamepad-focus,
+.oneui-btn-secondary.focused,
+.oneui-btn-secondary.is-focused,
+.oneui-btn-secondary[data-focused="true"] {
   background: #2e3444;
+  border-color: #ffffff;
+  color: #ffffff;
 }
 
 .oneui-btn-danger {
@@ -450,8 +527,12 @@ button {
 
 .oneui-btn-danger:hover,
 .oneui-btn-danger:focus,
-.oneui-btn-danger.gamepad-focus {
+.oneui-btn-danger.gamepad-focus,
+.oneui-btn-danger.focused,
+.oneui-btn-danger.is-focused,
+.oneui-btn-danger[data-focused="true"] {
   background: var(--danger);
+  border-color: #ffffff;
   color: #ffffff;
 }
 
@@ -515,17 +596,22 @@ button {
   border-radius: 22px;
   overflow: hidden;
   background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border: 2.5px solid var(--border-subtle);
   text-align: left;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.38);
 }
 
+.app-card:hover,
 .app-card:focus,
 .app-card.gamepad-focus,
-.app-card.focused {
+.app-card.focused,
+.app-card.is-focused,
+.app-card[data-focused="true"] {
   position: relative;
   z-index: 10;
-  transform: scale(1.04);
+  transform: scale(1.035);
+  border-color: #ffffff;
+  background: #1f2533;
 }
 
 .app-card-artwork {
@@ -670,7 +756,7 @@ button {
   height: 58px;
   padding: 0 22px;
   border-radius: 18px;
-  border: 1px solid transparent;
+  border: 2px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   font-size: 19px;
@@ -689,10 +775,21 @@ button {
   color: #ffffff;
 }
 
+.settings-category.is-selected:focus,
+.settings-category.is-selected.gamepad-focus,
+.settings-category.is-selected.is-focused,
+.settings-category.is-selected[data-focused="true"] {
+  border-color: #ffffff;
+  background: var(--accent-hover);
+}
+
 .settings-category:not(.is-selected):hover,
 .settings-category:not(.is-selected):focus,
-.settings-category:not(.is-selected).gamepad-focus {
-  background: var(--surface);
+.settings-category:not(.is-selected).gamepad-focus,
+.settings-category:not(.is-selected).is-focused,
+.settings-category:not(.is-selected)[data-focused="true"] {
+  background: var(--surface-hover);
+  border-color: #ffffff;
   color: var(--text-primary);
 }
 
@@ -719,7 +816,7 @@ button {
   padding: 20px 26px;
   border-radius: 22px;
   background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border: 2px solid var(--border-subtle);
 }
 
 .setting-card-readonly {
@@ -729,24 +826,25 @@ button {
 /* Subtle parent-row elevation when an interactive child control is focused */
 .setting-row.is-row-active {
   background: #1c202b;
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
-/* Only read-only rows (no interactive control widget) take a whole-row focus ring */
+/* Only read-only rows (no interactive control widget) take a rounded whole-row border highlight */
+.setting-row[data-row-kind="readonly"]:hover,
 .setting-row[data-row-kind="readonly"]:focus,
-.setting-row[data-row-kind="readonly"].gamepad-focus {
+.setting-row[data-row-kind="readonly"].gamepad-focus,
+.setting-row[data-row-kind="readonly"].is-focused,
+.setting-row[data-row-kind="readonly"][data-focused="true"] {
   transform: scale(1.015);
   background: #202532;
-  border-color: rgba(255, 255, 255, 0.28);
-  outline: 2.5px solid var(--focus-ring);
-  outline-offset: 2px;
+  border-color: #ffffff;
   z-index: 4;
 }
 
 .setting-row:not([data-row-kind="readonly"]):focus,
-.setting-row:not([data-row-kind="readonly"]).gamepad-focus {
+.setting-row:not([data-row-kind="readonly"]).gamepad-focus,
+.setting-row:not([data-row-kind="readonly"])[data-focused="true"] {
   transform: none;
-  outline: none;
 }
 
 .setting-info {
@@ -793,16 +891,29 @@ button {
   width: 100%;
 }
 
+.oneui-segment-2col {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  width: 100%;
+}
+
+.oneui-segment-2col .oneui-seg-btn {
+  min-width: 0;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
 .oneui-seg-btn {
-  min-width: 82px;
+  min-width: 72px;
   height: 40px;
-  padding: 0 18px;
+  padding: 0 16px;
   border-radius: 999px;
   border: 2px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   font-size: 15px;
   font-weight: 700;
+  white-space: nowrap;
   transition: transform 140ms var(--ease-oneui), background-color 140ms ease, border-color 140ms ease;
   outline: none;
 }
@@ -822,20 +933,44 @@ button {
   color: #ffffff;
 }
 
-/* Direct focus ring on individual segment pill (matches Quick Settings 1:1) */
+/* Direct focus ring on individual segment pill (rounded border, zero square outline) */
 .oneui-seg-btn:focus,
-.oneui-seg-btn.gamepad-focus {
+.oneui-seg-btn.gamepad-focus,
+.oneui-seg-btn.focused,
+.oneui-seg-btn.is-focused,
+.oneui-seg-btn[data-focused="true"] {
   transform: scale(1.03);
   border-color: #ffffff;
-  outline: none;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
   color: #ffffff;
   z-index: 5;
 }
 
+.oneui-seg-btn:not(.is-active):hover,
 .oneui-seg-btn:not(.is-active):focus,
-.oneui-seg-btn:not(.is-active).gamepad-focus {
+.oneui-seg-btn:not(.is-active).gamepad-focus,
+.oneui-seg-btn:not(.is-active).is-focused,
+.oneui-seg-btn:not(.is-active)[data-focused="true"] {
   background: #2a3142;
+}
+
+.oneui-seg-btn:disabled,
+.oneui-seg-btn.is-unsupported {
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.seg-na-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
 }
 
 /* One UI Horizontal Step Slider */
@@ -876,18 +1011,27 @@ button {
   transition: transform 140ms var(--ease-oneui), box-shadow 140ms ease;
 }
 
-/* Direct focus highlight on slider track & enlarged white-ringed thumb */
+/* Direct focus highlight on slider track & enlarged thumb (rounded border, zero square outline) */
+.oneui-slider {
+  border: 2px solid transparent;
+}
+
+.oneui-slider:hover,
 .oneui-slider:focus,
-.oneui-slider.gamepad-focus {
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.72);
+.oneui-slider.gamepad-focus,
+.oneui-slider.focused,
+.oneui-slider.is-focused,
+.oneui-slider[data-focused="true"] {
+  border-color: rgba(255, 255, 255, 0.9);
 }
 
 .oneui-slider:focus::-webkit-slider-thumb,
-.oneui-slider.gamepad-focus::-webkit-slider-thumb {
+.oneui-slider.gamepad-focus::-webkit-slider-thumb,
+.oneui-slider.is-focused::-webkit-slider-thumb,
+.oneui-slider[data-focused="true"]::-webkit-slider-thumb {
   transform: scale(1.18);
-  border: 3px solid var(--accent);
-  box-shadow: 0 0 0 3px #ffffff, 0 4px 12px rgba(0, 0, 0, 0.55);
+  border: 3px solid #ffffff;
+  background: var(--accent);
 }
 
 .oneui-slider-readout {
@@ -907,43 +1051,47 @@ button {
   flex: 0 0 64px;
   padding: 0;
   border-radius: 999px;
-  border: none;
+  border: 2px solid transparent;
   background: var(--switch-off);
-  outline: none;
-  transition: transform 140ms var(--ease-oneui), background-color 140ms ease, box-shadow 140ms ease;
+  transition: transform 120ms var(--ease-oneui), background-color 120ms ease-out, border-color 120ms ease-out;
 }
 
 .oneui-switch[aria-checked="true"] {
   background: var(--accent);
 }
 
+.oneui-switch:hover,
 .oneui-switch:focus,
-.oneui-switch.gamepad-focus {
+.oneui-switch.gamepad-focus,
+.oneui-switch.focused,
+.oneui-switch.is-focused,
+.oneui-switch[data-focused="true"] {
   transform: scale(1.04);
-  outline: none;
-  box-shadow: 0 0 0 2.5px #ffffff;
-  z-index: 5;
-}
-
-/* Direct focus ring on action buttons inside Settings rows (e.g. Controller Profiles) */
-.setting-row .oneui-btn-primary:focus,
-.setting-row .oneui-btn-primary.gamepad-focus {
-  transform: scale(1.04);
-  outline: none;
-  box-shadow: 0 0 0 2.5px #ffffff;
+  border-color: #ffffff;
   z-index: 5;
 }
 
 .oneui-switch-thumb {
   position: absolute;
-  top: 4px;
-  left: 4px;
+  top: 2px;
+  left: 2px;
   width: 28px;
   height: 28px;
   border-radius: 50%;
   background: #ffffff;
-  transition: transform 150ms var(--ease-oneui);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 120ms var(--ease-oneui);
+}
+
+/* Direct focus ring on action buttons inside Settings rows (e.g. Controller Profiles) */
+.setting-row .oneui-btn-primary:hover,
+.setting-row .oneui-btn-primary:focus,
+.setting-row .oneui-btn-primary.gamepad-focus,
+.setting-row .oneui-btn-primary.is-focused,
+.setting-row .oneui-btn-primary[data-focused="true"] {
+  transform: scale(1.04);
+  border-color: #ffffff;
+  background: var(--accent-hover);
+  z-index: 5;
 }
 
 .oneui-switch[aria-checked="true"] .oneui-switch-thumb {
@@ -1392,6 +1540,10 @@ button {
   margin-top: 8px;
 }
 
+.exit-app-panel {
+  width: min(460px, 88vw);
+}
+
 /* Centered 4-Column PC Shortcut Toolbox Modal */
 .pc-toolbox-panel {
   width: min(960px, 92vw);
@@ -1443,15 +1595,17 @@ button {
   padding: 18px;
   border-radius: 20px;
   background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border: 2px solid var(--border-subtle);
   text-align: left;
 }
 
 .pc-tile:hover,
 .pc-tile:focus,
-.pc-tile.gamepad-focus {
+.pc-tile.gamepad-focus,
+.pc-tile.is-focused,
+.pc-tile[data-focused="true"] {
   background: #232a3a;
-  border-color: rgba(255, 255, 255, 0.35);
+  border-color: #ffffff;
 }
 
 .pc-tile.is-active {
@@ -1466,8 +1620,11 @@ button {
 
 .pc-tile.is-danger:hover,
 .pc-tile.is-danger:focus,
-.pc-tile.is-danger.gamepad-focus {
+.pc-tile.is-danger.gamepad-focus,
+.pc-tile.is-danger.is-focused,
+.pc-tile.is-danger[data-focused="true"] {
   background: var(--danger);
+  border-color: #ffffff;
   color: #ffffff;
 }
 
@@ -1569,15 +1726,46 @@ button {
   color: #6df0a2;
 }
 
+.host-scan-lan-btn {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  background: var(--accent-soft);
+  border-color: rgba(56, 122, 255, 0.45);
+  color: #9dc0ff;
+}
+
+.host-scan-lan-btn:hover,
+.host-scan-lan-btn:focus,
+.host-scan-lan-btn.gamepad-focus {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.host-scan-status {
+  color: var(--accent-hover);
+  font-weight: 600;
+}
+
 .oneui-input {
   width: 100%;
   min-height: 48px;
   padding: 12px 16px;
   border-radius: 14px;
-  border: 1px solid var(--border-strong);
+  border: 2px solid var(--border-strong);
   background: #111319;
   color: var(--text-primary);
   font-size: 16px;
+}
+
+.oneui-input:hover,
+.oneui-input:focus,
+.oneui-input.gamepad-focus,
+.oneui-input.is-focused,
+.oneui-input[data-focused="true"] {
+  border-color: #ffffff;
+  background: #1a2130;
+  transform: none;
 }
 
 .conflict-error-box {
@@ -1607,7 +1795,7 @@ button {
   min-height: 48px;
   padding: 10px 18px;
   border-radius: 14px;
-  border: 1px solid var(--border-strong);
+  border: 2px solid var(--border-strong);
   background: #111319;
   color: var(--text-primary);
   font-size: 16px;
@@ -1617,6 +1805,16 @@ button {
   justify-content: space-between;
   gap: 12px;
   text-align: left;
+}
+
+.picker-trigger:hover,
+.picker-trigger:focus,
+.picker-trigger.gamepad-focus,
+.picker-trigger.is-focused,
+.picker-trigger[data-focused="true"] {
+  background: #1f2533;
+  border-color: #ffffff;
+  color: #ffffff;
 }
 
 .picker-trigger-chevron {
@@ -1723,11 +1921,12 @@ button {
 
 .picker-option:focus,
 .picker-option.gamepad-focus,
+.picker-option.is-focused,
+.picker-option[data-focused="true"],
 .picker-option:hover {
   background: #387aff;
   color: #ffffff;
   border: 2px solid #ffffff;
-  outline: none;
   transform: scale(1.02);
 }
 
@@ -1737,11 +1936,12 @@ button {
 
 .picker-option.is-danger:focus,
 .picker-option.is-danger.gamepad-focus,
+.picker-option.is-danger.is-focused,
+.picker-option.is-danger[data-focused="true"],
 .picker-option.is-danger:hover {
   background: #d93848;
   color: #ffffff;
   border: 2px solid #ffffff;
-  outline: none;
   transform: scale(1.02);
 }
 
@@ -1816,10 +2016,19 @@ button {
   min-height: 44px;
   padding: 8px 14px;
   border-radius: 14px;
-  border: 1px solid var(--border-subtle);
+  border: 2px solid var(--border-subtle);
   background: var(--surface);
   font-size: 14px;
   font-weight: 700;
+}
+
+.remap-bind-btn:hover,
+.remap-bind-btn:focus,
+.remap-bind-btn.gamepad-focus,
+.remap-bind-btn.is-focused,
+.remap-bind-btn[data-focused="true"] {
+  background: #232a3a;
+  border-color: #ffffff;
 }
 
 .remap-bind-idx {

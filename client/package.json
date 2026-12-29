@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:wgt": "bash ../scripts/build-wgt.sh",
     "preview": "vite preview"
   },
   "devDependencies": {

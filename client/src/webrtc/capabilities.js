@@ -150,6 +150,25 @@ async function probeTenBitDecode(contentType) {
 }
 
 /**
+ * Synchronous WebRTC receiver codec capability check for UI badges & safe
+ * negotiation fallback (H.264 / HEVC / AV1). Always treats H.264 as available.
+ */
+export function getSupportedWebRtcVideoCodecs() {
+  const result = { h264: true, hevc: false, av1: false };
+  const caps = getVideoRtpCapabilities();
+  if (!caps || !Array.isArray(caps.codecs) || caps.codecs.length === 0) {
+    return result;
+  }
+  for (let i = 0; i < caps.codecs.length; i += 1) {
+    const mime = normalizeMime(caps.codecs[i]);
+    if (mime === "video/h264") result.h264 = true;
+    else if (mime === "video/h265" || mime === "video/hevc") result.hevc = true;
+    else if (mime === "video/av1") result.av1 = true;
+  }
+  return result;
+}
+
+/**
  * Dynamically probes local WebRTC receive codec capabilities (H.264, HEVC, AV1)
  * and 10-bit HDR decode readiness without relying on post-Chrome 85 APIs.
  */
@@ -336,6 +355,150 @@ export function declinePlayoutDelay(sdp) {
       );
     })
     .join(nl);
+}
+
+/**
+ * Upgrades H.264 profile-level-id level byte to at least Level 5.1 (0x33) when
+ * streaming >= 2560px wide (1440p60 / 4K60) so SDP munging never clamps H.264
+ * to Level 4.2 (1080p60 max). Preserves profile & constraint bytes intact.
+ */
+function ensureH264LevelForResolution(params, width) {
+  if (!width || Number(width) < 2560) {
+    return params;
+  }
+  return params.replace(/\bprofile-level-id=([0-9a-f]{4})([0-9a-f]{2})\b/gi, function (match, prefix, levelHex) {
+    const levelVal = parseInt(levelHex, 16);
+    if (!isFinite(levelVal) || levelVal >= 0x33) {
+      return match;
+    }
+    return "profile-level-id=" + prefix + "33";
+  });
+}
+
+/**
+ * Applies defensive WebRTC video bitrate floor & bandwidth hints to an SDP
+ * offer/answer so WebRTC congestion control does not collapse to 1-2 Mbps on
+ * static/black frames before full-screen cross-fades or scene transitions:
+ *  - Sets RFC 4566 media bandwidth lines `b=AS:<maxKbps>` and `b=TIAS:<maxBps>`
+ *    in the `m=video` section.
+ *  - Appends `x-google-max-bitrate`, `x-google-start-bitrate` (~85%), and
+ *    `x-google-min-bitrate` (~70%) to H.264 (and HEVC/AV1) `a=fmtp:<pt>` lines
+ *    while preserving all existing fmtp parameters and CRLF line endings.
+ *  - Ensures H.264 `profile-level-id` allows at least Level 5.1 for 1440p / 4K.
+ */
+export function applyVideoBitrateFloor(sdp, targetBitrateKbps, options) {
+  if (typeof sdp !== "string" || !sdp) {
+    return sdp;
+  }
+  const rawKbps = Number(targetBitrateKbps);
+  if (!isFinite(rawKbps) || rawKbps <= 0) {
+    return sdp;
+  }
+  const opts = options || {};
+  const maxKbps = Math.min(120000, Math.max(5000, Math.round(rawKbps)));
+  const maxBps = maxKbps * 1000;
+  const startKbps = Math.max(4000, Math.round(maxKbps * 0.85));
+  const minKbps = Math.max(3500, Math.round(maxKbps * 0.7));
+
+  const nl = sdp.indexOf("\r\n") >= 0 ? "\r\n" : "\n";
+  const hadTrailingNl = sdp.slice(-nl.length) === nl;
+  const rawLines = hadTrailingNl ? sdp.slice(0, -nl.length).split(nl) : sdp.split(nl);
+
+  // First pass: identify H.264 (and HEVC/AV1) payload types inside m=video
+  const h264Pts = {};
+  const videoCodecPts = {};
+  let inVideo = false;
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const line = rawLines[i];
+    if (line.indexOf("m=") === 0) {
+      inVideo = line.indexOf("m=video") === 0;
+      continue;
+    }
+    if (!inVideo) continue;
+    const rtpmap = line.match(/^a=rtpmap:(\d+)\s+([A-Za-z0-9-]+)\/90000/i);
+    if (!rtpmap) continue;
+    const pt = rtpmap[1];
+    const codec = rtpmap[2].toUpperCase();
+    if (codec === "H264") {
+      h264Pts[pt] = true;
+      videoCodecPts[pt] = true;
+    } else if (codec === "H265" || codec === "HEVC" || codec === "AV1") {
+      videoCodecPts[pt] = true;
+    }
+  }
+
+  // Second pass: rebuild m=video with clean b=AS / b=TIAS and updated a=fmtp lines
+  const out = [];
+  inVideo = false;
+  let insertedBandwidth = false;
+
+  const pushBandwidthLines = function () {
+    if (insertedBandwidth) return;
+    insertedBandwidth = true;
+    out.push("b=AS:" + String(maxKbps));
+    out.push("b=TIAS:" + String(maxBps));
+  };
+
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const line = rawLines[i];
+    if (line.indexOf("m=") === 0) {
+      inVideo = line.indexOf("m=video") === 0;
+      insertedBandwidth = false;
+      out.push(line);
+      continue;
+    }
+    if (!inVideo) {
+      out.push(line);
+      continue;
+    }
+
+    // Replace existing b=AS / b=TIAS in m=video with configured bitrate values
+    if (/^b=(?:AS|TIAS):/i.test(line)) {
+      pushBandwidthLines();
+      continue;
+    }
+
+    // Insert b= lines cleanly right after c= line, or before first a= line if no c=
+    if (line.indexOf("c=") === 0) {
+      out.push(line);
+      pushBandwidthLines();
+      continue;
+    }
+    if (!insertedBandwidth && line.indexOf("a=") === 0) {
+      pushBandwidthLines();
+    }
+
+    const fmtpMatch = line.match(/^a=fmtp:(\d+)\s+(.*)$/);
+    if (fmtpMatch && videoCodecPts[fmtpMatch[1]]) {
+      const pt = fmtpMatch[1];
+      let params = fmtpMatch[2].trim();
+      // Remove any pre-existing x-google-*-bitrate params cleanly without breaking delimiters
+      params = params
+        .split(";")
+        .map(function (p) { return p.trim(); })
+        .filter(function (p) {
+          return p && !/^x-google-(?:max|start|min)-bitrate=/i.test(p);
+        })
+        .join(";");
+      if (h264Pts[pt]) {
+        params = ensureH264LevelForResolution(params, opts.width);
+      }
+      const bitrateHints =
+        "x-google-max-bitrate=" +
+        String(maxKbps) +
+        ";x-google-start-bitrate=" +
+        String(startKbps) +
+        ";x-google-min-bitrate=" +
+        String(minKbps);
+      const nextParams = params ? params + ";" + bitrateHints : bitrateHints;
+      out.push("a=fmtp:" + pt + " " + nextParams);
+      continue;
+    }
+
+    out.push(line);
+  }
+
+  return out.join(nl) + (hadTrailingNl ? nl : "");
 }
 
 /**

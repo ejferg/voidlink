@@ -1,0 +1,15 @@
+{
+  "name": "voidlink-tizen",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Open-source GPL-3.0 low-latency WebRTC PC game streaming client for Samsung Tizen 6.5–10 TVs",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "build:wgt": "bash scripts/build-wgt.sh",
+    "deploy:wgt": "bash scripts/deploy-wgt.sh VoidLinkTizen.wgt",
+    "ship": "npm run build:wgt && npm run deploy:wgt",
+    "bridge": "node scripts/vibepollo-lan-bridge.mjs"
+  }
+}

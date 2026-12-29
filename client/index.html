@@ -99,6 +99,7 @@
             <div class="oneui-segment" data-segment="resolution" role="radiogroup" aria-label="Resolution">
               <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="1280x720">720p</button>
               <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="1920x1080">1080p</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="2560x1440">1440p (2K)</button>
               <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="3840x2160">4K</button>
             </div>
           </div>
@@ -106,7 +107,7 @@
           <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="1" data-row-kind="segment">
             <div class="setting-info">
               <span class="setting-label">Frame Rate</span>
-              <span class="setting-sub">Stream refresh cadence in frames per second</span>
+              <span class="setting-sub">Stream refresh cadence (60 FPS recommended on Samsung Tizen TVs for lowest WebRTC latency)</span>
             </div>
             <div class="oneui-segment" data-segment="fps" role="radiogroup" aria-label="Frame Rate">
               <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="30">30</button>
@@ -121,8 +122,9 @@
               <span class="setting-sub">Hardware video decoder format</span>
             </div>
             <div class="oneui-segment" data-segment="codec" role="radiogroup" aria-label="Codec">
-              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="h264">H.264</button>
-              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="hevc">HEVC</button>
+              <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="h264">H.264</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="hevc">HEVC</button>
+              <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="av1">AV1</button>
             </div>
           </div>
 
@@ -547,20 +549,27 @@
       <div class="host-form">
         <div class="host-field">
           <span>Backend</span>
-          <button id="host-backend-btn" class="picker-trigger focusable" type="button">
-            <span class="picker-trigger-value">Vibepollo Native WebRTC (:47990 / LAN :47991)</span>
-            <span class="picker-trigger-chevron ui-icon" data-icon="chevron-down" data-icon-size="18" aria-hidden="true"></span>
-          </button>
+          <div id="host-backend-segment" class="oneui-segment oneui-segment-2col" role="radiogroup" aria-label="Host Transport Backend">
+            <button type="button" class="oneui-seg-btn focusable is-active" data-host-backend="vibepollo-native">Vibepollo WebRTC (:47990 / :47991)</button>
+            <button type="button" class="oneui-seg-btn focusable" data-host-backend="ws-gateway">WS 8000 Gateway</button>
+          </div>
         </div>
         <label class="host-field" for="host-name-input">
           <span>Display Name</span>
           <input id="host-name-input" class="oneui-input focusable" type="text" placeholder="Gaming PC">
         </label>
-        <label id="host-url-group" class="host-field" for="host-url-input">
-          <span>Vibepollo Base URL</span>
+        <div id="host-url-group" class="host-field">
+          <div class="host-token-head">
+            <label for="host-url-input">Vibepollo Base URL</label>
+            <button id="host-scan-lan-btn" class="oneui-pill-btn oneui-pill-sm host-scan-lan-btn focusable" type="button">
+              <span class="ui-icon" data-icon="wifi" data-icon-size="15" aria-hidden="true"></span>
+              <span>Scan LAN</span>
+            </button>
+          </div>
           <input id="host-url-input" class="oneui-input focusable" type="text" placeholder="http://192.168.1.100:47991 or /vibepollo-api">
-          <small class="host-field-note">Use <code>/vibepollo-api</code> via Vite proxy on Mac, <code>http://&lt;pc-ip&gt;:47991</code> via Windows LAN Bridge on TV, or <code>https://&lt;host&gt;:47990</code>.</small>
-        </label>
+          <small id="host-scan-status" class="host-field-note host-scan-status" hidden aria-live="polite"></small>
+          <small class="host-field-note">Use <code>http://&lt;pc-ip&gt;:47991</code> via the Windows LAN Bridge on Samsung TV, <code>/vibepollo-api</code> via Vite proxy on Mac, or <code>https://&lt;host&gt;:47990</code>.</small>
+        </div>
         <label id="host-token-group" class="host-field" for="host-token-input">
           <div class="host-token-head">
             <span>Scoped API Token (Bearer)</span>
@@ -669,6 +678,18 @@
       <div class="modal-actions">
         <button id="remap-reset-btn" class="oneui-btn-danger focusable" type="button">Reset Profile</button>
         <button id="remap-close-btn" class="oneui-btn-primary focusable" type="button">Done</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Root Home Screen Exit Confirmation Modal -->
+  <div id="exit-app-dialog" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="exit-app-heading">
+    <section class="modal-panel exit-app-panel">
+      <h2 id="exit-app-heading">Exit VoidLink?</h2>
+      <p class="modal-sub">Are you sure you want to close the application?</p>
+      <div class="modal-actions">
+        <button id="exit-app-cancel-btn" class="oneui-btn-secondary focusable" type="button">Cancel</button>
+        <button id="exit-app-confirm-btn" class="oneui-btn-danger focusable" type="button">Exit</button>
       </div>
     </section>
   </div>

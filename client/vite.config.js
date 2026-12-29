@@ -84,13 +84,13 @@ export default defineConfig({
     },
   },
   esbuild: {
-    target: "chrome85",
+    target: "chrome80",
   },
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    target: "chrome85",
-    cssTarget: "chrome85",
+    target: "chrome80",
+    cssTarget: "chrome80",
     cssCodeSplit: false,
     cssMinify: "esbuild",
     minify: "esbuild",

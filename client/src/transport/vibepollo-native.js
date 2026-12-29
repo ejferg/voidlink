@@ -13,10 +13,12 @@
  */
 
 import {
+  applyVideoBitrateFloor,
   createPeerConnectionInstance,
   createStatsMonitor,
   declinePlayoutDelay,
   enforceHevcMainTier,
+  getSupportedWebRtcVideoCodecs,
   hasPlayoutDelayExtension,
   minimizeReceiverDelay,
   selectPreferredVideoCodecs,
@@ -39,8 +41,8 @@ const RESTART_POLL_TIMEOUT_MS = 25000;
 
 const DEFAULT_VIDEO_MODES = [
   { width: 1280, height: 720, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 12000, hdrSupported: false },
-  { width: 1920, height: 1080, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 20000, hdrSupported: true },
-  { width: 2560, height: 1440, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 35000, hdrSupported: true },
+  { width: 1920, height: 1080, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 25000, hdrSupported: true },
+  { width: 2560, height: 1440, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 40000, hdrSupported: true },
   { width: 3840, height: 2160, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 60000, hdrSupported: true },
 ];
 
@@ -715,15 +717,29 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         ? Number(streamConfig.audioChannels)
         : 2;
 
+    // Guard against requesting HEVC / AV1 on TVs whose WebRTC receiver only exposes H.264.
+    const localCodecs = getSupportedWebRtcVideoCodecs();
+    let requestedCodec = String(streamConfig.codec || "h264").toLowerCase();
+    let effectiveHdr = Boolean(streamConfig.hdr);
+    if (requestedCodec === "hevc" && !localCodecs.hevc) {
+      log("Local WebRTC receiver lacks video/H265; falling back to H.264");
+      requestedCodec = "h264";
+      effectiveHdr = false;
+    } else if (requestedCodec === "av1" && !localCodecs.av1) {
+      log("Local WebRTC receiver lacks video/AV1; falling back to H.264");
+      requestedCodec = "h264";
+      effectiveHdr = false;
+    }
+
     const createBody = {
       app_id: Number(app.id) || 0,
       resume: shouldResume,
       width: Number(streamConfig.width) || 1920,
       height: Number(streamConfig.height) || 1080,
       fps: Number(streamConfig.fps) || 60,
-      codec: streamConfig.codec || "hevc",
+      codec: requestedCodec,
       bitrate_kbps: Number(streamConfig.bitrateKbps) || 20000,
-      hdr: Boolean(streamConfig.hdr),
+      hdr: effectiveHdr,
       encoded: true,
       video: true,
       audio: true,
@@ -922,6 +938,10 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         offerToReceiveVideo: true,
       });
       let offerSdp = enforceHevcMainTier(rawOffer.sdp || "");
+      offerSdp = applyVideoBitrateFloor(offerSdp, createBody.bitrate_kbps, {
+        width: createBody.width,
+        height: createBody.height,
+      });
       if (pacingMode === "smoothness") {
         offerSdp = declinePlayoutDelay(offerSdp);
       }
@@ -942,7 +962,11 @@ export function createVibepolloNativeTransport(hostProfile, options) {
 
       if (gen !== sessionGeneration) return;
 
-      const answerSdp = separateAudioSync(enforceHevcMainTier(answerDesc.sdp || ""));
+      let answerSdp = separateAudioSync(enforceHevcMainTier(answerDesc.sdp || ""));
+      answerSdp = applyVideoBitrateFloor(answerSdp, createBody.bitrate_kbps, {
+        width: createBody.width,
+        height: createBody.height,
+      });
       playoutDelayActive = hasPlayoutDelayExtension(answerSdp);
       await pc.setRemoteDescription({ type: answerDesc.type || "answer", sdp: answerSdp });
 

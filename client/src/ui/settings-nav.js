@@ -34,18 +34,14 @@ function dispatchInputEvent(el) {
   }
 }
 
-function smoothScrollRowIntoView(el) {
+function instantScrollRowIntoView(el) {
   if (!el || typeof el.scrollIntoView !== "function") return;
   try {
-    el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    el.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
   } catch (_err) {
     try {
-      el.scrollIntoView({ block: "nearest" });
-    } catch (_err2) {
-      try {
-        el.scrollIntoView(false);
-      } catch (_err3) {}
-    }
+      el.scrollIntoView(false);
+    } catch (_err2) {}
   }
 }
 
@@ -82,50 +78,58 @@ export function createSettingsNavigator(options) {
     activeRowEl = rowEl || null;
   }
 
-  function getScrollContainer() {
-    return settingsScreen ? settingsScreen.querySelector(".settings-content") : null;
+  // Cache tab buttons, panels, and per-panel rows once to avoid querySelectorAll on every D-pad press.
+  const cachedTabs = settingsScreen
+    ? Array.prototype.slice.call(settingsScreen.querySelectorAll(".settings-category[data-settings-tab]"))
+    : [];
+  const cachedTabById = {};
+  for (let t = 0; t < cachedTabs.length; t += 1) {
+    cachedTabById[cachedTabs[t].getAttribute("data-settings-tab")] = cachedTabs[t];
   }
+  const cachedPanels = settingsScreen
+    ? Array.prototype.slice.call(settingsScreen.querySelectorAll(".settings-panel[data-settings-panel]"))
+    : [];
+  const cachedPanelById = {};
+  const cachedRowsById = {};
+  for (let p = 0; p < cachedPanels.length; p += 1) {
+    const pid = cachedPanels[p].getAttribute("data-settings-panel");
+    cachedPanelById[pid] = cachedPanels[p];
+    cachedRowsById[pid] = Array.prototype.slice.call(cachedPanels[p].querySelectorAll(".setting-row"));
+  }
+  const cachedScroller = settingsScreen ? settingsScreen.querySelector(".settings-content") : null;
 
   function resetScrollToTop() {
-    const scroller = getScrollContainer();
-    if (!scroller) return;
-    if (typeof scroller.scrollTo === "function") {
-      try {
-        scroller.scrollTo({ top: 0, behavior: "smooth" });
-        return;
-      } catch (_err) {}
-    }
-    scroller.scrollTop = 0;
+    if (!cachedScroller) return;
+    cachedScroller.scrollTop = 0;
   }
 
   function getTabButtons() {
-    if (!settingsScreen) return [];
-    return Array.prototype.slice.call(
-      settingsScreen.querySelectorAll(".settings-category[data-settings-tab]")
-    );
+    return cachedTabs;
   }
 
   function getTabButton(tabId) {
-    if (!settingsScreen || !tabId) return null;
-    return settingsScreen.querySelector('.settings-category[data-settings-tab="' + String(tabId) + '"]');
-  }
-
-  function getActivePanel() {
-    if (!settingsScreen) return null;
-    return settingsScreen.querySelector('.settings-panel[data-settings-panel="' + String(activeTabId) + '"]');
+    return tabId ? cachedTabById[String(tabId)] || null : null;
   }
 
   function getActiveRows() {
-    const panel = getActivePanel();
+    const panel = cachedPanelById[String(activeTabId)];
     if (!panel || panel.hidden) return [];
-    return Array.prototype.slice.call(panel.querySelectorAll(".setting-row"));
+    return cachedRowsById[String(activeTabId)] || [];
+  }
+
+  function getEnabledSegments(rowEl) {
+    return Array.prototype.slice
+      .call(rowEl.querySelectorAll(".oneui-seg-btn"))
+      .filter(function (btn) {
+        return !btn.disabled && btn.getAttribute("aria-disabled") !== "true";
+      });
   }
 
   function getPrimaryControlForRow(rowEl) {
     if (!rowEl) return null;
     const kind = rowEl.getAttribute("data-row-kind") || "";
     if (kind === "segment") {
-      const segs = Array.prototype.slice.call(rowEl.querySelectorAll(".oneui-seg-btn"));
+      const segs = getEnabledSegments(rowEl);
       if (segs.length === 0) return rowEl;
       for (let i = 0; i < segs.length; i += 1) {
         if (segs[i].classList.contains("is-active")) {
@@ -155,27 +159,25 @@ export function createSettingsNavigator(options) {
     if (idx === 0) {
       resetScrollToTop();
     } else {
-      smoothScrollRowIntoView(rowEl);
+      instantScrollRowIntoView(rowEl);
     }
     onRowFocusChange(rowEl);
     return true;
   }
 
   function selectCategory(tabId, focusMode) {
-    const targetTab = getTabButton(tabId) || getTabButtons()[0];
+    const targetTab = getTabButton(tabId) || cachedTabs[0];
     if (!targetTab) return false;
     activeTabId = targetTab.getAttribute("data-settings-tab") || "video";
 
-    const allTabs = getTabButtons();
-    for (let i = 0; i < allTabs.length; i += 1) {
-      const isSel = allTabs[i] === targetTab;
-      allTabs[i].classList.toggle("is-selected", isSel);
-      allTabs[i].setAttribute("aria-selected", isSel ? "true" : "false");
+    for (let i = 0; i < cachedTabs.length; i += 1) {
+      const isSel = cachedTabs[i] === targetTab;
+      cachedTabs[i].classList.toggle("is-selected", isSel);
+      cachedTabs[i].setAttribute("aria-selected", isSel ? "true" : "false");
     }
 
-    const panels = settingsScreen.querySelectorAll(".settings-panel[data-settings-panel]");
-    for (let p = 0; p < panels.length; p += 1) {
-      panels[p].hidden = panels[p].getAttribute("data-settings-panel") !== activeTabId;
+    for (let p = 0; p < cachedPanels.length; p += 1) {
+      cachedPanels[p].hidden = cachedPanels[p].getAttribute("data-settings-panel") !== activeTabId;
     }
 
     onCategoryChanged(activeTabId);
@@ -232,7 +234,7 @@ export function createSettingsNavigator(options) {
   }
 
   function moveSegmentFocus(rowEl, activeControl, direction) {
-    const segs = Array.prototype.slice.call(rowEl.querySelectorAll(".oneui-seg-btn"));
+    const segs = getEnabledSegments(rowEl);
     if (segs.length === 0) return false;
     let colIdx = segs.indexOf(activeControl);
     if (colIdx < 0) {

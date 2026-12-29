@@ -12,7 +12,9 @@ import {
   createCoverCache,
   createHostStore,
   createTransport,
+  scanLanForVibepolloBridge,
 } from "./transport/index.js";
+import { getSupportedWebRtcVideoCodecs } from "./webrtc/index.js";
 import {
   clonePreset,
   createGamepadProfileStore,
@@ -31,17 +33,41 @@ import {
 } from "./voidlink-ui/index.js";
 import { hydrateDataIcons, renderIcon } from "./ui/icons.js";
 import { createSettingsNavigator } from "./ui/settings-nav.js";
+import { detectTizenMode } from "./ui/tizen-env.js";
 
 const PREFS_STORAGE_KEY = "voidlink_tizen_settings_v1";
 const LEGACY_PREFS_KEYS = ["voidlink.tizen.prefs.v2", "voidlink.tizen.prefs.v1"];
 const BACK_KEY_CODES = [10009, 27, 461];
 
+const IS_TIZEN_TV = detectTizenMode();
+
+const RESOLUTION_PRESETS = {
+  "1280x720": { width: 1280, height: 720, label: "720p", recommendedBitrateKbps: 15000 },
+  "1920x1080": { width: 1920, height: 1080, label: "1080p", recommendedBitrateKbps: 30000 },
+  "2560x1440": { width: 2560, height: 1440, label: "1440p (2K)", recommendedBitrateKbps: 40000 },
+  "3840x2160": { width: 3840, height: 2160, label: "4K", recommendedBitrateKbps: 65000 },
+};
+
+function normalizeResolutionValue(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s === "720p" || s === "1280x720") return "1280x720";
+  if (s === "1080p" || s === "1920x1080") return "1920x1080";
+  if (s === "1440p" || s === "2k" || s === "2560x1440") return "2560x1440";
+  if (s === "4k" || s === "2160p" || s === "3840x2160") return "3840x2160";
+  const match = s.match(/^(\d{3,4})x(\d{3,4})$/);
+  if (match) {
+    return match[1] + "x" + match[2];
+  }
+  return "1920x1080";
+}
+
 const DEFAULT_PREFS = {
   resolution: "1920x1080",
   fps: 60,
-  codec: "hevc",
+  codec: IS_TIZEN_TV ? "h264" : "hevc",
   hdr: false,
   bitrateKbps: 30000,
+  bitrateManual: false,
   videoPacingMode: "latency",
   queueLimitMs: 30,
   hudMode: "off", // "off" | "compact" | "detailed"
@@ -143,10 +169,20 @@ function getStorage() {
 }
 
 function parseResolution(resStr) {
-  const parts = String(resStr || "1920x1080").split("x");
+  const normalized = normalizeResolutionValue(resStr);
+  const preset = RESOLUTION_PRESETS[normalized];
+  if (preset) {
+    return {
+      width: preset.width,
+      height: preset.height,
+      label: preset.label,
+    };
+  }
+  const parts = normalized.split("x");
   return {
     width: Number(parts[0]) || 1920,
     height: Number(parts[1]) || 1080,
+    label: normalized,
   };
 }
 
@@ -248,10 +284,12 @@ function createApp() {
   // Host Editor Modal
   const hostModal = document.getElementById("host-editor-dialog");
   const hostModalHeading = document.getElementById("host-editor-heading");
-  const hostBackendBtn = document.getElementById("host-backend-btn");
+  const hostBackendSegment = document.getElementById("host-backend-segment");
   const hostNameInput = document.getElementById("host-name-input");
   const hostUrlGroup = document.getElementById("host-url-group");
   const hostUrlInput = document.getElementById("host-url-input");
+  const hostScanLanBtn = document.getElementById("host-scan-lan-btn");
+  const hostScanStatus = document.getElementById("host-scan-status");
   const hostTokenGroup = document.getElementById("host-token-group");
   const hostTokenInput = document.getElementById("host-token-input");
   const hostClearTokenBtn = document.getElementById("host-clear-token-btn");
@@ -283,6 +321,11 @@ function createApp() {
   const pairPinDisplay = document.getElementById("pair-pin-display");
   const pairModalCancel = document.getElementById("gateway-pair-cancel");
 
+  // Exit Confirmation Modal (Root Home Back / B)
+  const exitAppModal = document.getElementById("exit-app-dialog");
+  const exitAppCancelBtn = document.getElementById("exit-app-cancel-btn");
+  const exitAppConfirmBtn = document.getElementById("exit-app-confirm-btn");
+
   // State
   let prefs = loadPrefs();
   let currentView = "hosts";
@@ -292,7 +335,10 @@ function createApp() {
   let activeTransport = null;
   let activeConnectionInfo = null;
   let activeApps = [];
+  let cachedAppCards = [];
   let activeStreamApp = null;
+  let lastControllerReadout = "__init__";
+  let lastSwapAbxyState = null;
   let pendingConflictApp = null;
   let pendingDisplayLockApp = null;
   let isStreaming = false;
@@ -302,8 +348,12 @@ function createApp() {
   let editingHostId = null;
   let editingHostExistingToken = "";
   let editingTokenCleared = false;
+  let lanScanGeneration = 0;
+  let lanScanRunning = false;
   let hostEditorBackend = BACKENDS.VIBEPOLLO_NATIVE;
   let activeHostMenuId = null;
+  let lastInnerBackAt = 0;
+  let exitModalReturnFocus = null;
 
   const picker = createPickerController(pickerPopoverEl);
 
@@ -322,8 +372,20 @@ function createApp() {
       if (src) {
         const parsed = JSON.parse(src);
         const merged = Object.assign({}, DEFAULT_PREFS, parsed);
+        merged.resolution = normalizeResolutionValue(merged.resolution);
         if (!parsed.hudMode && parsed.showHud === true) {
           merged.hudMode = "detailed";
+        }
+        if (typeof parsed.bitrateManual !== "boolean") {
+          const preset = RESOLUTION_PRESETS[merged.resolution];
+          const savedBitrate = Number(parsed.bitrateKbps);
+          merged.bitrateManual = Boolean(
+            isFinite(savedBitrate) &&
+              savedBitrate > 0 &&
+              preset &&
+              savedBitrate !== preset.recommendedBitrateKbps &&
+              savedBitrate !== DEFAULT_PREFS.bitrateKbps
+          );
         }
         return merged;
       }
@@ -381,8 +443,54 @@ function createApp() {
       !hostModal.hidden ||
       !displayLockModal.hidden ||
       !conflictModal.hidden ||
-      !pairModal.hidden
+      !pairModal.hidden ||
+      Boolean(exitAppModal && !exitAppModal.hidden)
     );
+  }
+
+  function openExitModal() {
+    if (!exitAppModal || !exitAppModal.hidden) return;
+    exitModalReturnFocus = document.activeElement;
+    exitAppModal.hidden = false;
+    focusElementWithRing(exitAppCancelBtn);
+  }
+
+  function closeExitModal() {
+    if (!exitAppModal || exitAppModal.hidden) return;
+    exitAppModal.hidden = true;
+    const restore = exitModalReturnFocus;
+    exitModalReturnFocus = null;
+    if (restore && typeof restore.focus === "function" && document.body.contains(restore)) {
+      focusElementWithRing(restore);
+    } else {
+      const firstHostBtn = gatewayGrid && gatewayGrid.querySelector("button");
+      focusElementWithRing(firstHostBtn || topAddHostBtn || settingsButton);
+    }
+  }
+
+  function confirmExitApp() {
+    try {
+      if (
+        typeof window !== "undefined" &&
+        window.tizen &&
+        window.tizen.application &&
+        typeof window.tizen.application.getCurrentApplication === "function"
+      ) {
+        const currentApp = window.tizen.application.getCurrentApplication();
+        if (currentApp && typeof currentApp.exit === "function") {
+          currentApp.exit();
+          return;
+        }
+      }
+    } catch (_err) {}
+
+    closeExitModal();
+    try {
+      if (typeof window !== "undefined" && typeof window.close === "function") {
+        window.close();
+      }
+    } catch (_err) {}
+    showToast("Exit VoidLink", "Close this browser tab to exit on desktop.", false);
   }
 
   const remoteGuard = createRemoteCollisionGuard({
@@ -680,55 +788,73 @@ function createApp() {
   }
 
   function handleBackAction() {
+    if (exitAppModal && !exitAppModal.hidden) {
+      lastInnerBackAt = Date.now();
+      closeExitModal();
+      return;
+    }
     if (picker.isOpen()) {
+      lastInnerBackAt = Date.now();
       picker.close(true);
       return;
     }
     if (!softKbModal.hidden) {
+      lastInnerBackAt = Date.now();
       closeSoftKeyboard();
       return;
     }
     if (remapperModal.isOpen()) {
+      lastInnerBackAt = Date.now();
       remapperModal.close();
       return;
     }
     if (pcToolbox.isOpen()) {
+      lastInnerBackAt = Date.now();
       pcToolbox.close();
       return;
     }
     if (quickDrawer.isOpen()) {
+      lastInnerBackAt = Date.now();
       quickDrawer.close();
       return;
     }
     if (radialMenu.isOpen()) {
+      lastInnerBackAt = Date.now();
       radialMenu.goBack();
       return;
     }
     if (!displayLockModal.hidden) {
+      lastInnerBackAt = Date.now();
       closeDisplayLockModal();
       return;
     }
     if (!conflictModal.hidden) {
+      lastInnerBackAt = Date.now();
       closeConflictModal();
       return;
     }
     if (!hostModal.hidden) {
+      lastInnerBackAt = Date.now();
       closeHostEditor();
       return;
     }
     if (!pairModal.hidden) {
+      lastInnerBackAt = Date.now();
       pairModal.hidden = true;
       return;
     }
     if (isLaunching) {
+      lastInnerBackAt = Date.now();
       cancelLaunch();
       return;
     }
     if (isStreaming) {
+      lastInnerBackAt = Date.now();
       openStreamRadialMenu();
       return;
     }
     if (currentView === "settings") {
+      lastInnerBackAt = Date.now();
       if (settingsNav.handleBack()) {
         return;
       }
@@ -736,7 +862,16 @@ function createApp() {
       return;
     }
     if (currentView === "apps") {
+      lastInnerBackAt = Date.now();
       setView("hosts", false);
+      return;
+    }
+    if (currentView === "hosts") {
+      // Guard against bounced/held Back or Gamepad B right after closing an inner view/modal.
+      if (Date.now() - lastInnerBackAt < 260) {
+        return;
+      }
+      openExitModal();
     }
   }
 
@@ -766,16 +901,118 @@ function createApp() {
     }
   }
 
+  const supportedCodecs = getSupportedWebRtcVideoCodecs();
+
+  // Guard saved codec against unsupported WebRTC codecs on this TV/browser
+  if (
+    (prefs.codec === "hevc" && !supportedCodecs.hevc) ||
+    (prefs.codec === "av1" && !supportedCodecs.av1)
+  ) {
+    prefs.codec = "h264";
+    if (prefs.hdr) prefs.hdr = false;
+    savePrefs();
+  }
+
+  function applyCodecSupportBadges() {
+    const codecGroup = settingsScreen.querySelector('.oneui-segment[data-segment="codec"]');
+    if (!codecGroup) return;
+    const btns = codecGroup.querySelectorAll(".oneui-seg-btn");
+    for (let i = 0; i < btns.length; i += 1) {
+      const btn = btns[i];
+      const val = btn.getAttribute("data-value");
+      const supported =
+        val === "h264" ? true : val === "hevc" ? supportedCodecs.hevc : val === "av1" ? supportedCodecs.av1 : true;
+      btn.disabled = !supported;
+      btn.setAttribute("aria-disabled", supported ? "false" : "true");
+      btn.classList.toggle("is-unsupported", !supported);
+      const baseLabel = val === "h264" ? "H.264" : val === "hevc" ? "HEVC" : "AV1";
+      btn.innerHTML = supported
+        ? baseLabel
+        : baseLabel + '<span class="seg-na-badge">N/A</span>';
+    }
+  }
+
+  function computeAppsGridColumns() {
+    const w = typeof window !== "undefined" ? window.innerWidth : 1920;
+    if (w <= 900) return 3;
+    if (w <= 1180) return 4;
+    return 5;
+  }
+
+  function handleAppsGridDirection(direction) {
+    if (currentView !== "apps" || isStreaming || isLaunching || isOverlayOpen()) {
+      return false;
+    }
+    const active = document.activeElement;
+    if (active === topBackButton || active === settingsButton) {
+      if (direction === "left" && active === settingsButton && !topBackButton.hidden) {
+        return focusElementWithRing(topBackButton);
+      }
+      if (direction === "right" && active === topBackButton && !settingsButton.hidden) {
+        return focusElementWithRing(settingsButton);
+      }
+      if (direction === "down" && cachedAppCards.length > 0) {
+        return focusElementWithRing(cachedAppCards[0]);
+      }
+      return true;
+    }
+
+    const idx = cachedAppCards.indexOf(active);
+    if (idx < 0) {
+      if (cachedAppCards.length > 0) {
+        return focusElementWithRing(cachedAppCards[0]);
+      }
+      return false;
+    }
+    const cols = computeAppsGridColumns();
+    if (direction === "left") {
+      if (idx > 0 && idx % cols !== 0) {
+        return focusElementWithRing(cachedAppCards[idx - 1]);
+      }
+      return true;
+    }
+    if (direction === "right") {
+      if (idx + 1 < cachedAppCards.length && (idx + 1) % cols !== 0) {
+        return focusElementWithRing(cachedAppCards[idx + 1]);
+      }
+      return true;
+    }
+    if (direction === "up") {
+      if (idx - cols >= 0) {
+        return focusElementWithRing(cachedAppCards[idx - cols]);
+      }
+      const topTarget = idx >= Math.floor(cols / 2) && !settingsButton.hidden ? settingsButton : topBackButton;
+      if (topTarget && !topTarget.hidden) {
+        return focusElementWithRing(topTarget);
+      }
+      return true;
+    }
+    if (direction === "down") {
+      const next = Math.min(cachedAppCards.length - 1, idx + cols);
+      if (next !== idx) {
+        return focusElementWithRing(cachedAppCards[next]);
+      }
+      return true;
+    }
+    return false;
+  }
+
   function refreshConnectedControllerReadout(padOverride) {
     const pad = padOverride !== undefined ? padOverride : firstConnectedGamepad();
-    if (inputControllerName) {
-      inputControllerName.textContent = pad && pad.id ? pad.id : "Not connected";
-    }
-    if (inputControllerSub) {
-      inputControllerSub.textContent =
-        pad && pad.id
-          ? "Active Gamepad API device"
-          : "Press any button on your controller to wake Gamepad API";
+    const label = pad && pad.id ? pad.id : "Not connected";
+    if (label !== lastControllerReadout) {
+      lastControllerReadout = label;
+      if (inputControllerName) {
+        inputControllerName.textContent = label;
+      }
+      if (inputControllerSub) {
+        inputControllerSub.textContent =
+          pad && pad.id
+            ? "Active Gamepad API device"
+            : "Press any button on your controller to wake Gamepad API";
+      }
+      quickDrawer.updateState({ profileLabel: activeProfileLabel() });
+      pcToolbox.updateState({ profileLabel: activeProfileLabel() });
     }
     if (swapAbxySwitch) {
       const prof = profileStore.getProfile(pad ? pad.id : "default");
@@ -784,10 +1021,11 @@ function createApp() {
           (prof.preset === "nintendo" ||
             (prof.buttonMap && prof.buttonMap.A === 1 && prof.buttonMap.B === 0))
       );
-      swapAbxySwitch.setAttribute("aria-checked", isSwapped ? "true" : "false");
+      if (isSwapped !== lastSwapAbxyState) {
+        lastSwapAbxyState = isSwapped;
+        swapAbxySwitch.setAttribute("aria-checked", isSwapped ? "true" : "false");
+      }
     }
-    quickDrawer.updateState({ profileLabel: activeProfileLabel() });
-    pcToolbox.updateState({ profileLabel: activeProfileLabel() });
   }
 
   const settingsNav = createSettingsNavigator({
@@ -836,7 +1074,8 @@ function createApp() {
       return remapperCaptureActive;
     },
     onDirection: function (dir) {
-      return settingsNav.handleDirection(dir);
+      if (settingsNav.handleDirection(dir)) return true;
+      return handleAppsGridDirection(dir);
     },
     onConfirm: function (activeEl) {
       return settingsNav.handleConfirm(activeEl);
@@ -861,6 +1100,9 @@ function createApp() {
     quickDrawer.close();
     pcToolbox.close();
     closeSoftKeyboard();
+    if (exitAppModal) {
+      exitAppModal.hidden = true;
+    }
 
     homeScreen.hidden = isStreaming || isLaunching;
     streamingScreen.hidden = !isStreaming;
@@ -1020,10 +1262,14 @@ function createApp() {
     hostUrlGroup.hidden = !isNative;
     hostTokenGroup.hidden = !isNative;
     hostWsGroup.hidden = isNative;
-    updatePickerTriggerLabel(
-      hostBackendBtn,
-      findOptionLabel(HOST_BACKEND_OPTIONS, hostEditorBackend, HOST_BACKEND_OPTIONS[0].label)
-    );
+    if (hostBackendSegment) {
+      const segBtns = hostBackendSegment.querySelectorAll("[data-host-backend]");
+      for (let i = 0; i < segBtns.length; i += 1) {
+        const active = segBtns[i].getAttribute("data-host-backend") === hostEditorBackend;
+        segBtns[i].classList.toggle("is-active", active);
+        segBtns[i].setAttribute("aria-checked", active ? "true" : "false");
+      }
+    }
   }
 
   function openHostEditor(existing) {
@@ -1065,16 +1311,76 @@ function createApp() {
       hostTokenSavedNote.hidden = !hasSavedToken;
     }
 
+    if (hostScanStatus) {
+      hostScanStatus.textContent = "";
+      hostScanStatus.hidden = true;
+    }
     updateHostModalVisibility();
     hostModal.hidden = false;
     focusElementWithRing(hostNameInput);
   }
 
   function closeHostEditor() {
+    lanScanGeneration += 1;
+    lanScanRunning = false;
+    if (hostScanLanBtn) hostScanLanBtn.disabled = false;
+    if (hostScanStatus) hostScanStatus.hidden = true;
     hostModal.hidden = true;
     editingHostId = null;
     editingHostExistingToken = "";
     editingTokenCleared = false;
+  }
+
+  async function runLanBridgeScan() {
+    if (lanScanRunning) return;
+    const myGen = ++lanScanGeneration;
+    lanScanRunning = true;
+    if (hostScanLanBtn) hostScanLanBtn.disabled = true;
+    if (hostScanStatus) {
+      hostScanStatus.textContent = "Probing local LAN for Vibepollo Bridge (:47991)…";
+      hostScanStatus.hidden = false;
+    }
+
+    try {
+      const found = await scanLanForVibepolloBridge({
+        typedHint: hostUrlInput ? hostUrlInput.value : "",
+        port: 47991,
+        timeoutMs: 800,
+        onProgress: function (msg) {
+          if (myGen !== lanScanGeneration || !hostScanStatus) return;
+          hostScanStatus.textContent = msg;
+        },
+        isCancelled: function () {
+          return myGen !== lanScanGeneration || hostModal.hidden;
+        },
+      });
+      if (myGen !== lanScanGeneration || hostModal.hidden) return;
+
+      if (found) {
+        hostEditorBackend = BACKENDS.VIBEPOLLO_NATIVE;
+        updateHostModalVisibility();
+        hostNameInput.value = found.hostname || "Vibepollo PC";
+        hostUrlInput.value = found.baseUrl;
+        if (hostScanStatus) {
+          hostScanStatus.textContent =
+            "Found " + found.hostname + " at " + found.baseUrl + "!";
+        }
+        showToast("LAN Bridge Found", found.hostname + " (" + found.baseUrl + ")", false);
+        focusElementWithRing(hostTokenInput);
+      } else if (hostScanStatus) {
+        hostScanStatus.textContent =
+          "No LAN bridge found on port 47991. Make sure vibepollo-lan-bridge is running on your Windows PC.";
+      }
+    } catch (err) {
+      if (myGen === lanScanGeneration && hostScanStatus) {
+        hostScanStatus.textContent = "LAN scan error: " + String((err && err.message) || err);
+      }
+    } finally {
+      if (myGen === lanScanGeneration) {
+        lanScanRunning = false;
+        if (hostScanLanBtn) hostScanLanBtn.disabled = false;
+      }
+    }
   }
 
   function saveHostFromModal() {
@@ -1396,6 +1702,7 @@ function createApp() {
 
   function renderApps() {
     applicationsGrid.innerHTML = "";
+    cachedAppCards = [];
     activeApps.forEach(function (app) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -1436,6 +1743,7 @@ function createApp() {
         launchApp(app);
       });
       applicationsGrid.appendChild(btn);
+      cachedAppCards.push(btn);
 
       if (app.artworkAvailable && activeTransport && activeTransport.fetchAppCover) {
         activeTransport.fetchAppCover(app).then(function (objectUrl) {
@@ -1443,6 +1751,9 @@ function createApp() {
           const art = btn.querySelector(".app-card-artwork");
           const img = document.createElement("img");
           img.alt = "";
+          img.decoding = "async";
+          img.width = 240;
+          img.height = 307;
           img.onload = function () {
             const fb = art.querySelector(".app-card-fallback");
             if (fb) fb.hidden = true;
@@ -1785,19 +2096,21 @@ function createApp() {
     setView("settings", false);
   });
 
-  // Wire Host Editor Modal
-  hostBackendBtn.addEventListener("click", function () {
-    picker.open({
-      title: "Host Transport Backend",
-      triggerEl: hostBackendBtn,
-      value: hostEditorBackend,
-      options: HOST_BACKEND_OPTIONS,
-      onSelect: function (val) {
-        hostEditorBackend = val;
-        updateHostModalVisibility();
-      },
-    });
-  });
+  // Wire Host Editor Modal (One UI Segmented Backend + Scan LAN)
+  if (hostBackendSegment) {
+    const backendBtns = hostBackendSegment.querySelectorAll("[data-host-backend]");
+    for (let i = 0; i < backendBtns.length; i += 1) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          hostEditorBackend = btn.getAttribute("data-host-backend") || BACKENDS.VIBEPOLLO_NATIVE;
+          updateHostModalVisibility();
+        });
+      })(backendBtns[i]);
+    }
+  }
+  if (hostScanLanBtn) {
+    hostScanLanBtn.addEventListener("click", runLanBridgeScan);
+  }
   if (hostClearTokenBtn) {
     hostClearTokenBtn.addEventListener("click", function () {
       editingTokenCleared = true;
@@ -1815,7 +2128,7 @@ function createApp() {
   hostModalCancel.addEventListener("click", closeHostEditor);
   hostModalSave.addEventListener("click", saveHostFromModal);
 
-  // Wire Conflict, Display-Lock & Pair Modals
+  // Wire Conflict, Display-Lock, Pair & Exit Modals
   conflictCancelBtn.addEventListener("click", closeConflictModal);
   conflictForceBtn.addEventListener("click", forceQuitAndLaunchConflictApp);
   displayLockCancelBtn.addEventListener("click", closeDisplayLockModal);
@@ -1823,6 +2136,12 @@ function createApp() {
   pairModalCancel.addEventListener("click", function () {
     pairModal.hidden = true;
   });
+  if (exitAppCancelBtn) {
+    exitAppCancelBtn.addEventListener("click", closeExitModal);
+  }
+  if (exitAppConfirmBtn) {
+    exitAppConfirmBtn.addEventListener("click", confirmExitApp);
+  }
 
   // Wire Soft Keyboard Modal
   softKbCancel.addEventListener("click", closeSoftKeyboard);
@@ -1855,7 +2174,16 @@ function createApp() {
         (function (btn) {
           btn.addEventListener("click", function () {
             const val = btn.getAttribute("data-value");
-            if (key === "resolution") prefs.resolution = val;
+            if (key === "resolution") {
+              const normalized = normalizeResolutionValue(val);
+              prefs.resolution = normalized;
+              if (!prefs.bitrateManual) {
+                const preset = RESOLUTION_PRESETS[normalized];
+                if (preset && preset.recommendedBitrateKbps) {
+                  prefs.bitrateKbps = preset.recommendedBitrateKbps;
+                }
+              }
+            }
             else if (key === "fps") prefs.fps = Number(val) || 60;
             else if (key === "codec") prefs.codec = val;
             else if (key === "videoPacingMode") prefs.videoPacingMode = val;
@@ -1877,6 +2205,7 @@ function createApp() {
   bitrateSlider.addEventListener("input", function () {
     const mbps = Number(bitrateSlider.value) || 30;
     prefs.bitrateKbps = mbps * 1000;
+    prefs.bitrateManual = true;
     if (bitrateSliderVal) bitrateSliderVal.textContent = String(mbps) + " Mbps";
     updateSliderTrackFill(bitrateSlider);
     savePrefs();
@@ -1998,7 +2327,13 @@ function createApp() {
       ((active.tagName === "INPUT" && active.type !== "range" && active.type !== "button") ||
         active.tagName === "TEXTAREA");
 
-    if (BACK_KEY_CODES.indexOf(ev.keyCode) !== -1 || ev.key === "Escape") {
+    const isBackKey =
+      BACK_KEY_CODES.indexOf(ev.keyCode) !== -1 ||
+      ev.key === "Escape" ||
+      ev.key === "XF86Back" ||
+      (!isTyping && (ev.key === "Backspace" || ev.keyCode === 8));
+
+    if (isBackKey) {
       ev.preventDefault();
       handleBackAction();
       return;
@@ -2042,6 +2377,7 @@ function createApp() {
 
   // Host store hydrates automatically from `voidlink_tizen_hosts_v1` (with migration &
   // non-destructive dev-proxy seeding only when no hosts exist).
+  applyCodecSupportBadges();
   syncSettingsUi();
   setView("hosts", false);
 }

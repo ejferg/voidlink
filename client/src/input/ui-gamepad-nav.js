@@ -12,6 +12,7 @@
  */
 
 const POLL_MS = 1000 / 60;
+const IDLE_POLL_MS = 250;
 const INITIAL_REPEAT_MS = 320;
 const REPEAT_MS = 125;
 const STICK_THRESHOLD = 0.55;
@@ -22,9 +23,19 @@ let lastHighlightedEl = null;
 function setGamepadFocusClass(el) {
   if (lastHighlightedEl && lastHighlightedEl !== el) {
     lastHighlightedEl.classList.remove("gamepad-focus");
+    lastHighlightedEl.classList.remove("focused");
+    lastHighlightedEl.classList.remove("is-focused");
+    if (typeof lastHighlightedEl.removeAttribute === "function") {
+      lastHighlightedEl.removeAttribute("data-focused");
+    }
   }
   if (el && el.classList) {
     el.classList.add("gamepad-focus");
+    el.classList.add("focused");
+    el.classList.add("is-focused");
+    if (typeof el.setAttribute === "function") {
+      el.setAttribute("data-focused", "true");
+    }
   }
   lastHighlightedEl = el || null;
 }
@@ -32,6 +43,11 @@ function setGamepadFocusClass(el) {
 export function clearGamepadFocusClass() {
   if (lastHighlightedEl) {
     lastHighlightedEl.classList.remove("gamepad-focus");
+    lastHighlightedEl.classList.remove("focused");
+    lastHighlightedEl.classList.remove("is-focused");
+    if (typeof lastHighlightedEl.removeAttribute === "function") {
+      lastHighlightedEl.removeAttribute("data-focused");
+    }
     lastHighlightedEl = null;
   }
 }
@@ -39,22 +55,17 @@ export function clearGamepadFocusClass() {
 export function isVisibleFocusable(el) {
   if (!el || el.disabled) return false;
   if (el.getAttribute && el.getAttribute("aria-disabled") === "true") return false;
-  if (typeof el.closest === "function" && el.closest("[hidden]")) return false;
+  if (el.hidden) return false;
 
-  // offsetParent is null for display:none elements AND for position:fixed elements.
+  // Fast-path: offsetParent !== null means element and all ancestors are laid out
+  // and not display:none — avoids expensive getComputedStyle() on every node.
   if (el.offsetParent === null) {
+    if (typeof el.closest === "function" && el.closest("[hidden]")) return false;
     const pos =
       typeof window !== "undefined" && typeof window.getComputedStyle === "function"
         ? window.getComputedStyle(el).position
         : "";
     if (pos !== "fixed") {
-      return false;
-    }
-  }
-
-  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
-    const style = window.getComputedStyle(el);
-    if (style.visibility === "hidden" || style.display === "none") {
       return false;
     }
   }
@@ -193,6 +204,7 @@ export function activeScopeRoot() {
     "soft-keyboard-dialog",
     "remapper-dialog",
     "pc-toolbox-modal",
+    "exit-app-dialog",
     "display-lock-dialog",
     "session-conflict-dialog",
     "host-editor-dialog",
@@ -238,11 +250,15 @@ function stepRangeInput(inputEl, direction) {
 
 export function focusElementWithRing(el) {
   if (!el || typeof el.focus !== "function") return false;
-  el.focus();
+  try {
+    el.focus({ preventScroll: true });
+  } catch (_err) {
+    el.focus();
+  }
   setGamepadFocusClass(el);
   if (typeof el.scrollIntoView === "function") {
     try {
-      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      el.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
     } catch (_err) {
       try {
         el.scrollIntoView(false);
@@ -315,6 +331,7 @@ export function createUiGamepadNavigator(options) {
   let prevRT = true;
   let wasInactive = true;
   let lastConnectedPadId = null;
+  let lastIdlePollAt = 0;
 
   function findFirstConnectedPad() {
     if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") {
@@ -342,6 +359,7 @@ export function createUiGamepadNavigator(options) {
   }
 
   function onGamepadEvent(ev) {
+    lastIdlePollAt = 0;
     const pad = (ev && ev.type === "gamepadconnected" && ev.gamepad) || findFirstConnectedPad();
     notifyPadStateIfChanged(pad);
   }
@@ -360,8 +378,21 @@ export function createUiGamepadNavigator(options) {
   }
 
   function poll() {
+    const now = typeof performance !== "undefined" && typeof performance.now === "function"
+      ? performance.now()
+      : Date.now();
+    // When no gamepad is connected, throttle getGamepads() to 4 Hz so Samsung TV
+    // remote navigation incurs near-zero polling overhead.
+    if (lastConnectedPadId === null && lastIdlePollAt > 0 && now - lastIdlePollAt < IDLE_POLL_MS) {
+      return;
+    }
     const pad = findFirstConnectedPad();
     notifyPadStateIfChanged(pad);
+    if (!pad) {
+      lastIdlePollAt = now;
+    } else {
+      lastIdlePollAt = 0;
+    }
 
     if (!isUiActive() || isCaptureMode()) {
       wasInactive = true;
@@ -383,7 +414,6 @@ export function createUiGamepadNavigator(options) {
       return;
     }
 
-    const now = performance.now();
     const dir = readDirection(pad);
     const readBtn = function (idx) {
       return Boolean(pad.buttons && pad.buttons[idx] && (pad.buttons[idx].pressed || pad.buttons[idx].value > 0.5));
