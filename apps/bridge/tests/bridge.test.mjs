@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   BRIDGE_PING_PATH,
   PAIR_APPROVE_PATH,
@@ -145,6 +146,27 @@ describe("@voidlink/bridge security & upstream TLS policy", () => {
     assert.equal(isPackagedExecutable(), false);
     const dir = resolveRuntimeDir();
     assert.ok(typeof dir === "string" && dir.length > 0);
+  });
+
+  it("includes production Inno Setup script and self-copy / -KeepFiles PowerShell guards", () => {
+    const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+    const iss = fs.readFileSync(path.join(appDir, "installer/VoidLink-Bridge.iss"), "utf8");
+    assert.ok(iss.includes("AppId={{8F6B4E2D-5C9A-4E71-9B18-4D2A7E9C4791}}"));
+    assert.ok(iss.includes("ArchitecturesAllowed=x64compatible"));
+    assert.ok(iss.includes("ArchitecturesInstallIn64BitMode=x64compatible"));
+    assert.ok(iss.includes("OutputBaseFilename=VoidLink-Bridge-Setup-x64"));
+    assert.ok(iss.includes("CloseApplications=no"));
+    assert.ok(iss.includes('-InstallDir ""{app}""'));
+    assert.ok(iss.includes("-KeepFiles"));
+    assert.ok(iss.includes("VoidLinkBridgeService.exe"));
+    assert.ok(iss.includes("http://127.0.0.1:47991/pair"));
+
+    const installPs = fs.readFileSync(path.join(appDir, "install-windows-lan-bridge.ps1"), "utf8");
+    assert.ok(installPs.includes("Copy-FileIfDistinct"), "Installer must guard against self-copy in {app}");
+    assert.ok(installPs.includes("Stop-LingeringBridgeProcesses"), "Installer must release handles on upgrade");
+
+    const uninstallPs = fs.readFileSync(path.join(appDir, "uninstall-windows-lan-bridge.ps1"), "utf8");
+    assert.ok(uninstallPs.includes("[switch]$KeepFiles"), "Uninstaller must expose -KeepFiles for Inno Setup");
   });
 });
 

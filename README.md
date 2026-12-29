@@ -39,20 +39,23 @@ An open-source, **GPL-3.0** low-latency WebRTC PC game streaming client for **Sa
 
 ## 2. Windows LAN Bridge (`47991 -> 47990`, `@voidlink/bridge`) for Samsung TVs
 
-Samsung Tizen 6.5 TVs reject self-signed HTTPS certificates on `https://<pc-ip>:47990` and cannot join Tailscale directly. `apps/bridge/vibepollo-lan-bridge.mjs` (`@voidlink/bridge`) is a zero-dependency Node.js reverse proxy (`http://0.0.0.0:47991` → `https://127.0.0.1:47990`) that terminates Vibepollo's local loopback TLS, adds CORS headers, forwards WebSocket upgrades, serves RFC 8628 QR/4-digit PIN pairing (`/vibepollo-bridge/pair/*` & `GET /pair`), and responds to `GET /vibepollo-bridge/ping` for one-click **Scan LAN** discovery on your TV.
+Samsung Tizen 6.5 TVs reject self-signed HTTPS certificates on `https://<pc-ip>:47990` and cannot join Tailscale directly. `@voidlink/bridge` (`apps/bridge`) is a zero-dependency HTTP-to-HTTPS reverse proxy (`http://0.0.0.0:47991` → `https://127.0.0.1:47990`) that terminates Vibepollo's local loopback TLS, adds CORS headers, forwards WebSocket upgrades, serves RFC 8628 QR/4-digit PIN pairing (`/vibepollo-bridge/pair/*` & `GET /pair`), and responds to `GET /vibepollo-bridge/ping` for one-click **Scan LAN** discovery on your TV.
 
-### Option A — 24/7 Silent Windows Autostart (Recommended)
+### Option A — One-Click Windows Setup Wizard (Recommended, Zero Node.js)
 
-Run from an **Administrator PowerShell** prompt inside `apps\bridge\` (or a copied standalone `apps\bridge\dist\` folder) on your Windows Vibepollo PC:
+Download **`VoidLink-Bridge-Setup-x64.exe`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases) (or GitHub Actions artifacts) and double-click to install:
+- Installs `VoidLink-Bridge-Windows-x64.exe` into `C:\Program Files\VoidLink-Bridge`.
+- Registers and starts a real `services.msc` Windows Service (`VoidLinkBridge`) with automatic pre-login startup and 10-second crash recovery.
+- Opens TCP port `47991` in Windows Defender Firewall restricted strictly to Private LAN subnets (`LocalSubnet` / RFC1918) and Tailscale (`100.64.0.0/10`).
+- Uninstalls cleanly from **Windows Settings → Apps** (removing the service, Firewall rule, and binaries automatically).
+
+### Option B — Portable ZIP / Administrator PowerShell Installer
+
+Run from an **Administrator PowerShell** prompt inside `apps\bridge\` (or the extracted `VoidLink-Bridge-Windows-x64.zip` / `apps\bridge\dist\` folder) on your Windows Vibepollo PC:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install-windows-lan-bridge.ps1
 ```
-
-This script:
-- Registers `VoidLinkVibepolloLanBridge` as a hidden `SYSTEM` Scheduled Task starting at boot/logon with automatic restart on failure.
-- Opens TCP port `47991` in Windows Defender Firewall restricted strictly to Private LAN subnets (`LocalSubnet` / RFC1918) and Tailscale (`100.64.0.0/10`).
-- Verifies `http://127.0.0.1:47991/vibepollo-bridge/ping` and prints your TV LAN URLs.
 
 To uninstall later:
 
@@ -60,26 +63,13 @@ To uninstall later:
 powershell -ExecutionPolicy Bypass -File .\uninstall-windows-lan-bridge.ps1
 ```
 
-### Option B — Run Manually (Foreground)
+### Option C — Build From Source / Run Manually
 
 ```bash
-pnpm dev:bridge
-# or directly without pnpm:
-node apps/bridge/vibepollo-lan-bridge.mjs
+pnpm dev:bridge                # Foreground Node.js mode (:47991)
+pnpm build:bridge:exe          # Compile standalone VoidLink-Bridge-Windows-x64.exe
+pnpm build:bridge:installer    # Compile VoidLink-Bridge-Setup-x64.exe (requires Inno Setup 6 ISCC.exe)
 ```
-
-### Option C — Standalone Single-File `.exe` (Zero-Node Distribution)
-
-If you want to distribute or run the bridge on a Windows PC without installing Node.js:
-
-- **Using Bun (fastest single command):**
-  ```bash
-  bun build --compile --target=bun-windows-x64 apps/bridge/vibepollo-lan-bridge.mjs --outfile VoidLink-Bridge-Windows-x64.exe
-  ```
-- **Using Node.js 20+ Single Executable Application (SEA):**
-  1. Bundle to CommonJS (`npx esbuild apps/bridge/vibepollo-lan-bridge.mjs --bundle --platform=node --format=cjs --outfile=bridge.cjs`).
-  2. Create `sea-config.json` (`{"main":"bridge.cjs","output":"sea-prep.blob","disableExperimentalSEAWarning":true}`) and run `node --experimental-sea-config sea-config.json`.
-  3. Copy `node.exe` to `VoidLink-Bridge-Windows-x64.exe` and inject `sea-prep.blob` via `postject`.
 
 ---
 
