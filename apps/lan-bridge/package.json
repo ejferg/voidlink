@@ -1,0 +1,17 @@
+{
+  "name": "@voidlink/lan-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency Windows/Node.js HTTP-to-HTTPS LAN bridge (:47991 -> Vibepollo :47990) and PowerShell startup installer",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "node vibepollo-lan-bridge.mjs",
+    "start": "node vibepollo-lan-bridge.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build-dist.mjs"
+  },
+  "dependencies": {
+    "@voidlink/core": "workspace:*"
+  }
+}

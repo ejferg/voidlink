@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   Run from an elevated (Administrator) PowerShell prompt:
-    powershell -ExecutionPolicy Bypass -File .\scripts\uninstall-windows-lan-bridge.ps1
+    powershell -ExecutionPolicy Bypass -File .\uninstall-windows-lan-bridge.ps1
 #>
 
 [CmdletBinding()]

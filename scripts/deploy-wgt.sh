@@ -1,12 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-WGT_PATH="${1:-VoidLinkTizen.wgt}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+if [[ -n "${1:-}" ]]; then
+  WGT_PATH="$1"
+elif [[ -f "$REPO_ROOT/apps/tizen/VoidLinkTizen.wgt" ]]; then
+  WGT_PATH="$REPO_ROOT/apps/tizen/VoidLinkTizen.wgt"
+elif [[ -f "$REPO_ROOT/apps/tizen/dist/VoidLinkTizen.wgt" ]]; then
+  WGT_PATH="$REPO_ROOT/apps/tizen/dist/VoidLinkTizen.wgt"
+elif [[ -f "$REPO_ROOT/VoidLinkTizen.wgt" ]]; then
+  WGT_PATH="$REPO_ROOT/VoidLinkTizen.wgt"
+else
+  WGT_PATH="$REPO_ROOT/apps/tizen/VoidLinkTizen.wgt"
+fi
+
 # Optional space-separated TV IPs to auto-reconnect if not already in `sdb devices`
 KNOWN_TV_IPS=(${TV_IPS:-10.0.0.50 10.0.0.25})
 
 if [[ ! -f "$WGT_PATH" ]]; then
-  echo "Error: Package '$WGT_PATH' not found. Run your build first or pass the .wgt path." >&2
+  echo "Error: Package '$WGT_PATH' not found. Run 'pnpm build:wgt' first or pass the .wgt path." >&2
   exit 1
 fi
 

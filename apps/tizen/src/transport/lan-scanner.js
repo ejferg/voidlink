@@ -14,58 +14,26 @@
  * before sweeping full /24 subnets.
  */
 
-const DEFAULT_PORT = 47991;
+import {
+  BRIDGE_PING_PATH,
+  COMMON_SUBNETS,
+  DEFAULT_BRIDGE_PORT,
+  buildCandidateSubnetsFromHints,
+  buildInterleavedPriorityIps,
+  extractSubnetFromString,
+  isRfc1918PrivateIpv4,
+} from "@voidlink/core";
+
+export {
+  COMMON_SUBNETS,
+  buildInterleavedPriorityIps,
+  extractSubnetFromString,
+  isRfc1918PrivateIpv4,
+};
+
+const DEFAULT_PORT = DEFAULT_BRIDGE_PORT;
 const DEFAULT_TIMEOUT_MS = 800;
 const DEFAULT_CONCURRENCY = 24;
-
-export const COMMON_SUBNETS = [
-  "10.0.0",
-  "192.168.1",
-  "192.168.0",
-  "10.0.1",
-  "192.168.50",
-  "192.168.68",
-];
-
-// Common DHCP / static desktop host octets for fast interleaved pre-scan
-const PRIORITY_OCTETS = [
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-  11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-  21, 22, 23, 24, 25, 30, 42, 50,
-  100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
-  120, 128, 150, 200, 201, 202, 210, 250, 254,
-];
-
-/**
- * Strictly validates an RFC1918 private IPv4 address (10.0.0.0/8,
- * 172.16.0.0/12, 192.168.0.0/16), explicitly rejecting Tailscale CGNAT
- * (100.64.0.0/10), loopback (127.0.0.0/8), and link-local (169.254.0.0/16).
- */
-export function isRfc1918PrivateIpv4(ip) {
-  const m = String(ip || "").trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!m) return false;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  const c = Number(m[3]);
-  const d = Number(m[4]);
-  if (a > 255 || b > 255 || c > 255 || d > 255) return false;
-  if (a === 10) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  return false;
-}
-
-export function extractSubnetFromString(raw) {
-  const matches = String(raw || "").match(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g);
-  if (!matches) return "";
-  for (let i = 0; i < matches.length; i += 1) {
-    if (isRfc1918PrivateIpv4(matches[i])) {
-      const parts = matches[i].split(".");
-      return parts[0] + "." + parts[1] + "." + parts[2];
-    }
-  }
-  return "";
-}
 
 export function detectTizenWebApisSubnet() {
   try {
@@ -131,38 +99,17 @@ function detectLocalSubnetViaWebRtc() {
 }
 
 export function buildCandidateSubnets(typedHint, detectedSubnet, tizenSubnet) {
-  const list = [];
-  const pushUnique = function (sub) {
-    if (sub && list.indexOf(sub) === -1) {
-      list.push(sub);
-    }
-  };
-  // 1. Samsung Tizen webapis.network.getIp() takes absolute top priority
-  pushUnique(tizenSubnet !== undefined ? tizenSubnet : detectTizenWebApisSubnet());
-  // 2. Typed RFC1918 IP in Base URL input (ignores 100.x Tailscale & 127.0.0.1)
-  pushUnique(extractSubnetFromString(typedHint));
-  // 3. RFC1918 IP in window.location.hostname
-  if (typeof window !== "undefined" && window.location && window.location.hostname) {
-    pushUnique(extractSubnetFromString(window.location.hostname));
-  }
-  // 4. WebRTC host candidate RFC1918 IP
-  pushUnique(detectedSubnet);
-  // 5. Common home LAN subnets starting with 10.0.0
-  for (let i = 0; i < COMMON_SUBNETS.length; i += 1) {
-    pushUnique(COMMON_SUBNETS[i]);
-  }
-  return list;
-}
-
-export function buildInterleavedPriorityIps(subnets) {
-  const ips = [];
-  for (let o = 0; o < PRIORITY_OCTETS.length; o += 1) {
-    const octet = PRIORITY_OCTETS[o];
-    for (let s = 0; s < subnets.length; s += 1) {
-      ips.push(subnets[s] + "." + String(octet));
-    }
-  }
-  return ips;
+  const resolvedTizen = tizenSubnet !== undefined ? tizenSubnet : detectTizenWebApisSubnet();
+  const pageHostname =
+    typeof window !== "undefined" && window.location && window.location.hostname
+      ? window.location.hostname
+      : "";
+  return buildCandidateSubnetsFromHints([
+    resolvedTizen,
+    typedHint,
+    pageHostname,
+    detectedSubnet,
+  ]);
 }
 
 function probeBridgeHost(ip, port, timeoutMs, isCancelled) {
@@ -171,7 +118,7 @@ function probeBridgeHost(ip, port, timeoutMs, isCancelled) {
       resolve(null);
       return;
     }
-    const url = "http://" + ip + ":" + String(port) + "/vibepollo-bridge/ping";
+    const url = "http://" + ip + ":" + String(port) + BRIDGE_PING_PATH;
     let controller = null;
     if (typeof AbortController === "function") {
       controller = new AbortController();

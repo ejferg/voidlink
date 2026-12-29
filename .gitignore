@@ -1,4 +1,3 @@
-
 # OS / editor noise
 .DS_Store
 Thumbs.db
@@ -6,21 +5,24 @@ Thumbs.db
 # Read-only upstream reference clones
 reference/
 
-# Node & Vite build outputs
+# Node, pnpm & Vite build outputs
 node_modules/
-client/node_modules/
-client/dist/
+apps/*/node_modules/
+packages/*/node_modules/
+apps/*/dist/
+packages/*/dist/
 dist/
+.pnpm-debug.log*
 
 # Compiled Tizen packages & signing artifacts (never commit Samsung certs!)
 *.wgt
+apps/tizen/*.wgt
 .buildResult/
 author-signature.xml
 signature1.xml
 *.p12
 *.pwd
 
-# Local environment & OS files
+# Local environment files
 .env
 .env.local
-.DS_Store

@@ -3,23 +3,26 @@ set -euo pipefail
 
 # VoidLink-Tizen .wgt Packaging Script (Samsung Tizen 6.5–10 TVs)
 #
-# 1. Builds the strict chrome85 Vite bundle (base: './') into ./client/dist/.
+# 1. Builds the strict chrome80 Vite bundle (base: './') into apps/tizen/dist/.
 # 2. Verifies config.xml (access origin="*" + Tizen TV privileges) and icon.png
 #    exist directly at the dist root.
-# 3. Packages VoidLinkTizen.wgt at the repository root:
+# 3. Packages apps/tizen/VoidLinkTizen.wgt:
 #    - Uses `tizen package -t wgt` automatically if Tizen CLI is on PATH.
 #    - Falls back to clean root-level ZIP packaging (zero parent folder, zero
 #      .DS_Store / __MACOSX entries) ready for Apps2Samsung ("Custom WGT") or
-#      later Tizen CLI signing.
+#      later Tizen CLI signing via scripts/deploy-tvs.sh / scripts/deploy-wgt.sh.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLIENT_DIR="$REPO_ROOT/client"
-DIST_DIR="$CLIENT_DIR/dist"
-OUT_WGT="$REPO_ROOT/VoidLinkTizen.wgt"
+APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+DIST_DIR="$APP_DIR/dist"
+OUT_WGT="$APP_DIR/VoidLinkTizen.wgt"
 
-echo "==> [1/4] Building VoidLink-Tizen client for Chrome 85 (Tizen 6.5+)..."
-(cd "$CLIENT_DIR" && npm run build)
+echo "==> [1/4] Building @voidlink/tizen for Chrome 80 (Tizen 6.5+)..."
+if command -v pnpm >/dev/null 2>&1; then
+  (cd "$APP_DIR" && pnpm run build)
+else
+  (cd "$APP_DIR" && npm run build)
+fi
 
 echo "==> [2/4] Verifying Tizen widget root files..."
 for required in "index.html" "config.xml" "icon.png"; do

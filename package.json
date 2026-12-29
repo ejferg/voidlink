@@ -1,15 +1,25 @@
 {
-  "name": "voidlink-tizen",
-  "version": "0.4.0",
+  "name": "voidlink",
+  "version": "1.0.0",
   "private": true,
-  "description": "Open-source GPL-3.0 low-latency WebRTC PC game streaming client for Samsung Tizen 6.5–10 TVs",
+  "description": "VoidLink monorepo — low-latency WebRTC PC game streaming clients (Samsung Tizen TVs) and Vibepollo LAN bridge",
   "license": "GPL-3.0-only",
+  "packageManager": "pnpm@12.31.0",
   "scripts": {
-    "dev": "npm --prefix client run dev",
-    "build": "npm --prefix client run build",
-    "build:wgt": "bash scripts/build-wgt.sh",
-    "deploy:wgt": "bash scripts/deploy-wgt.sh VoidLinkTizen.wgt",
-    "ship": "npm run build:wgt && npm run deploy:wgt",
-    "bridge": "node scripts/vibepollo-lan-bridge.mjs"
+    "dev": "pnpm --filter @voidlink/tizen dev",
+    "dev:tizen": "pnpm --filter @voidlink/tizen dev",
+    "dev:bridge": "pnpm --filter @voidlink/lan-bridge dev",
+    "typecheck": "pnpm -r typecheck",
+    "build": "pnpm --filter @voidlink/core build && pnpm --filter @voidlink/tizen build && pnpm --filter @voidlink/lan-bridge build",
+    "build:wgt": "pnpm --filter @voidlink/tizen build:wgt",
+    "deploy:tv": "bash scripts/deploy-tvs.sh",
+    "deploy:wgt": "bash scripts/deploy-wgt.sh",
+    "ship:tv": "pnpm build:wgt && pnpm deploy:tv",
+    "ship": "pnpm ship:tv",
+    "bridge": "pnpm --filter @voidlink/lan-bridge start"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "typescript": "^5.8.2"
   }
 }

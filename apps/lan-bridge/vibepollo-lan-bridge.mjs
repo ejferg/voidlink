@@ -12,7 +12,8 @@
  * for zero-typing "Scan LAN" host discovery on Samsung Tizen TVs.
  *
  * Usage:
- *   node scripts/vibepollo-lan-bridge.mjs
+ *   node apps/lan-bridge/vibepollo-lan-bridge.mjs
+ *   (or copy apps/lan-bridge/dist/ to Windows and run `node vibepollo-lan-bridge.mjs`)
  *
  * Optional environment variables:
  *   BRIDGE_HOST=0.0.0.0                     Listen interface (default: 0.0.0.0)
@@ -32,11 +33,13 @@ const LISTEN_PORT = Number(process.env.BRIDGE_PORT || 47991);
 const UPSTREAM_RAW = process.env.VIBEPOLLO_TARGET || "https://127.0.0.1:47990";
 const ALLOW_ORIGIN = process.env.BRIDGE_ALLOW_ORIGIN || "*";
 
+/** @type {URL} */
 let upstreamUrl;
 try {
   upstreamUrl = new URL(UPSTREAM_RAW);
 } catch (err) {
-  console.error(`[bridge] Invalid VIBEPOLLO_TARGET "${UPSTREAM_RAW}":`, err.message);
+  const msg = err instanceof Error ? err.message : String(err);
+  console.error(`[bridge] Invalid VIBEPOLLO_TARGET "${UPSTREAM_RAW}":`, msg);
   process.exit(1);
 }
 
@@ -66,6 +69,7 @@ function corsHeaders() {
 }
 
 function listLanIpv4s() {
+  /** @type {Array<{ name: string; address: string }>} */
   const result = [];
   const interfaces = os.networkInterfaces();
   for (const [name, entries] of Object.entries(interfaces)) {
@@ -93,11 +97,13 @@ const server = http.createServer((clientReq, clientRes) => {
 
   // Unauthenticated LAN discovery ping endpoint for Samsung TV "Scan LAN".
   if (reqPath === "/vibepollo-bridge/ping" && clientReq.method === "GET") {
-    const body = JSON.stringify({
+    /** @type {import("@voidlink/core").BridgePingResponse} */
+    const payload = {
       vibepollo: true,
       hostname: os.hostname(),
       port: LISTEN_PORT,
-    });
+    };
+    const body = JSON.stringify(payload);
     clientRes.writeHead(200, {
       ...cors,
       "Content-Type": "application/json; charset=utf-8",
@@ -158,7 +164,7 @@ const server = http.createServer((clientReq, clientRes) => {
     }
   );
 
-  proxyReq.on("error", (err) => {
+  proxyReq.on("error", (/** @type {NodeJS.ErrnoException} */ err) => {
     const message = `Upstream Vibepollo unreachable (${err.code || err.message})`;
     console.error(`[bridge] ${clientReq.method} ${clientReq.url} -> ${message}`);
     if (!clientRes.headersSent) {
@@ -244,6 +250,7 @@ server.listen(LISTEN_PORT, LISTEN_HOST, () => {
   console.log(`  Ping     : http://127.0.0.1:${LISTEN_PORT}/vibepollo-bridge/ping`);
 });
 
+/** @param {string} signal */
 function shutdown(signal) {
   console.log(`\n[bridge] Received ${signal}, shutting down...`);
   server.close(() => {

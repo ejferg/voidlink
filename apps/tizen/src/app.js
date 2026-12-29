@@ -8,6 +8,11 @@
  */
 
 import {
+  RESOLUTION_PRESETS,
+  normalizeResolutionValue,
+  parseResolution,
+} from "@voidlink/core";
+import {
   BACKENDS,
   createCoverCache,
   createHostStore,
@@ -40,26 +45,6 @@ const LEGACY_PREFS_KEYS = ["voidlink.tizen.prefs.v2", "voidlink.tizen.prefs.v1"]
 const BACK_KEY_CODES = [10009, 27, 461];
 
 const IS_TIZEN_TV = detectTizenMode();
-
-const RESOLUTION_PRESETS = {
-  "1280x720": { width: 1280, height: 720, label: "720p", recommendedBitrateKbps: 15000 },
-  "1920x1080": { width: 1920, height: 1080, label: "1080p", recommendedBitrateKbps: 30000 },
-  "2560x1440": { width: 2560, height: 1440, label: "1440p (2K)", recommendedBitrateKbps: 40000 },
-  "3840x2160": { width: 3840, height: 2160, label: "4K", recommendedBitrateKbps: 65000 },
-};
-
-function normalizeResolutionValue(raw) {
-  const s = String(raw || "").trim().toLowerCase();
-  if (s === "720p" || s === "1280x720") return "1280x720";
-  if (s === "1080p" || s === "1920x1080") return "1920x1080";
-  if (s === "1440p" || s === "2k" || s === "2560x1440") return "2560x1440";
-  if (s === "4k" || s === "2160p" || s === "3840x2160") return "3840x2160";
-  const match = s.match(/^(\d{3,4})x(\d{3,4})$/);
-  if (match) {
-    return match[1] + "x" + match[2];
-  }
-  return "1920x1080";
-}
 
 const DEFAULT_PREFS = {
   resolution: "1920x1080",
@@ -166,24 +151,6 @@ function getStorage() {
     return window.MoonlightStorage;
   }
   return typeof window !== "undefined" ? window.localStorage : null;
-}
-
-function parseResolution(resStr) {
-  const normalized = normalizeResolutionValue(resStr);
-  const preset = RESOLUTION_PRESETS[normalized];
-  if (preset) {
-    return {
-      width: preset.width,
-      height: preset.height,
-      label: preset.label,
-    };
-  }
-  const parts = normalized.split("x");
-  return {
-    width: Number(parts[0]) || 1920,
-    height: Number(parts[1]) || 1080,
-    label: normalized,
-  };
 }
 
 function createApp() {

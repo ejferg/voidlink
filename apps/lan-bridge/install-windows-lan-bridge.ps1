@@ -6,7 +6,8 @@
 
 .DESCRIPTION
   Run from an elevated (Administrator) PowerShell prompt on your Windows Vibepollo PC:
-    powershell -ExecutionPolicy Bypass -File .\scripts\install-windows-lan-bridge.ps1
+    powershell -ExecutionPolicy Bypass -File .\install-windows-lan-bridge.ps1
+  (from apps\lan-bridge\ or a copied standalone apps\lan-bridge\dist\ folder)
 #>
 
 [CmdletBinding()]

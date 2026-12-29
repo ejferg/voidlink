@@ -1,23 +1,27 @@
 import { copyFileSync, existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { defineConfig } from "vite";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig, type Plugin, type ResolvedConfig } from "vite";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const coreSrcEntry = resolve(__dirname, "../../packages/core/src/index.ts");
 
 /**
  * Ensures the Vite production output runs reliably from a Tizen .wgt file://
- * origin on Chromium M85 (Tizen 6.5) through Chromium M108+ (Tizen 8–10):
+ * origin on Chromium M80–M85 (Tizen 6.5) through Chromium M108+ (Tizen 8–10):
  *  - Converts the bundled IIFE <script type="module" crossorigin> tag into a
  *    classic deferred <script defer> tag to avoid file:// ES-module CORS blocks.
  *  - Strips crossorigin attributes from stylesheet links.
  *  - Copies tizen/config.xml and tizen/icon.png into dist/ so dist/ is a
- *    self-contained Tizen web application root ready for `tizen build-web`.
+ *    self-contained Tizen web application root ready for `tizen build-web` / `.wgt`.
  */
-function tizenCompatPlugin() {
+function tizenCompatPlugin(): Plugin {
   let outDir = "dist";
   let rootDir = process.cwd();
 
   return {
     name: "voidlink-tizen-compat",
-    configResolved(config) {
+    configResolved(config: ResolvedConfig) {
       outDir = config.build.outDir;
       rootDir = config.root;
     },
@@ -60,6 +64,11 @@ const vibepolloTarget = (process.env.VIBEPOLLO_URL || "https://127.0.0.1:47990")
 export default defineConfig({
   base: "./",
   publicDir: "public",
+  resolve: {
+    alias: {
+      "@voidlink/core": coreSrcEntry,
+    },
+  },
   define: {
     __VIBEPOLLO_DEV_PROXY__: JSON.stringify(Boolean(process.env.VIBEPOLLO_URL)),
   },
