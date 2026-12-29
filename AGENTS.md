@@ -88,10 +88,21 @@ Always respect the path-scoped rules whenever editing matching files:
 
 ---
 
-## 5. Subagent Delegation Map (`.agents/agents/`)
+## 5. Branch-Per-Issue Git Workflow Rule
+* **Never commit feature, bugfix, or chore work directly to `main`.**
+* Before writing code for any GitHub Issue `#<id>`, invoke `git-guardian` to create or switch to a dedicated branch off an up-to-date `main` using:
+  * `feature/<id>-<short-kebab-desc>` for `type:feature` (e.g., `feature/2-pairing-contracts`)
+  * `fix/<id>-<short-kebab-desc>` for `type:bug` (e.g., `fix/7-remote-back-key`)
+  * `chore/<id>-<short-kebab-desc>` for `type:chore` (e.g., `chore/1-pnpm-workspaces`)
+* Keep `<short-kebab-desc>` concise (**2–4 lowercase words, max ~25 chars**) so branches stay immediately readable in `git branch` and GitHub PRs.
+* Every issue progresses through `Backlog` → `Ready` → `In progress` (branch active) → `In review` (PR opened) → `Done` (merged to `main` / verified on TVs).
+
+---
+
+## 6. Subagent Delegation Map (`.agents/agents/`)
 The main orchestrator writes application code and coordinates specialist subagents for planning, GitHub tracking, and Git release hygiene:
 
 | Subagent | Spec File | When to Invoke | Guardrails |
 | :--- | :--- | :--- | :--- |
-| **`github-pm`** | [.agents/agents/github-pm.md](./.agents/agents/github-pm.md) | Creating/triaging GitHub Issues in `ejferg/voidlink`, managing `target:*` / `type:*` labels, adding items or updating statuses on the `ejferg` GitHub Project v2 board via `gh` CLI. | **Read-only on code** (`apps/**`, `packages/**`). Never edits source files. |
-| **`git-guardian`** | [.agents/agents/git-guardian.md](./.agents/agents/git-guardian.md) | After feature work is complete: running `pnpm typecheck` / `pnpm build:wgt` / `bash -n` gates, splitting changes into atomic package-scoped Conventional Commits, linking `Refs #` / `Closes #`, and creating `v1.x.0` tags after physical TV verification. | Never commits failing builds, secrets, `.wgt` certs, or tokens; never runs `git reset --hard` or `git push --force`; never stages concurrently with active writers. |
+| **`github-pm`** | [.agents/agents/github-pm.md](./.agents/agents/github-pm.md) | Creating/triaging GitHub Issues in `ejferg/voidlink` (with `Suggested Branch:`), managing `target:*` / `type:*` labels, adding items or moving statuses (`Backlog` → `Ready` → `In progress` → `In review` → `Done`) on Project `#1` (`FergMovinCode`) via `gh` CLI. | **Read-only on code** (`apps/**`, `packages/**`). Never edits source files. |
+| **`git-guardian`** | [.agents/agents/git-guardian.md](./.agents/agents/git-guardian.md) | **Start of issue:** cut `<prefix>/<id>-<short-slug>` off `main`. **End of issue:** run `pnpm typecheck` / `pnpm build:wgt` / `bash -n` gates, make atomic package-scoped Conventional Commits (`Refs #` / `Closes #`), open PRs or merge into `main` per user direction, and tag `v1.x.0` after physical TV verification. | Never commits feature/fix/chore work directly to `main`; never commits failing builds, secrets, `.wgt` certs, or tokens; never runs `git reset --hard` or `git push --force`; never stages concurrently with active writers. |

@@ -24,19 +24,25 @@ Ensure these labels exist in `ejferg/voidlink` (`gh label list --repo ejferg/voi
 gh project list --owner ejferg --format json
 gh project field-list <PROJECT_NUMBER> --owner ejferg --format json
 ```
-Locate the VoidLink Project v2 board, its `Status` field ID, and option IDs (`Backlog`, `Ready`, `In Progress`, `Verified on TVs` / `Done`).
+Locate Project `#1` (`FergMovinCode`), its `Status` field ID, and option IDs (`Backlog`, `Ready`, `In progress`, `In review`, `Done`).
 
-### 2. Authoring Checklist-Driven Issues
+### 2. Authoring Checklist-Driven Issues (With `Suggested Branch:`)
 When turning a rough feature request or architectural plan into GitHub Issue(s):
-1. Break multi-package work into clear, reviewable issues (or a parent tracking issue + package-scoped checklist) with:
+1. Break multi-package work into clear, reviewable issues with:
+   * **Suggested Branch:** Explicit branch name following `<prefix>/<id>-<short-kebab-desc>` (2–4 lowercase words, max ~25 chars — e.g., ``Suggested Branch: `feature/4-tizen-qr-modal` ``; update the issue body with the assigned issue number right after creation if needed).
    * **Context / Goal** (1–2 sentences)
    * **Scope & Affected Packages** (`@voidlink/core`, `@voidlink/tizen`, `@voidlink/lan-bridge`)
    * **Acceptance Criteria** (`- [ ] ...` testable checkboxes, including TV verification steps when UI/WebRTC changes are involved)
    * **Guardrails / Non-Goals** (e.g., `chrome80` safety, RFC1918 LAN allowlist)
 2. Create via `gh issue create --repo ejferg/voidlink --title "<title>" --label "target:...,type:..." --body "..."`.
-3. Attach immediately to the `ejferg` Project board via `gh project item-add <PROJECT_NUMBER> --owner ejferg --url <ISSUE_URL> --format json` and set initial status (`Backlog` or `Ready`).
+3. Attach immediately to Project `#1` (`FergMovinCode`) via `gh project item-add <PROJECT_NUMBER> --owner ejferg --url <ISSUE_URL> --format json` and set initial status (`Backlog` or `Ready`).
 
-### 3. Status Progression & Release Triage
-Update issue comments and Project v2 item status as work moves through:
-* `Backlog` → `Ready` → `In Progress` → `Verified on TVs` / `Done`
-Always return the created/updated issue numbers, URLs, labels, and Project v2 status in a concise table so the orchestrator and `git-guardian` can reference `Refs #<num>` / `Closes #<num>`.
+### 3. Branch-Aligned Status Progression & Release Triage
+Update issue comments and Project `#1` (`FergMovinCode`) item statuses across the full branch lifecycle:
+* **`Backlog`** — Triaged for future milestone
+* **`Ready`** — Scoped and ready for a branch to be cut
+* **`In progress`** — Dedicated issue branch (`<prefix>/<id>-<slug>`) is active
+* **`In review`** — Branch pushed and GitHub PR opened (`gh pr create`)
+* **`Done`** — Merged into `main` (and verified on physical TVs when applicable)
+
+Always return the created/updated issue numbers, suggested branches, URLs, labels, and Project v2 statuses in a concise table so the orchestrator and `git-guardian` stay in sync.
