@@ -10,12 +10,15 @@ node_modules/
 apps/*/node_modules/
 packages/*/node_modules/
 apps/*/dist/
+apps/*/build/
 packages/*/dist/
 dist/
 .pnpm-debug.log*
 
-# Compiled Tizen packages & signing artifacts (never commit Samsung certs!)
+# Compiled Tizen packages, Windows binaries & signing artifacts (never commit Samsung certs!)
 *.wgt
+*.exe
+VoidLink-Bridge-Windows-*.zip
 apps/tizen/*.wgt
 .buildResult/
 author-signature.xml

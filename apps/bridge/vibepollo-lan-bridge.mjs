@@ -973,6 +973,67 @@ function readJsonBody(req) {
  */
 
 /**
+ * Returns `true` when the bridge is executing inside a standalone packaged
+ * executable (`@yao-pkg/pkg` or Node SEA) rather than a loose `.mjs`/`.cjs` script.
+ * @returns {boolean}
+ */
+export function isPackagedExecutable() {
+  const proc = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (process));
+  const glob = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (globalThis));
+  return Boolean(proc && proc.pkg) || Boolean(glob && glob.__VOIDLINK_PACKAGED__);
+}
+
+/**
+ * Resolves the runtime base directory for locating optional `bridge-token.json`:
+ *  - Inside a packaged `.exe`: `path.dirname(process.execPath)`
+ *  - Inside a CJS bundle (`bridge.cjs`): `__dirname`
+ *  - Inside a loose ESM `.mjs` script: `path.dirname(fileURLToPath(import.meta.url))`
+ * @returns {string}
+ */
+export function resolveRuntimeDir() {
+  if (isPackagedExecutable()) {
+    return path.dirname(process.execPath);
+  }
+  if (typeof __dirname === "string" && __dirname) {
+    return __dirname;
+  }
+  try {
+    if (typeof import.meta !== "undefined" && import.meta.url) {
+      return path.dirname(fileURLToPath(import.meta.url));
+    }
+  } catch (_err) {}
+  return process.cwd();
+}
+
+/**
+ * Returns `true` ONLY when an upstream Vibepollo hostname is safe for relaxing
+ * self-signed TLS verification (loopback, RFC1918 private LAN, or Tailscale CGNAT).
+ * Strictly returns `false` for public internet IPs, hostnames, and link-local IPs.
+ * @param {string} hostname
+ * @returns {boolean}
+ */
+export function isTrustedPrivateUpstreamHost(hostname) {
+  if (typeof hostname !== "string") return false;
+  const clean = hostname.trim().toLowerCase();
+  return clean === "localhost" || isAllowedBridgeClientIp(clean);
+}
+
+/**
+ * Formats a safe upstream error code/reason without leaking credentials.
+ * @param {unknown} err
+ * @returns {string}
+ */
+export function formatUpstreamError(err) {
+  if (err && typeof err === "object" && "code" in err && typeof err.code === "string" && err.code) {
+    return err.code;
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return "UNKNOWN";
+}
+
+/**
  * Creates the Vibepollo LAN Bridge HTTP + WebSocket server instance.
  * @param {BridgeServerOptions} [options]
  */
@@ -980,11 +1041,18 @@ export function createBridgeServer(options) {
   const opts = options || {};
   const listenHost = opts.listenHost || process.env.BRIDGE_HOST || "0.0.0.0";
   const listenPort = Number(opts.listenPort !== undefined ? opts.listenPort : process.env.BRIDGE_PORT || 47991);
-  const upstreamRaw = opts.upstreamTarget || process.env.VIBEPOLLO_TARGET || "https://127.0.0.1:47990";
+  const upstreamRaw =
+    opts.upstreamTarget ||
+    process.env.VIBEPOLLO_TARGET ||
+    process.env.VIBEPOLLO_URL ||
+    "https://127.0.0.1:47990";
   const allowOrigin = opts.allowOrigin || process.env.BRIDGE_ALLOW_ORIGIN || "*";
   const hostName = opts.hostName || os.hostname();
-  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-  const tokenFilePath = opts.tokenFilePath || process.env.BRIDGE_TOKEN_FILE || path.join(scriptDir, "bridge-token.json");
+  const runtimeDir = resolveRuntimeDir();
+  const tokenFilePath =
+    opts.tokenFilePath ||
+    process.env.BRIDGE_TOKEN_FILE ||
+    path.join(runtimeDir, "bridge-token.json");
 
   const upstreamUrl = new URL(upstreamRaw);
   const isUpstreamHttps = upstreamUrl.protocol === "https:";
@@ -993,9 +1061,7 @@ export function createBridgeServer(options) {
   const upstreamBasePath = upstreamUrl.pathname.replace(/\/+$/, "");
 
   // Relax self-signed TLS verification for loopback, RFC1918 private LAN, and Tailscale upstream Vibepollo hosts.
-  const isTrustedPrivateUpstream =
-    upstreamUrl.hostname === "localhost" ||
-    isAllowedBridgeClientIp(upstreamUrl.hostname);
+  const isTrustedPrivateUpstream = isTrustedPrivateUpstreamHost(upstreamUrl.hostname);
 
   const upstreamAgent = isUpstreamHttps
     ? new https.Agent({ keepAlive: true, rejectUnauthorized: !isTrustedPrivateUpstream })
@@ -1037,21 +1103,6 @@ export function createBridgeServer(options) {
       "Cache-Control": "no-store",
     });
     res.end(JSON.stringify(payload));
-  }
-
-  /**
-   * Formats a safe upstream error code/reason without leaking credentials.
-   * @param {unknown} err
-   * @returns {string}
-   */
-  function formatUpstreamError(err) {
-    if (err && typeof err === "object" && "code" in err && typeof err.code === "string" && err.code) {
-      return err.code;
-    }
-    if (err instanceof Error && err.message) {
-      return err.message;
-    }
-    return "UNKNOWN";
   }
 
   /**
@@ -1622,14 +1673,29 @@ export function createBridgeServer(options) {
 }
 
 // ---------------------------------------------------------------------------
-// Direct CLI Entrypoint
+// Direct CLI Entrypoint (supports ESM .mjs, bundled CJS .cjs, and pkg/SEA .exe)
 // ---------------------------------------------------------------------------
 
-const isMainModule =
-  typeof process.argv[1] === "string" &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+function isDirectCliEntrypoint() {
+  if (isPackagedExecutable()) {
+    return true;
+  }
+  if (typeof require !== "undefined" && typeof module !== "undefined") {
+    return require.main === module;
+  }
+  try {
+    if (
+      typeof import.meta !== "undefined" &&
+      import.meta.url &&
+      typeof process.argv[1] === "string"
+    ) {
+      return path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+    }
+  } catch (_err) {}
+  return false;
+}
 
-if (isMainModule) {
+if (isDirectCliEntrypoint()) {
   let instance;
   try {
     instance = createBridgeServer();
