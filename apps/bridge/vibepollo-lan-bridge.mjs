@@ -4,7 +4,7 @@
  *
  * Uses ONLY built-in Node.js modules (`node:crypto`, `node:fs`, `node:http`,
  * `node:https`, `node:net`, `node:os`, `node:path`, `node:tls`, `node:url`) so
- * `apps/lan-bridge/dist/` can be copied straight onto a Windows Vibepollo PC
+ * `apps/bridge/dist/` can be copied straight onto a Windows Vibepollo PC
  * with zero `node_modules` or monorepo dependency.
  *
  * Security boundaries:
@@ -17,8 +17,8 @@
  *    deletion on `/vibepollo-bridge/pair/poll` token delivery.
  *
  * Usage:
- *   node apps/lan-bridge/vibepollo-lan-bridge.mjs
- *   (or copy apps/lan-bridge/dist/ to Windows and run `node vibepollo-lan-bridge.mjs`)
+ *   node apps/bridge/vibepollo-lan-bridge.mjs
+ *   (or copy apps/bridge/dist/ to Windows and run `node vibepollo-lan-bridge.mjs`)
  *
  * Optional environment variables:
  *   BRIDGE_HOST=0.0.0.0                     Listen interface (default: 0.0.0.0)

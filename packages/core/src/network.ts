@@ -1,6 +1,6 @@
 /**
  * Pure string & bitwise IPv4 / private-subnet helpers shared across VoidLink
- * clients (`apps/tizen`) and the Vibepollo LAN bridge (`apps/lan-bridge`).
+ * clients (`apps/tizen`) and the Vibepollo LAN bridge (`apps/bridge`).
  *
  * Zero Node (`node:net`) or browser DOM dependencies; strictly ES2020 / Chrome 80 safe.
  */

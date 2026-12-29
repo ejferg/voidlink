@@ -1,5 +1,5 @@
 {
-  "name": "@voidlink/lan-bridge",
+  "name": "@voidlink/bridge",
   "version": "1.0.0",
   "private": true,
   "description": "Zero-dependency Windows/Node.js HTTP-to-HTTPS LAN bridge (:47991 -> Vibepollo :47990) and PowerShell startup installer",

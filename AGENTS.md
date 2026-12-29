@@ -24,7 +24,7 @@ voidlink/
 ├── .agents/
 │   ├── rules/
 │   │   ├── tizen-client.md             # Scoped to apps/tizen/** & client/**
-│   │   └── lan-bridge.md               # Scoped to apps/lan-bridge/** & scripts/*bridge*
+│   │   └── bridge.md                   # Scoped to apps/bridge/** & scripts/*bridge*
 │   └── agents/
 │       ├── github-pm.md                # GitHub Issues & ejferg Project v2 manager
 │       └── git-guardian.md             # Typechecked Conventional Commits & release hygiene
@@ -41,11 +41,11 @@ voidlink/
 │   │   ├── src/                        # One UI Tizen 2026 × VoidLink TV UI, SDP/input/transport layers
 │   │   ├── scripts/build-wgt.sh        # Strict chrome80 Vite bundle + .wgt packager -> apps/tizen/VoidLinkTizen.wgt
 │   │   └── vite.config.ts              # chrome80 JS/CSS target, @voidlink/core alias, dev proxy
-│   └── lan-bridge/                     # @voidlink/lan-bridge — Windows 24/7 HTTP-to-HTTPS bridge
+│   └── bridge/                         # @voidlink/bridge — Windows 24/7 HTTP-to-HTTPS bridge
 │       ├── vibepollo-lan-bridge.mjs    # Zero-dep Node bridge (:47991 -> https://127.0.0.1:47990) + /ping + /pair
 │       ├── install-windows-lan-bridge.ps1    # Silent Scheduled Task + Private LAN/Tailscale Firewall rule
 │       ├── uninstall-windows-lan-bridge.ps1  # Clean uninstaller
-│       └── scripts/build-dist.mjs      # Emits self-contained Windows folder at apps/lan-bridge/dist/
+│       └── scripts/build-dist.mjs      # Emits self-contained Windows folder at apps/bridge/dist/
 ├── scripts/
 │   ├── deploy-tvs.sh                   # Multi-TV deploy entry point (delegates to deploy-wgt.sh)
 │   └── deploy-wgt.sh                   # Auto-detects active Tizen profile ('O'), sdb devices, signs & pushes .wgt
@@ -55,7 +55,7 @@ voidlink/
 
 ### Active Shipped Capabilities
 * **`@voidlink/tizen` (`apps/tizen`):** Native Vibepollo WebRTC (`:47990` / LAN `:47991`) + secondary WS `8000` adapter; `720p`, `1080p`, `1440p (2K)`, and `4K` @ 60fps; H.264 default hardware fast-path on Tizen with `x-google-min/start/max-bitrate` SDP floor (70%/85%/100%) and H.264 Level 5.1 safeguard; 10-foot 4-wedge Radial Menu, Quick Drawer, and PC Shortcut Toolbox; Razer Wolverine V3 Pro 8K 2.4GHz USB dongle remapper & collision guard; root Home Back/`B` Exit confirmation modal; `?tizen=1` local Mac emulation mode; 1 Hz `getStats()` Telemetry HUD.
-* **`@voidlink/lan-bridge` (`apps/lan-bridge`):** Zero-dependency Node.js reverse proxy (`http://<LAN_IP>:47991` → `https://127.0.0.1:47990`) with WebSocket tunneling, CORS headers, `/vibepollo-bridge/ping` discovery, RFC 8628 local QR/4-digit PIN pairing surface, and silent Windows Task Scheduler + Private LAN/Tailscale firewall installer.
+* **`@voidlink/bridge` (`apps/bridge`):** Zero-dependency Node.js reverse proxy (`http://<LAN_IP>:47991` → `https://127.0.0.1:47990`) with WebSocket tunneling, CORS headers, `/vibepollo-bridge/ping` discovery, RFC 8628 local QR/4-digit PIN pairing surface, and silent Windows Task Scheduler + Private LAN/Tailscale firewall installer.
 * **`@voidlink/core` (`packages/core`):** Environment-agnostic TypeScript domain contracts, resolution/bitrate presets, pure SDP munging helpers, RFC1918 subnet utilities, and pairing schemas consumed directly by Vite and Node/TS without build races.
 * **Multi-TV Deployment (`scripts/deploy-tvs.sh`):** Auto-resolves `apps/tizen/VoidLinkTizen.wgt`, detects the active (`O`) Tizen certificate profile, reconnects `sdb devices` (`KNOWN_TV_IPS`), re-signs the `.wgt`, and installs onto Living Room + Bedroom TVs in one command.
 
@@ -71,9 +71,9 @@ voidlink/
 ```bash
 pnpm install        # Link workspaces & verify lockfile
 pnpm dev            # Launch @voidlink/tizen Vite dev server (?tizen=1 for TV emulation, VIBEPOLLO_URL for proxy)
-pnpm dev:bridge     # Run @voidlink/lan-bridge locally on :47991
-pnpm typecheck      # Strict TypeScript check across core, tizen, and lan-bridge
-pnpm build          # Build @voidlink/core, @voidlink/tizen, and standalone Windows apps/lan-bridge/dist
+pnpm dev:bridge     # Run @voidlink/bridge locally on :47991
+pnpm typecheck      # Strict TypeScript check across core, tizen, and bridge
+pnpm build          # Build @voidlink/core, @voidlink/tizen, and standalone Windows apps/bridge/dist
 pnpm build:wgt      # Build chrome80 bundle and package apps/tizen/VoidLinkTizen.wgt
 pnpm deploy:tv      # Auto-discover TVs via sdb, sign .wgt, and install (bash scripts/deploy-tvs.sh)
 pnpm ship:tv        # Full build:wgt + deploy:tv pipeline
@@ -84,7 +84,7 @@ pnpm ship:tv        # Full build:wgt + deploy:tv pipeline
 ## 4. Scoped Package Rules (`.agents/rules/`)
 Always respect the path-scoped rules whenever editing matching files:
 * **[.agents/rules/tizen-client.md](./.agents/rules/tizen-client.md)** (`apps/tizen/**`, `client/**`) — Strict `chrome80` JS/CSS target, zero `:focus-visible` selector grouping, zero `outline` / crisp rounded rollover focus states, 60fps `html.is-tizen` compositor fast-path, hardware Back/`B` handling, and `.wgt` root layout.
-* **[.agents/rules/lan-bridge.md](./.agents/rules/lan-bridge.md)** (`apps/lan-bridge/**`, `bridge*/**`, `scripts/*bridge*`) — Strict loopback / RFC1918 / Tailscale IP allowlisting, zero token/password logging or commits, in-memory 300s TTL pairing sessions with lockout & single-use claim, and self-contained Windows `dist/` packaging.
+* **[.agents/rules/bridge.md](./.agents/rules/bridge.md)** (`apps/bridge/**`, `bridge*/**`, `scripts/*bridge*`) — Strict loopback / RFC1918 / Tailscale IP allowlisting, zero token/password logging or commits, in-memory 300s TTL pairing sessions with lockout & single-use claim, and self-contained Windows `dist/` packaging.
 
 ---
 

@@ -37,16 +37,16 @@ An open-source, **GPL-3.0** low-latency WebRTC PC game streaming client for **Sa
 
 ---
 
-## 2. Windows LAN Bridge (`47991 -> 47990`) for Samsung TVs
+## 2. Windows LAN Bridge (`47991 -> 47990`, `@voidlink/bridge`) for Samsung TVs
 
-Samsung Tizen 6.5 TVs reject self-signed HTTPS certificates on `https://<pc-ip>:47990` and cannot join Tailscale directly. `scripts/vibepollo-lan-bridge.mjs` is a zero-dependency Node.js reverse proxy (`http://0.0.0.0:47991` → `https://127.0.0.1:47990`) that terminates Vibepollo's local loopback TLS, adds CORS headers, forwards WebSocket upgrades, and responds to `GET /vibepollo-bridge/ping` for one-click **Scan LAN** discovery on your TV.
+Samsung Tizen 6.5 TVs reject self-signed HTTPS certificates on `https://<pc-ip>:47990` and cannot join Tailscale directly. `apps/bridge/vibepollo-lan-bridge.mjs` (`@voidlink/bridge`) is a zero-dependency Node.js reverse proxy (`http://0.0.0.0:47991` → `https://127.0.0.1:47990`) that terminates Vibepollo's local loopback TLS, adds CORS headers, forwards WebSocket upgrades, serves RFC 8628 QR/4-digit PIN pairing (`/vibepollo-bridge/pair/*` & `GET /pair`), and responds to `GET /vibepollo-bridge/ping` for one-click **Scan LAN** discovery on your TV.
 
 ### Option A — 24/7 Silent Windows Autostart (Recommended)
 
-Run from an **Administrator PowerShell** prompt on your Windows Vibepollo PC:
+Run from an **Administrator PowerShell** prompt inside `apps\bridge\` (or a copied standalone `apps\bridge\dist\` folder) on your Windows Vibepollo PC:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install-windows-lan-bridge.ps1
+powershell -ExecutionPolicy Bypass -File .\install-windows-lan-bridge.ps1
 ```
 
 This script:
@@ -57,13 +57,15 @@ This script:
 To uninstall later:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\uninstall-windows-lan-bridge.ps1
+powershell -ExecutionPolicy Bypass -File .\uninstall-windows-lan-bridge.ps1
 ```
 
 ### Option B — Run Manually (Foreground)
 
 ```bash
-node scripts/vibepollo-lan-bridge.mjs
+pnpm dev:bridge
+# or directly without pnpm:
+node apps/bridge/vibepollo-lan-bridge.mjs
 ```
 
 ### Option C — Standalone Single-File `.exe` (Zero-Node Distribution)
@@ -72,12 +74,12 @@ If you want to distribute or run the bridge on a Windows PC without installing N
 
 - **Using Bun (fastest single command):**
   ```bash
-  bun build --compile --target=bun-windows-x64 scripts/vibepollo-lan-bridge.mjs --outfile vibepollo-lan-bridge.exe
+  bun build --compile --target=bun-windows-x64 apps/bridge/vibepollo-lan-bridge.mjs --outfile VoidLink-Bridge-Windows-x64.exe
   ```
 - **Using Node.js 20+ Single Executable Application (SEA):**
-  1. Bundle to CommonJS (`npx esbuild scripts/vibepollo-lan-bridge.mjs --bundle --platform=node --format=cjs --outfile=bridge.cjs`).
+  1. Bundle to CommonJS (`npx esbuild apps/bridge/vibepollo-lan-bridge.mjs --bundle --platform=node --format=cjs --outfile=bridge.cjs`).
   2. Create `sea-config.json` (`{"main":"bridge.cjs","output":"sea-prep.blob","disableExperimentalSEAWarning":true}`) and run `node --experimental-sea-config sea-config.json`.
-  3. Copy `node.exe` to `vibepollo-lan-bridge.exe` and inject `sea-prep.blob` via `postject`.
+  3. Copy `node.exe` to `VoidLink-Bridge-Windows-x64.exe` and inject `sea-prep.blob` via `postject`.
 
 ---
 
@@ -86,24 +88,25 @@ If you want to distribute or run the bridge on a Windows PC without installing N
 To develop and test in macOS Chrome against your Windows Vibepollo PC over Tailscale without browser CORS or self-signed TLS prompts:
 
 ```bash
-cd client
-npm install
-VIBEPOLLO_URL=https://<your-pc-tailscale-ip>:47990 npm run dev
+pnpm install
+VIBEPOLLO_URL=https://<your-pc-tailscale-ip>:47990 pnpm dev
 ```
 
-Open `http://localhost:5173`. VoidLink-Tizen automatically seeds a **`Vibepollo (Tailscale Proxy)`** host pointing to `/vibepollo-api`—paste your scoped Bearer API token in **Host Settings** and you're live.
+Open `http://localhost:5173` (or `http://localhost:5173/?tizen=1` to emulate Samsung TV compositor rules). VoidLink-Tizen automatically seeds a **`Vibepollo (Tailscale Proxy)`** host pointing to `/vibepollo-api`—pair via QR/PIN or paste your scoped Bearer API token in **Host Settings** and you're live.
 
 ---
 
 ## 4. Packaging & Sideloading `VoidLinkTizen.wgt` to Samsung TVs
 
-Build the production `chrome85` widget archive from the repo root (or `./client/`):
+Build the production `chrome80` widget archive from the repo root:
 
 ```bash
-npm run build:wgt
+pnpm build:wgt
+# or build + sign + deploy to all connected Samsung TVs via sdb:
+pnpm ship:tv
 ```
 
-This runs the Vite `chrome85` production build (`base: './'`), validates `config.xml` and `icon.png` at the archive root, and outputs **`VoidLinkTizen.wgt`** at the repository root:
+This runs the Vite `chrome80` production build (`base: './'`), validates `config.xml` and `icon.png` at the archive root, and outputs **`apps/tizen/VoidLinkTizen.wgt`**:
 - If Samsung's `tizen` CLI is on your `PATH`, it automatically produces a signed `.wgt` via `tizen package -t wgt`.
 - If Tizen Studio is not installed, it packages a clean root-level ZIP `.wgt` (zero parent wrapper, zero `.DS_Store` / `__MACOSX` entries) ready for **Apps2Samsung**.
 

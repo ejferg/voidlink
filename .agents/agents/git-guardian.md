@@ -46,18 +46,41 @@ When starting Issue `#<id>`:
 ### 3. Atomic Package-Scoped Conventional Commits
 Check `git branch --show-current` (must NOT be `main` for feature/fix/chore work), inspect `git status -s` and `git diff --stat`, then group related files into clean, atomic commits:
 * `feat(core): ...` / `fix(core): ...` — `packages/core/**`
-* `feat(lan-bridge): ...` / `fix(lan-bridge): ...` — `apps/lan-bridge/**`
+* `feat(bridge): ...` / `fix(bridge): ...` — `apps/bridge/**`
 * `feat(tizen): ...` / `fix(tizen): ...` — `apps/tizen/**`
 * `chore(monorepo): ...` — root workspace configs, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `scripts/**`
 * `chore(agents): ...` / `docs(agents): ...` — `AGENTS.md`, `CLAUDE.md`, `.agents/**`, `docs/**`, `README.md`
 
 Append `Refs #<id>` (for intermediate commits) or `Closes #<id>` (on the completing commit) when linked to a GitHub Issue.
 
-### 4. Completion Options (`finish` checkpoint)
-After verification passes and commits are created on the issue branch, ask or follow the user's instruction on which path to take:
-* **PR Review Path:** Push the branch (`git push -u origin <branch>`) and open a GitHub PR via `gh pr create --fill` (so `github-pm` moves the `FergMovinCode` board card to **`In review`**).
-* **Direct Merge Path (foundational/blocking issues such as `#2` that downstream branches `#3` and `#4` depend on):** Fast-forward or merge cleanly into `main` locally (`git checkout main && git merge --ff-only <branch>` or `--no-ff`), push `main` when instructed, and let `github-pm` mark the card **`Done`**.
+### 4. Completion Flow (`finish` checkpoint — Default: Push Branch & Open PR)
+Once verification gates pass and atomic commits are created on the `<prefix>/<id>-<short-desc>` branch:
+1. **Default Path (Open PR -> `In review`):**
+   - Push the issue branch to `origin`:
+     ```bash
+     git push -u origin "$(git branch --show-current)"
+     ```
+   - Open a GitHub Pull Request against `main` with an explicit title and `Closes #<id>` in the body (do not rely on `--fill` alone on multi-commit branches):
+     ```bash
+     gh pr create --base main \
+       --title "<conventional-title>" \
+       --body "$(cat <<'EOF'
+     Closes #<id>
 
-## Semantic Version Tagging
-* Only propose or create an annotated semantic release tag (e.g., `git tag -a v1.1.0 -m "v1.1.0 — ..."`) **after** the user explicitly confirms the build has been tested and verified on physical Samsung TVs.
-* Do NOT push commits, branches, or tags to `origin` unless the user explicitly asks to push.
+     ## Summary
+     - <concise bullet summary of changes by package>
+
+     ## Verification
+     - [x] `pnpm typecheck` & `pnpm build`
+     - [x] `pnpm build:wgt` & shell syntax checks (if applicable)
+     EOF
+     )"
+     ```
+   - Report the PR URL and hand off to `github-pm` to move Issue `#<id>` to **`In review`** on Project `#1` (`FergMovinCode`).
+   - **Never auto-merge a PR** unless the user explicitly instructs you to merge it.
+2. **Direct Local Merge Override (Only When Explicitly Requested):**
+   - Only skip the PR and fast-forward/merge locally into `main` when the user explicitly asks for a direct local merge.
+
+## Semantic Version Tagging & Push Boundaries
+- Pushing **feature/fix/chore issue branches** to `origin` to open their Pull Request is expected and allowed by default at the `finish` checkpoint.
+- NEVER push directly to `main` or push annotated release tags (`v1.x.0`) without explicit user confirmation (and only tag releases after physical Samsung TV verification).
