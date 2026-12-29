@@ -1,15 +1,20 @@
 #!/usr/bin/env node
 /**
- * VoidLink-Tizen — Zero-Dependency LAN HTTP-to-HTTPS Bridge for Samsung Tizen TVs
+ * VoidLink — Zero-Dependency LAN HTTP-to-HTTPS Bridge & RFC 8628 TV Pairing Service
  *
- * Uses ONLY built-in Node.js modules (`node:http`, `node:https`, `node:os`, `node:net`, `node:tls`).
- * Listens on http://0.0.0.0:47991 and proxies all REST (GET/POST/PUT/PATCH/DELETE) and
- * WebSocket upgrade requests to local Vibepollo at https://127.0.0.1:47990
- * (accepting the local loopback self-signed certificate only).
+ * Uses ONLY built-in Node.js modules (`node:crypto`, `node:fs`, `node:http`,
+ * `node:https`, `node:net`, `node:os`, `node:path`, `node:tls`, `node:url`) so
+ * `apps/lan-bridge/dist/` can be copied straight onto a Windows Vibepollo PC
+ * with zero `node_modules` or monorepo dependency.
  *
- * Also exposes:
- *   GET /vibepollo-bridge/ping -> { "vibepollo": true, "hostname": "<host>", "port": 47991 }
- * for zero-typing "Scan LAN" host discovery on Samsung Tizen TVs.
+ * Security boundaries:
+ *  - Restricts ALL proxy, WebSocket upgrade, /ping, and /pair routes strictly to
+ *    loopback (127.0.0.0/8, ::1), RFC1918 private LAN (10/8, 172.16/12, 192.168/16),
+ *    and Tailscale CGNAT (100.64.0.0/10) client IPs. Rejects public & link-local IPs.
+ *  - Never logs raw Vibepollo Bearer tokens, passwords, or deviceCodes.
+ *  - Stores pairing sessions strictly in memory (Map) with 300s TTL, separated
+ *    256-bit deviceCode vs 4-digit PIN, 5-attempt lockout, and atomic single-use
+ *    deletion on `/vibepollo-bridge/pair/poll` token delivery.
  *
  * Usage:
  *   node apps/lan-bridge/vibepollo-lan-bridge.mjs
@@ -20,53 +25,423 @@
  *   BRIDGE_PORT=47991                       Listen HTTP port (default: 47991)
  *   VIBEPOLLO_TARGET=https://127.0.0.1:47990 Upstream Vibepollo URL
  *   BRIDGE_ALLOW_ORIGIN=*                   CORS Access-Control-Allow-Origin (default: *)
+ *   VIBEPOLLO_BRIDGE_TOKEN=...              Optional pre-saved scoped token for one-tap pairing
+ *   BRIDGE_TOKEN_FILE=./bridge-token.json   Optional JSON file { "token": "..." } for one-tap pairing
  */
 
+import crypto from "node:crypto";
+import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import os from "node:os";
+import path from "node:path";
 import tls from "node:tls";
+import { fileURLToPath } from "node:url";
 
-const LISTEN_HOST = process.env.BRIDGE_HOST || "0.0.0.0";
-const LISTEN_PORT = Number(process.env.BRIDGE_PORT || 47991);
-const UPSTREAM_RAW = process.env.VIBEPOLLO_TARGET || "https://127.0.0.1:47990";
-const ALLOW_ORIGIN = process.env.BRIDGE_ALLOW_ORIGIN || "*";
+// ---------------------------------------------------------------------------
+// Protocol Constants (mirrors @voidlink/core)
+// ---------------------------------------------------------------------------
 
-/** @type {URL} */
-let upstreamUrl;
-try {
-  upstreamUrl = new URL(UPSTREAM_RAW);
-} catch (err) {
-  const msg = err instanceof Error ? err.message : String(err);
-  console.error(`[bridge] Invalid VIBEPOLLO_TARGET "${UPSTREAM_RAW}":`, msg);
-  process.exit(1);
+export const PAIR_START_PATH = "/vibepollo-bridge/pair/start";
+export const PAIR_POLL_PATH = "/vibepollo-bridge/pair/poll";
+export const PAIR_APPROVE_PATH = "/vibepollo-bridge/pair/approve";
+export const PAIR_PAGE_PATH = "/pair";
+export const BRIDGE_PING_PATH = "/vibepollo-bridge/ping";
+
+export const PAIR_TTL_SECONDS = 300;
+export const PAIR_POLL_INTERVAL_MS = 2000;
+export const PAIR_PIN_LENGTH = 4;
+export const PAIR_MAX_PIN_ATTEMPTS = 5;
+
+const MAX_JSON_BODY_BYTES = 16 * 1024;
+const MAX_ACTIVE_PAIR_SESSIONS = 32;
+
+/**
+ * Least-privilege Vibepollo API token scopes required by VoidLink-Tizen
+ * (mirrors route registrations in Nonary/Vibepollo confighttp.cpp).
+ */
+export const VIBEPOLLO_CLIENT_SCOPES = [
+  { path: "/api/apps", methods: ["GET"] },
+  { path: "/api/apps/([^/]+)/cover", methods: ["GET"] },
+  { path: "/api/apps/([A-Fa-f0-9-]+)/cover", methods: ["GET"] },
+  { path: "/api/apps/close", methods: ["POST"] },
+  { path: "/api/session/status", methods: ["GET"] },
+  { path: "/api/host/info", methods: ["GET"] },
+  { path: "/api/restart", methods: ["POST"] },
+  { path: "/api/webrtc/capabilities", methods: ["GET"] },
+  { path: "/api/webrtc/sessions", methods: ["GET", "POST"] },
+  { path: "/api/webrtc/sessions/([A-Fa-f0-9-]+)", methods: ["GET", "DELETE"] },
+  { path: "/api/webrtc/sessions/([A-Fa-f0-9-]+)/offer", methods: ["POST"] },
+  { path: "/api/webrtc/sessions/([A-Fa-f0-9-]+)/answer", methods: ["GET"] },
+  { path: "/api/webrtc/sessions/([A-Fa-f0-9-]+)/ice", methods: ["GET", "POST"] },
+  { path: "/api/webrtc/sessions/([A-Fa-f0-9-]+)/ice/stream", methods: ["GET"] },
+];
+
+// ---------------------------------------------------------------------------
+// Pure IPv4 / Private Network Allowlist (mirrors @voidlink/core/network.ts)
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {string} ipv4
+ * @returns {[number, number, number, number] | null}
+ */
+function parseIpv4Octets(ipv4) {
+  const match = ipv4.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!match) return null;
+  /** @type {number[]} */
+  const octets = [];
+  for (let i = 1; i <= 4; i += 1) {
+    const seg = match[i];
+    if (seg.length > 1 && seg.charAt(0) === "0") return null;
+    const n = Number(seg);
+    if (!Number.isFinite(n) || n < 0 || n > 255) return null;
+    octets.push(n);
+  }
+  return [octets[0], octets[1], octets[2], octets[3]];
 }
 
-const isUpstreamHttps = upstreamUrl.protocol === "https:";
-const upstreamClient = isUpstreamHttps ? https : http;
-const upstreamPort = Number(upstreamUrl.port) || (isUpstreamHttps ? 443 : 80);
-const upstreamBasePath = upstreamUrl.pathname.replace(/\/+$/, "");
+/**
+ * @param {string} rawIp
+ * @returns {string | null}
+ */
+export function normalizeIpv4Address(rawIp) {
+  if (typeof rawIp !== "string") return null;
+  let s = rawIp.trim();
+  if (!s) return null;
+  if (s.charAt(0) === "[" && s.charAt(s.length - 1) === "]") {
+    s = s.slice(1, -1).trim();
+  }
+  const zoneIdx = s.indexOf("%");
+  if (zoneIdx !== -1) {
+    s = s.slice(0, zoneIdx).trim();
+  }
+  const lower = s.toLowerCase();
+  if (lower === "::1" || lower === "0:0:0:0:0:0:0:1") {
+    return "127.0.0.1";
+  }
+  let candidate = s;
+  if (lower.startsWith("::ffff:")) {
+    candidate = s.slice(7);
+  } else if (lower.startsWith("0:0:0:0:0:ffff:")) {
+    candidate = s.slice(15);
+  }
+  const octets = parseIpv4Octets(candidate);
+  if (!octets) return null;
+  return `${octets[0]}.${octets[1]}.${octets[2]}.${octets[3]}`;
+}
 
-// Only relax TLS verification on local loopback (127.0.0.1 / localhost / ::1).
-const isLocalLoopback =
-  upstreamUrl.hostname === "127.0.0.1" ||
-  upstreamUrl.hostname === "localhost" ||
-  upstreamUrl.hostname === "::1";
+/**
+ * @param {string} rawIp
+ * @returns {number | null}
+ */
+function normalizeToUint32(rawIp) {
+  const normalized = normalizeIpv4Address(rawIp);
+  if (!normalized) return null;
+  const octets = parseIpv4Octets(normalized);
+  if (!octets) return null;
+  return (((octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3]) >>> 0);
+}
 
-const upstreamAgent = isUpstreamHttps
-  ? new https.Agent({ keepAlive: true, rejectUnauthorized: !isLocalLoopback })
-  : new http.Agent({ keepAlive: true });
+/**
+ * @param {string} rawIp
+ * @returns {boolean}
+ */
+export function isLoopbackIp(rawIp) {
+  const u32 = normalizeToUint32(rawIp);
+  return u32 !== null && ((u32 & 0xff000000) >>> 0) === 0x7f000000;
+}
 
-function corsHeaders() {
+/**
+ * @param {string} rawIp
+ * @returns {boolean}
+ */
+export function isRfc1918PrivateIpv4(rawIp) {
+  const u32 = normalizeToUint32(rawIp);
+  if (u32 === null) return false;
+  if (((u32 & 0xff000000) >>> 0) === 0x0a000000) return true;
+  if (((u32 & 0xfff00000) >>> 0) === 0xac100000) return true;
+  if (((u32 & 0xffff0000) >>> 0) === 0xc0a80000) return true;
+  return false;
+}
+
+/**
+ * @param {string} rawIp
+ * @returns {boolean}
+ */
+export function isTailscaleCgnatIpv4(rawIp) {
+  const u32 = normalizeToUint32(rawIp);
+  return u32 !== null && ((u32 & 0xffc00000) >>> 0) === 0x64400000;
+}
+
+/**
+ * Strictly allows ONLY loopback, RFC1918 private LAN, or Tailscale CGNAT IPs.
+ * Rejects link-local (169.254.0.0/16), public internet IPs, and malformed values.
+ * @param {string} rawIp
+ * @returns {boolean}
+ */
+export function isAllowedBridgeClientIp(rawIp) {
+  return isLoopbackIp(rawIp) || isRfc1918PrivateIpv4(rawIp) || isTailscaleCgnatIpv4(rawIp);
+}
+
+/**
+ * @param {unknown} input
+ * @returns {string | null}
+ */
+export function normalizePairPin(input) {
+  if (typeof input !== "string") return null;
+  const cleaned = input.replace(/[\s-]+/g, "");
+  return /^\d{4}$/.test(cleaned) ? cleaned : null;
+}
+
+/**
+ * @param {string} bridgeBaseUrl
+ * @param {string} pin
+ * @returns {import("@voidlink/core").PairUrls}
+ */
+export function buildPairUrls(bridgeBaseUrl, pin) {
+  const base = String(bridgeBaseUrl || "").trim().replace(/\/+$/, "");
+  const verificationUrl = base + PAIR_PAGE_PATH;
+  const normalizedPin = normalizePairPin(pin);
+  const queryPin = normalizedPin !== null ? normalizedPin : encodeURIComponent(String(pin || "").trim());
   return {
-    "Access-Control-Allow-Origin": ALLOW_ORIGIN,
-    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, X-CSRF-Token",
-    "Access-Control-Expose-Headers": "Content-Type, Content-Length, Cache-Control",
-    "Access-Control-Max-Age": "600",
+    verificationUrl,
+    verificationUrlComplete: queryPin ? `${verificationUrl}?pin=${queryPin}` : verificationUrl,
   };
 }
+
+// ---------------------------------------------------------------------------
+// In-Memory RFC 8628 Pairing Store (300s TTL, 5-attempt lockout, single-use)
+// ---------------------------------------------------------------------------
+
+/**
+ * @typedef {Object} InternalPairSession
+ * @property {string} deviceCode
+ * @property {string} pin
+ * @property {string} deviceName
+ * @property {string} clientPlatform
+ * @property {"pending" | "approved" | "locked"} status
+ * @property {number} createdAt
+ * @property {number} expiresAt
+ * @property {number} failedAttempts
+ * @property {string | null} token
+ */
+
+/**
+ * @param {{ ttlSeconds?: number; maxAttempts?: number; now?: () => number }} [options]
+ */
+export function createPairingStore(options) {
+  const opts = options || {};
+  const ttlMs = (Number(opts.ttlSeconds) || PAIR_TTL_SECONDS) * 1000;
+  const maxAttempts = Number(opts.maxAttempts) || PAIR_MAX_PIN_ATTEMPTS;
+  const nowFn = typeof opts.now === "function" ? opts.now : () => Date.now();
+
+  /** @type {Map<string, InternalPairSession>} */
+  const sessionsByDeviceCode = new Map();
+
+  function purgeExpired() {
+    const now = nowFn();
+    for (const [code, session] of sessionsByDeviceCode.entries()) {
+      if (now >= session.expiresAt) {
+        sessionsByDeviceCode.delete(code);
+      }
+    }
+  }
+
+  function generateUniquePin() {
+    /** @type {Set<string>} */
+    const activePins = new Set();
+    for (const session of sessionsByDeviceCode.values()) {
+      if (session.status === "pending") {
+        activePins.add(session.pin);
+      }
+    }
+    for (let i = 0; i < 64; i += 1) {
+      const candidate = String(crypto.randomInt(0, 10000)).padStart(PAIR_PIN_LENGTH, "0");
+      if (!activePins.has(candidate)) {
+        return candidate;
+      }
+    }
+    return String(crypto.randomInt(0, 10000)).padStart(PAIR_PIN_LENGTH, "0");
+  }
+
+  /**
+   * @param {string} pin
+   * @returns {InternalPairSession | null}
+   */
+  function findSessionByPin(pin) {
+    purgeExpired();
+    for (const session of sessionsByDeviceCode.values()) {
+      if (session.pin === pin) {
+        return session;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * @param {{ deviceName?: string; clientPlatform?: string }} [req]
+   */
+  function startSession(req) {
+    purgeExpired();
+    // Cap concurrent in-memory sessions to protect against local memory exhaustion.
+    while (sessionsByDeviceCode.size >= MAX_ACTIVE_PAIR_SESSIONS) {
+      const oldestKey = sessionsByDeviceCode.keys().next().value;
+      if (!oldestKey) break;
+      sessionsByDeviceCode.delete(oldestKey);
+    }
+
+    const deviceCode = crypto.randomBytes(32).toString("base64url");
+    const pin = generateUniquePin();
+    const now = nowFn();
+    const rawName = req && typeof req.deviceName === "string" ? req.deviceName.trim().slice(0, 64) : "";
+    const rawPlatform = req && typeof req.clientPlatform === "string" ? req.clientPlatform.trim().slice(0, 24) : "tizen";
+
+    /** @type {InternalPairSession} */
+    const session = {
+      deviceCode,
+      pin,
+      deviceName: rawName || "VoidLink TV",
+      clientPlatform: rawPlatform || "tizen",
+      status: "pending",
+      createdAt: now,
+      expiresAt: now + ttlMs,
+      failedAttempts: 0,
+      token: null,
+    };
+    sessionsByDeviceCode.set(deviceCode, session);
+    return {
+      deviceCode: session.deviceCode,
+      pin: session.pin,
+      expiresIn: Math.ceil(ttlMs / 1000),
+      deviceName: session.deviceName,
+    };
+  }
+
+  /**
+   * Polls a session by its 256-bit `deviceCode`.
+   * Atomically deletes the session when delivering an `"approved"` token (single-use).
+   * @param {string} deviceCode
+   * @param {string} hostName
+   * @returns {import("@voidlink/core").PairPollResponse}
+   */
+  function pollSession(deviceCode, hostName) {
+    purgeExpired();
+    if (typeof deviceCode !== "string" || !deviceCode) {
+      return { status: "expired" };
+    }
+    const session = sessionsByDeviceCode.get(deviceCode);
+    if (!session) {
+      return { status: "expired" };
+    }
+    const remainingMs = session.expiresAt - nowFn();
+    if (remainingMs <= 0) {
+      sessionsByDeviceCode.delete(deviceCode);
+      return { status: "expired" };
+    }
+    if (session.status === "locked") {
+      sessionsByDeviceCode.delete(deviceCode);
+      return { status: "locked" };
+    }
+    if (session.status === "approved" && session.token) {
+      const token = session.token;
+      // Atomic single-use deletion BEFORE returning token to caller.
+      session.token = null;
+      sessionsByDeviceCode.delete(deviceCode);
+      return {
+        status: "approved",
+        token,
+        hostName,
+      };
+    }
+    return {
+      status: "pending",
+      expiresIn: Math.max(1, Math.ceil(remainingMs / 1000)),
+    };
+  }
+
+  /**
+   * Records a wrong-PIN guess across active pending sessions so brute-forcing
+   * random 4-digit PINs locks out pending sessions after `maxAttempts` tries.
+   * @returns {{ locked: boolean; attemptsRemaining: number }}
+   */
+  function recordInvalidPinGuess() {
+    purgeExpired();
+    let minRemaining = maxAttempts;
+    let lockedAny = false;
+    let hadPending = false;
+    for (const session of sessionsByDeviceCode.values()) {
+      if (session.status !== "pending") continue;
+      hadPending = true;
+      session.failedAttempts += 1;
+      const rem = Math.max(0, maxAttempts - session.failedAttempts);
+      if (rem < minRemaining) minRemaining = rem;
+      if (session.failedAttempts >= maxAttempts) {
+        session.status = "locked";
+        session.token = null;
+        lockedAny = true;
+      }
+    }
+    if (!hadPending) {
+      return { locked: false, attemptsRemaining: 0 };
+    }
+    return {
+      locked: lockedAny && minRemaining === 0,
+      attemptsRemaining: minRemaining,
+    };
+  }
+
+  /**
+   * Records a failed auth/token verification attempt against a matched session.
+   * @param {InternalPairSession} session
+   * @returns {{ locked: boolean; attemptsRemaining: number }}
+   */
+  function recordSessionAuthFailure(session) {
+    session.failedAttempts += 1;
+    const remaining = Math.max(0, maxAttempts - session.failedAttempts);
+    if (session.failedAttempts >= maxAttempts) {
+      session.status = "locked";
+      session.token = null;
+      return { locked: true, attemptsRemaining: 0 };
+    }
+    return { locked: false, attemptsRemaining: remaining };
+  }
+
+  /**
+   * Marks a pending session as approved in memory (waiting for single-use poll claim).
+   * @param {InternalPairSession} session
+   * @param {string} token
+   */
+  function approveSession(session, token) {
+    session.token = token;
+    session.status = "approved";
+  }
+
+  function size() {
+    purgeExpired();
+    return sessionsByDeviceCode.size;
+  }
+
+  function clear() {
+    sessionsByDeviceCode.clear();
+  }
+
+  return {
+    startSession,
+    pollSession,
+    findSessionByPin,
+    recordInvalidPinGuess,
+    recordSessionAuthFailure,
+    approveSession,
+    purgeExpired,
+    size,
+    clear,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Network & Saved Host Token Helpers
+// ---------------------------------------------------------------------------
 
 function listLanIpv4s() {
   /** @type {Array<{ name: string; address: string }>} */
@@ -83,181 +458,1181 @@ function listLanIpv4s() {
   return result;
 }
 
-const server = http.createServer((clientReq, clientRes) => {
-  const cors = corsHeaders();
+/**
+ * Picks the best reachable LAN IPv4 address for embedding into QR URLs when
+ * `/pair/start` was reached via loopback or an unqualified host header.
+ * @returns {string}
+ */
+function pickPreferredLanIpv4() {
+  const addrs = listLanIpv4s();
+  const rfc1918 = addrs.find((a) => isRfc1918PrivateIpv4(a.address));
+  if (rfc1918) return rfc1918.address;
+  const tailscale = addrs.find((a) => isTailscaleCgnatIpv4(a.address));
+  if (tailscale) return tailscale.address;
+  return addrs[0] ? addrs[0].address : "127.0.0.1";
+}
 
-  // Handle CORS preflight immediately without forwarding to Vibepollo.
-  if (clientReq.method === "OPTIONS") {
-    clientRes.writeHead(204, cors);
-    clientRes.end();
-    return;
+/**
+ * Resolves the bridge base URL to embed in QR codes / verification URLs.
+ * @param {http.IncomingMessage} req
+ * @param {number} listenPort
+ * @returns {string}
+ */
+function resolveBridgePublicBaseUrl(req, listenPort) {
+  const rawHost = typeof req.headers.host === "string" ? req.headers.host.trim() : "";
+  if (rawHost) {
+    const hostOnly = rawHost.replace(/^\[/, "").replace(/\](:\d+)?$/, "").split(":")[0];
+    if (hostOnly && hostOnly !== "localhost" && !isLoopbackIp(hostOnly)) {
+      return `http://${rawHost}`;
+    }
   }
+  return `http://${pickPreferredLanIpv4()}:${listenPort}`;
+}
 
-  const reqPath = (clientReq.url || "/").split("?")[0];
-
-  // Unauthenticated LAN discovery ping endpoint for Samsung TV "Scan LAN".
-  if (reqPath === "/vibepollo-bridge/ping" && clientReq.method === "GET") {
-    /** @type {import("@voidlink/core").BridgePingResponse} */
-    const payload = {
-      vibepollo: true,
-      hostname: os.hostname(),
-      port: LISTEN_PORT,
-    };
-    const body = JSON.stringify(payload);
-    clientRes.writeHead(200, {
-      ...cors,
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-    });
-    clientRes.end(body);
-    return;
+/**
+ * Reads an optional pre-saved host Vibepollo token from environment variable or
+ * local `bridge-token.json` (never logged).
+ * @param {string} tokenFilePath
+ * @returns {string | null}
+ */
+export function loadSavedHostToken(tokenFilePath) {
+  const envToken = (process.env.VIBEPOLLO_BRIDGE_TOKEN || process.env.VIBEPOLLO_API_TOKEN || "").trim();
+  if (envToken) {
+    return envToken;
   }
-
-  // Legacy health endpoint retained for manual curl/browser verification.
-  if (reqPath === "/bridge-health" && clientReq.method === "GET") {
-    const body = JSON.stringify({
-      ok: true,
-      vibepollo: true,
-      hostname: os.hostname(),
-      port: LISTEN_PORT,
-      service: "voidlink-tizen-vibepollo-lan-bridge",
-      upstream: `${upstreamUrl.protocol}//${upstreamUrl.hostname}:${upstreamPort}`,
-    });
-    clientRes.writeHead(200, {
-      ...cors,
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-    });
-    clientRes.end(body);
-    return;
+  try {
+    if (!tokenFilePath || !fs.existsSync(tokenFilePath)) {
+      return null;
+    }
+    const raw = fs.readFileSync(tokenFilePath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.token === "string" && parsed.token.trim()) {
+      return parsed.token.trim();
+    }
+    if (parsed && typeof parsed.apiToken === "string" && parsed.apiToken.trim()) {
+      return parsed.apiToken.trim();
+    }
+  } catch (_err) {
+    // Malformed or unreadable bridge-token.json is treated as absent.
   }
+  return null;
+}
 
-  const forwardedHeaders = { ...clientReq.headers };
-  forwardedHeaders.host = `${upstreamUrl.hostname}:${upstreamPort}`;
-  // Strip browser Origin/Referer so Vibepollo's CSRF origin allowlist does not
-  // block LAN/file:// requests; X-CSRF-Token & Authorization are still forwarded.
-  delete forwardedHeaders.origin;
-  delete forwardedHeaders.referer;
+// ---------------------------------------------------------------------------
+// Self-Contained Dark-Mode Mobile Approval Page (`GET /pair`)
+// ---------------------------------------------------------------------------
 
-  const targetPath = `${upstreamBasePath}${clientReq.url || "/"}`;
+/**
+ * @param {string} text
+ * @returns {string}
+ */
+function escapeHtml(text) {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
-  const proxyReq = upstreamClient.request(
-    {
-      hostname: upstreamUrl.hostname,
-      port: upstreamPort,
-      path: targetPath,
-      method: clientReq.method,
-      headers: forwardedHeaders,
-      agent: upstreamAgent,
-    },
-    (proxyRes) => {
-      const responseHeaders = { ...proxyRes.headers };
-      for (const key of Object.keys(responseHeaders)) {
-        if (key.toLowerCase().startsWith("access-control-")) {
-          delete responseHeaders[key];
+/**
+ * Renders the zero-dependency offline dark-mode mobile approval page at `GET /pair`.
+ * @param {{ hostName: string; prefillPin: string; hasSavedHostToken: boolean }} params
+ * @returns {string}
+ */
+export function renderMobilePairPage(params) {
+  const safeHost = escapeHtml(params.hostName || "Vibepollo PC");
+  const safePin = normalizePairPin(params.prefillPin) || "";
+  const hasSaved = Boolean(params.hasSavedHostToken);
+  const initialMode = hasSaved ? "saved" : "credentials";
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>Pair TV — VoidLink (${safeHost})</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: radial-gradient(circle at top, #151b28 0%, #0b0d12 58%, #06070a 100%);
+      color: #f3f5f8;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.45;
+    }
+    .wrap {
+      max-width: 440px;
+      margin: 0 auto;
+      padding: 24px 18px 40px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: #171a21;
+      border: 1px solid rgba(255,255,255,0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #387aff;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: #9aa4b6;
+    }
+    .card {
+      background: rgba(23, 26, 33, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 24px;
+      padding: 22px;
+    }
+    .host-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #11141c;
+      border: 1px solid rgba(255,255,255,0.08);
+      font-size: 13px;
+      color: #cfd7e6;
+      margin-bottom: 18px;
+    }
+    .host-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2bd576;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #b7c0d1;
+      margin-bottom: 6px;
+    }
+    .pin-input {
+      width: 100%;
+      height: 58px;
+      border-radius: 16px;
+      border: 2px solid rgba(255,255,255,0.12);
+      background: #0f1219;
+      color: #ffffff;
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: 0.4em;
+      text-align: center;
+      padding: 0 12px 0 24px;
+      outline: none;
+      margin-bottom: 18px;
+    }
+    .pin-input:focus {
+      border-color: #387aff;
+      background: #131824;
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      background: #10131a;
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 16px;
+      padding: 5px;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      flex: 1;
+      border: none;
+      border-radius: 12px;
+      background: transparent;
+      color: #9aa4b6;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 8px;
+      cursor: pointer;
+    }
+    .tab-btn.is-active {
+      background: #387aff;
+      color: #ffffff;
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    .text-input {
+      width: 100%;
+      height: 46px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255,255,255,0.12);
+      background: #0f1219;
+      color: #f3f5f8;
+      font-size: 15px;
+      padding: 0 14px;
+      outline: none;
+    }
+    .text-input:focus {
+      border-color: #387aff;
+      background: #131824;
+    }
+    .hint {
+      font-size: 12.5px;
+      color: #8f99ad;
+      margin: 0 0 16px;
+    }
+    .primary-btn {
+      width: 100%;
+      height: 52px;
+      border: none;
+      border-radius: 16px;
+      background: #387aff;
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary-btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    .status-box {
+      margin-top: 16px;
+      padding: 13px 15px;
+      border-radius: 14px;
+      font-size: 14px;
+      display: none;
+    }
+    .status-box.is-error {
+      display: block;
+      background: rgba(217, 56, 72, 0.16);
+      border: 1px solid rgba(255, 90, 101, 0.45);
+      color: #ff9ba2;
+    }
+    .status-box.is-success {
+      display: block;
+      background: rgba(43, 213, 118, 0.14);
+      border: 1px solid rgba(43, 213, 118, 0.45);
+      color: #8bf0b6;
+    }
+    .pane[hidden] { display: none; }
+    .footer-note {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 12px;
+      color: #707b90;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="3"></rect>
+          <path d="M8 21h8"></path>
+          <path d="M12 17v4"></path>
+        </svg>
+      </div>
+      <div>
+        <h1>Pair VoidLink TV</h1>
+        <p>Approve TV access on your local LAN</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="host-pill">
+        <span class="host-dot"></span>
+        <span>${safeHost}</span>
+      </div>
+
+      <form id="pair-form" autocomplete="off">
+        <label for="pin-input">4-Digit PIN Shown on TV</label>
+        <input
+          id="pin-input"
+          class="pin-input"
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]*"
+          maxlength="4"
+          placeholder="0000"
+          value="${safePin}"
+          required
+        />
+
+        <div class="tabs" role="tablist" aria-label="Approval method">
+          ${hasSaved ? '<button type="button" class="tab-btn" data-mode="saved">One-Tap</button>' : ""}
+          <button type="button" class="tab-btn" data-mode="credentials">Vibepollo Login</button>
+          <button type="button" class="tab-btn" data-mode="token">Paste Token</button>
+        </div>
+
+        ${
+          hasSaved
+            ? `<div class="pane" data-pane="saved">
+                <p class="hint">Approve immediately using the pre-configured scoped token saved on <strong>${safeHost}</strong>.</p>
+              </div>`
+            : ""
+        }
+
+        <div class="pane" data-pane="credentials">
+          <p class="hint">Sign in with your Vibepollo Web UI admin credentials to automatically mint a least-privilege API token for this TV.</p>
+          <div class="field">
+            <label for="username-input">Vibepollo Username</label>
+            <input id="username-input" class="text-input" type="text" autocomplete="username" placeholder="Admin username" />
+          </div>
+          <div class="field">
+            <label for="password-input">Vibepollo Password</label>
+            <input id="password-input" class="text-input" type="password" autocomplete="current-password" placeholder="Admin password" />
+          </div>
+        </div>
+
+        <div class="pane" data-pane="token">
+          <p class="hint">Paste a scoped Vibepollo Bearer API token. The bridge will verify it against <code>/api/apps</code> before approving the TV.</p>
+          <div class="field">
+            <label for="token-input">Vibepollo Scoped API Token</label>
+            <input id="token-input" class="text-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste scoped Bearer token" />
+          </div>
+        </div>
+
+        <button id="submit-btn" class="primary-btn" type="submit">Approve TV</button>
+        <div id="status-box" class="status-box" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <p class="footer-note">Local LAN &amp; Tailscale only · Single-use 5-minute pairing code</p>
+  </main>
+
+  <script>
+    (function () {
+      var mode = ${JSON.stringify(initialMode)};
+      var form = document.getElementById("pair-form");
+      var pinInput = document.getElementById("pin-input");
+      var userInput = document.getElementById("username-input");
+      var passInput = document.getElementById("password-input");
+      var tokenInput = document.getElementById("token-input");
+      var submitBtn = document.getElementById("submit-btn");
+      var statusBox = document.getElementById("status-box");
+      var tabBtns = document.querySelectorAll(".tab-btn");
+      var panes = document.querySelectorAll(".pane");
+
+      function setMode(nextMode) {
+        mode = nextMode;
+        for (var i = 0; i < tabBtns.length; i += 1) {
+          tabBtns[i].classList.toggle("is-active", tabBtns[i].getAttribute("data-mode") === mode);
+        }
+        for (var j = 0; j < panes.length; j += 1) {
+          panes[j].hidden = panes[j].getAttribute("data-pane") !== mode;
         }
       }
-      Object.assign(responseHeaders, cors);
 
-      clientRes.writeHead(proxyRes.statusCode || 502, responseHeaders);
-      proxyRes.pipe(clientRes);
-    }
-  );
-
-  proxyReq.on("error", (/** @type {NodeJS.ErrnoException} */ err) => {
-    const message = `Upstream Vibepollo unreachable (${err.code || err.message})`;
-    console.error(`[bridge] ${clientReq.method} ${clientReq.url} -> ${message}`);
-    if (!clientRes.headersSent) {
-      clientRes.writeHead(502, {
-        ...cors,
-        "Content-Type": "application/json; charset=utf-8",
-      });
-    }
-    clientRes.end(JSON.stringify({ status: false, error: message }));
-  });
-
-  clientReq.on("aborted", () => {
-    proxyReq.destroy();
-  });
-
-  clientReq.pipe(proxyReq);
-});
-
-// Forward WebSocket upgrade tunnels cleanly to upstream Vibepollo (TLS on loopback).
-server.on("upgrade", (req, clientSocket, head) => {
-  const targetPath = `${upstreamBasePath}${req.url || "/"}`;
-  const upstreamSocket = isUpstreamHttps
-    ? tls.connect({
-        host: upstreamUrl.hostname,
-        port: upstreamPort,
-        rejectUnauthorized: !isLocalLoopback,
-      })
-    : net.connect({
-        host: upstreamUrl.hostname,
-        port: upstreamPort,
-      });
-
-  const onError = () => {
-    try { clientSocket.destroy(); } catch (_err) {}
-    try { upstreamSocket.destroy(); } catch (_err) {}
-  };
-
-  upstreamSocket.on("error", onError);
-  clientSocket.on("error", onError);
-
-  const eventName = isUpstreamHttps ? "secureConnect" : "connect";
-  upstreamSocket.once(eventName, () => {
-    const lines = [`${req.method || "GET"} ${targetPath} HTTP/${req.httpVersion || "1.1"}`];
-    for (let i = 0; i < req.rawHeaders.length; i += 2) {
-      const name = req.rawHeaders[i];
-      const value = req.rawHeaders[i + 1];
-      const lower = name.toLowerCase();
-      if (lower === "host") {
-        lines.push(`Host: ${upstreamUrl.hostname}:${upstreamPort}`);
-      } else if (lower === "origin" || lower === "referer") {
-        continue;
-      } else {
-        lines.push(`${name}: ${value}`);
+      for (var i = 0; i < tabBtns.length; i += 1) {
+        (function (btn) {
+          btn.addEventListener("click", function () {
+            setMode(btn.getAttribute("data-mode"));
+          });
+        })(tabBtns[i]);
       }
-    }
-    lines.push("", "");
-    upstreamSocket.write(lines.join("\r\n"));
-    if (head && head.length > 0) {
-      upstreamSocket.write(head);
-    }
-    upstreamSocket.pipe(clientSocket);
-    clientSocket.pipe(upstreamSocket);
-  });
-});
+      setMode(mode);
 
-server.on("error", (err) => {
-  console.error(`[bridge] Failed to listen on ${LISTEN_HOST}:${LISTEN_PORT}:`, err.message);
-  process.exit(1);
-});
+      pinInput.addEventListener("input", function () {
+        pinInput.value = pinInput.value.replace(/[^0-9]/g, "").slice(0, 4);
+      });
 
-server.listen(LISTEN_PORT, LISTEN_HOST, () => {
-  console.log("VoidLink-Tizen Vibepollo LAN Bridge running");
-  console.log(`  Hostname : ${os.hostname()}`);
-  console.log(`  Upstream : ${upstreamUrl.protocol}//${upstreamUrl.hostname}:${upstreamPort}${upstreamBasePath}`);
-  console.log(`  Listening: http://${LISTEN_HOST}:${LISTEN_PORT}`);
-  const addrs = listLanIpv4s();
-  if (addrs.length > 0) {
-    console.log("  Samsung TV LAN URLs (or click 'Scan LAN' in Add Host):");
-    for (const { name, address } of addrs) {
-      console.log(`    http://${address}:${LISTEN_PORT}  (${name})`);
-    }
-  }
-  console.log(`  Ping     : http://127.0.0.1:${LISTEN_PORT}/vibepollo-bridge/ping`);
-});
+      function showStatus(msg, isSuccess) {
+        statusBox.textContent = msg;
+        statusBox.className = "status-box " + (isSuccess ? "is-success" : "is-error");
+      }
 
-/** @param {string} signal */
-function shutdown(signal) {
-  console.log(`\n[bridge] Received ${signal}, shutting down...`);
-  server.close(() => {
-    upstreamAgent.destroy();
-    process.exit(0);
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var pin = pinInput.value.replace(/[^0-9]/g, "");
+        if (pin.length !== 4) {
+          showStatus("Enter the exact 4-digit PIN displayed on your TV.", false);
+          return;
+        }
+
+        var payload = { pin: pin, mode: mode };
+        if (mode === "credentials") {
+          if (!userInput.value.trim() || !passInput.value) {
+            showStatus("Enter your Vibepollo username and password.", false);
+            return;
+          }
+          payload.username = userInput.value.trim();
+          payload.password = passInput.value;
+        } else if (mode === "token") {
+          if (!tokenInput.value.trim()) {
+            showStatus("Paste a Vibepollo API token first.", false);
+            return;
+          }
+          payload.token = tokenInput.value.trim();
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Approving…";
+        statusBox.className = "status-box";
+
+        fetch(${JSON.stringify(PAIR_APPROVE_PATH)}, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify(payload)
+        })
+          .then(function (res) {
+            return res.json().catch(function () { return { ok: false, error: "Unexpected response (" + res.status + ")" }; });
+          })
+          .then(function (data) {
+            if (data && data.ok) {
+              var label = data.deviceName ? data.deviceName : "your TV";
+              showStatus("Paired " + label + " with " + (data.hostName || "host") + "! You can close this page.", true);
+              submitBtn.textContent = "Approved";
+              passInput.value = "";
+              tokenInput.value = "";
+            } else {
+              var errText = (data && data.error) || "Pairing failed.";
+              if (data && typeof data.attemptsRemaining === "number" && data.errorCode !== "LOCKED") {
+                errText += " (" + data.attemptsRemaining + " attempt" + (data.attemptsRemaining === 1 ? "" : "s") + " left)";
+              }
+              showStatus(errText, false);
+              submitBtn.disabled = false;
+              submitBtn.textContent = "Approve TV";
+            }
+          })
+          .catch(function () {
+            showStatus("Could not reach LAN bridge. Confirm your phone is on the same Wi-Fi network.", false);
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Approve TV";
+          });
+      });
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+// ---------------------------------------------------------------------------
+// Bridge Server Factory
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {http.IncomingMessage} req
+ * @returns {Promise<Record<string, unknown>>}
+ */
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    /** @type {Buffer[]} */
+    const chunks = [];
+    let total = 0;
+    req.on("data", (/** @type {Buffer} */ chunk) => {
+      total += chunk.length;
+      if (total > MAX_JSON_BODY_BYTES) {
+        reject(new Error("Request body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (chunks.length === 0) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        resolve(parsed && typeof parsed === "object" ? parsed : {});
+      } catch (_err) {
+        reject(new Error("Invalid JSON body"));
+      }
+    });
+    req.on("error", reject);
   });
 }
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+/**
+ * @typedef {Object} BridgeServerOptions
+ * @property {string} [listenHost]
+ * @property {number} [listenPort]
+ * @property {string} [upstreamTarget]
+ * @property {string} [allowOrigin]
+ * @property {string} [hostName]
+ * @property {string} [tokenFilePath]
+ * @property {number} [pairTtlSeconds]
+ * @property {number} [pairMaxAttempts]
+ * @property {() => number} [now]
+ */
+
+/**
+ * Creates the Vibepollo LAN Bridge HTTP + WebSocket server instance.
+ * @param {BridgeServerOptions} [options]
+ */
+export function createBridgeServer(options) {
+  const opts = options || {};
+  const listenHost = opts.listenHost || process.env.BRIDGE_HOST || "0.0.0.0";
+  const listenPort = Number(opts.listenPort !== undefined ? opts.listenPort : process.env.BRIDGE_PORT || 47991);
+  const upstreamRaw = opts.upstreamTarget || process.env.VIBEPOLLO_TARGET || "https://127.0.0.1:47990";
+  const allowOrigin = opts.allowOrigin || process.env.BRIDGE_ALLOW_ORIGIN || "*";
+  const hostName = opts.hostName || os.hostname();
+  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+  const tokenFilePath = opts.tokenFilePath || process.env.BRIDGE_TOKEN_FILE || path.join(scriptDir, "bridge-token.json");
+
+  const upstreamUrl = new URL(upstreamRaw);
+  const isUpstreamHttps = upstreamUrl.protocol === "https:";
+  const upstreamClient = isUpstreamHttps ? https : http;
+  const upstreamPort = Number(upstreamUrl.port) || (isUpstreamHttps ? 443 : 80);
+  const upstreamBasePath = upstreamUrl.pathname.replace(/\/+$/, "");
+
+  // Relax TLS verification strictly on local loopback only.
+  const isLocalLoopback =
+    upstreamUrl.hostname === "127.0.0.1" ||
+    upstreamUrl.hostname === "localhost" ||
+    upstreamUrl.hostname === "::1";
+
+  const upstreamAgent = isUpstreamHttps
+    ? new https.Agent({ keepAlive: true, rejectUnauthorized: !isLocalLoopback })
+    : new http.Agent({ keepAlive: true });
+
+  const pairingStore = createPairingStore({
+    ttlSeconds: opts.pairTtlSeconds,
+    maxAttempts: opts.pairMaxAttempts,
+    now: opts.now,
+  });
+
+  // Periodic background expiration sweep (unref'd so shutdown is never delayed).
+  const sweepTimer = setInterval(() => {
+    pairingStore.purgeExpired();
+  }, 30000);
+  if (typeof sweepTimer.unref === "function") {
+    sweepTimer.unref();
+  }
+
+  function corsHeaders() {
+    return {
+      "Access-Control-Allow-Origin": allowOrigin,
+      "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, X-CSRF-Token",
+      "Access-Control-Expose-Headers": "Content-Type, Content-Length, Cache-Control",
+      "Access-Control-Max-Age": "600",
+    };
+  }
+
+  /**
+   * @param {http.ServerResponse} res
+   * @param {number} statusCode
+   * @param {unknown} payload
+   */
+  function sendJson(res, statusCode, payload) {
+    res.writeHead(statusCode, {
+      ...corsHeaders(),
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    res.end(JSON.stringify(payload));
+  }
+
+  /**
+   * Performs a direct JSON/HTTP request against upstream Vibepollo without logging secrets.
+   * @param {{ method: string; reqPath: string; headers?: Record<string, string>; body?: string }} reqOpts
+   * @returns {Promise<{ statusCode: number; bodyText: string }>}
+   */
+  function upstreamRequest(reqOpts) {
+    return new Promise((resolve, reject) => {
+      /** @type {Record<string, string>} */
+      const headers = {
+        Host: `${upstreamUrl.hostname}:${upstreamPort}`,
+        Accept: "application/json",
+        ...(reqOpts.headers || {}),
+      };
+      if (reqOpts.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+        headers["Content-Length"] = String(Buffer.byteLength(reqOpts.body, "utf8"));
+      }
+      const req = upstreamClient.request(
+        {
+          hostname: upstreamUrl.hostname,
+          port: upstreamPort,
+          path: `${upstreamBasePath}${reqOpts.reqPath}`,
+          method: reqOpts.method,
+          headers,
+          agent: upstreamAgent,
+          timeout: 8000,
+        },
+        (res) => {
+          /** @type {Buffer[]} */
+          const chunks = [];
+          res.on("data", (/** @type {Buffer} */ c) => chunks.push(c));
+          res.on("end", () => {
+            resolve({
+              statusCode: res.statusCode || 502,
+              bodyText: Buffer.concat(chunks).toString("utf8"),
+            });
+          });
+        }
+      );
+      req.on("timeout", () => {
+        req.destroy(new Error("Upstream Vibepollo request timed out"));
+      });
+      req.on("error", reject);
+      if (reqOpts.body !== undefined) {
+        req.write(reqOpts.body);
+      }
+      req.end();
+    });
+  }
+
+  /**
+   * Validates a Vibepollo Bearer API token live against `GET /api/apps`.
+   * @param {string} token
+   * @returns {Promise<{ ok: boolean; error?: string }>}
+   */
+  async function validateTokenAgainstVibepollo(token) {
+    const clean = typeof token === "string" ? token.trim() : "";
+    if (!clean) {
+      return { ok: false, error: "Token cannot be empty." };
+    }
+    try {
+      const res = await upstreamRequest({
+        method: "GET",
+        reqPath: "/api/apps",
+        headers: { Authorization: `Bearer ${clean}` },
+      });
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        return { ok: true };
+      }
+      if (res.statusCode === 401 || res.statusCode === 403) {
+        return { ok: false, error: "Vibepollo rejected that token (unauthorized or missing /api/apps scope)." };
+      }
+      return { ok: false, error: `Vibepollo returned HTTP ${res.statusCode} while verifying token.` };
+    } catch (_err) {
+      return { ok: false, error: "Could not reach local Vibepollo host to verify token." };
+    }
+  }
+
+  /**
+   * Mints a fresh least-privilege scoped API token from local Vibepollo using
+   * admin username/password (`Authorization: Basic` against `POST /api/token`).
+   * @param {string} username
+   * @param {string} password
+   * @returns {Promise<{ ok: boolean; token?: string; error?: string }>}
+   */
+  async function mintScopedTokenWithCredentials(username, password) {
+    if (!username || !password) {
+      return { ok: false, error: "Username and password are required." };
+    }
+    const basicAuth = "Basic " + Buffer.from(`${username}:${password}`, "utf8").toString("base64");
+    try {
+      const res = await upstreamRequest({
+        method: "POST",
+        reqPath: "/api/token",
+        headers: { Authorization: basicAuth },
+        body: JSON.stringify({ scopes: VIBEPOLLO_CLIENT_SCOPES }),
+      });
+      if (res.statusCode === 401 || res.statusCode === 403) {
+        return { ok: false, error: "Invalid Vibepollo username or password." };
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        return { ok: false, error: `Vibepollo refused token creation (HTTP ${res.statusCode}).` };
+      }
+      let parsed = null;
+      try {
+        parsed = JSON.parse(res.bodyText);
+      } catch (_err) {
+        return { ok: false, error: "Vibepollo returned a non-JSON response from /api/token." };
+      }
+      if (parsed && typeof parsed.token === "string" && parsed.token.trim()) {
+        return { ok: true, token: parsed.token.trim() };
+      }
+      return {
+        ok: false,
+        error: (parsed && typeof parsed.error === "string" && parsed.error) || "Vibepollo did not return a token.",
+      };
+    } catch (_err) {
+      return { ok: false, error: "Could not reach local Vibepollo host to mint token." };
+    }
+  }
+
+  /**
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handlePairStart(clientReq, clientRes) {
+    /** @type {import("@voidlink/core").PairStartRequest} */
+    let body = {};
+    try {
+      body = /** @type {import("@voidlink/core").PairStartRequest} */ (await readJsonBody(clientReq));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Invalid request";
+      sendJson(clientRes, 400, { ok: false, error: msg });
+      return;
+    }
+    const created = pairingStore.startSession(body);
+    const publicBaseUrl = resolveBridgePublicBaseUrl(clientReq, listenPort);
+    const urls = buildPairUrls(publicBaseUrl, created.pin);
+    const hasSavedHostToken = Boolean(loadSavedHostToken(tokenFilePath));
+
+    /** @type {import("@voidlink/core").PairStartResponse} */
+    const response = {
+      deviceCode: created.deviceCode,
+      pin: created.pin,
+      expiresIn: created.expiresIn,
+      pollIntervalMs: PAIR_POLL_INTERVAL_MS,
+      hostName,
+      verificationUrl: urls.verificationUrl,
+      verificationUrlComplete: urls.verificationUrlComplete,
+      hasSavedHostToken,
+    };
+    sendJson(clientRes, 200, response);
+  }
+
+  /**
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handlePairPoll(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body;
+    try {
+      body = await readJsonBody(clientReq);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Invalid request";
+      sendJson(clientRes, 400, { ok: false, error: msg });
+      return;
+    }
+    const result = pairingStore.pollSession(
+      body && typeof body.deviceCode === "string" ? body.deviceCode : "",
+      hostName
+    );
+    sendJson(clientRes, 200, result);
+  }
+
+  /**
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handlePairApprove(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let rawBody;
+    try {
+      rawBody = await readJsonBody(clientReq);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Invalid request";
+      /** @type {import("@voidlink/core").PairApproveResponse} */
+      const errResp = { ok: false, error: msg, errorCode: "INVALID_PIN" };
+      sendJson(clientRes, 400, errResp);
+      return;
+    }
+
+    const pin = normalizePairPin(rawBody.pin);
+    if (!pin) {
+      const guess = pairingStore.recordInvalidPinGuess();
+      /** @type {import("@voidlink/core").PairApproveResponse} */
+      const resp = guess.locked
+        ? {
+            ok: false,
+            error: "Too many failed attempts. Refresh the pairing code on your TV.",
+            errorCode: "LOCKED",
+            attemptsRemaining: 0,
+          }
+        : {
+            ok: false,
+            error: "PIN must be exactly 4 digits.",
+            errorCode: "INVALID_PIN",
+            attemptsRemaining: guess.attemptsRemaining,
+          };
+      sendJson(clientRes, guess.locked ? 429 : 400, resp);
+      return;
+    }
+
+    const session = pairingStore.findSessionByPin(pin);
+    if (!session) {
+      const guess = pairingStore.recordInvalidPinGuess();
+      /** @type {import("@voidlink/core").PairApproveResponse} */
+      const resp = guess.locked
+        ? {
+            ok: false,
+            error: "Too many failed PIN attempts. Refresh the pairing code on your TV.",
+            errorCode: "LOCKED",
+            attemptsRemaining: 0,
+          }
+        : {
+            ok: false,
+            error: "Invalid or expired PIN code.",
+            errorCode: "INVALID_PIN",
+            attemptsRemaining: guess.attemptsRemaining,
+          };
+      sendJson(clientRes, guess.locked ? 429 : 400, resp);
+      return;
+    }
+
+    if (session.status === "locked") {
+      /** @type {import("@voidlink/core").PairApproveResponse} */
+      const resp = {
+        ok: false,
+        error: "Pairing session is locked. Refresh the code on your TV.",
+        errorCode: "LOCKED",
+        attemptsRemaining: 0,
+      };
+      sendJson(clientRes, 429, resp);
+      return;
+    }
+
+    if (session.status === "approved") {
+      /** @type {import("@voidlink/core").PairApproveResponse} */
+      const resp = {
+        ok: false,
+        error: "This PIN has already been approved.",
+        errorCode: "EXPIRED",
+      };
+      sendJson(clientRes, 409, resp);
+      return;
+    }
+
+    const mode = typeof rawBody.mode === "string" ? rawBody.mode : "";
+    let resolvedToken = "";
+    let authError = "";
+
+    if (mode === "credentials") {
+      const username = typeof rawBody.username === "string" ? rawBody.username.trim() : "";
+      const password = typeof rawBody.password === "string" ? rawBody.password : "";
+      const minted = await mintScopedTokenWithCredentials(username, password);
+      if (minted.ok && minted.token) {
+        resolvedToken = minted.token;
+      } else {
+        authError = minted.error || "Vibepollo admin authentication failed.";
+      }
+    } else if (mode === "token") {
+      const candidateToken = typeof rawBody.token === "string" ? rawBody.token.trim() : "";
+      const check = await validateTokenAgainstVibepollo(candidateToken);
+      if (check.ok) {
+        resolvedToken = candidateToken;
+      } else {
+        authError = check.error || "Token validation failed.";
+      }
+    } else if (mode === "saved") {
+      const savedToken = loadSavedHostToken(tokenFilePath);
+      if (!savedToken) {
+        authError = "No saved host token configured on this PC (set VIBEPOLLO_BRIDGE_TOKEN or bridge-token.json).";
+      } else {
+        const check = await validateTokenAgainstVibepollo(savedToken);
+        if (check.ok) {
+          resolvedToken = savedToken;
+        } else {
+          authError = check.error || "Saved host token was rejected by Vibepollo.";
+        }
+      }
+    } else {
+      authError = "Unsupported approval mode. Expected 'credentials', 'token', or 'saved'.";
+    }
+
+    if (!resolvedToken) {
+      const fail = pairingStore.recordSessionAuthFailure(session);
+      /** @type {import("@voidlink/core").PairApproveResponse} */
+      const resp = fail.locked
+        ? {
+            ok: false,
+            error: "Too many failed attempts. Refresh the pairing code on your TV.",
+            errorCode: "LOCKED",
+            attemptsRemaining: 0,
+          }
+        : {
+            ok: false,
+            error: authError,
+            errorCode: "AUTH_FAILED",
+            attemptsRemaining: fail.attemptsRemaining,
+          };
+      sendJson(clientRes, fail.locked ? 429 : 401, resp);
+      return;
+    }
+
+    pairingStore.approveSession(session, resolvedToken);
+    /** @type {import("@voidlink/core").PairApproveResponse} */
+    const successResp = {
+      ok: true,
+      deviceName: session.deviceName,
+      hostName,
+    };
+    sendJson(clientRes, 200, successResp);
+  }
+
+  const server = http.createServer((clientReq, clientRes) => {
+    const remoteIp = (clientReq.socket && clientReq.socket.remoteAddress) || "";
+    const cors = corsHeaders();
+
+    // Enforce strict local/private network allowlist BEFORE touching any route or state.
+    if (!isAllowedBridgeClientIp(remoteIp)) {
+      /** @type {import("@voidlink/core").PairApproveResponse} */
+      const forbidden = {
+        ok: false,
+        error: "Forbidden: bridge access is restricted to local LAN, loopback, and Tailscale networks.",
+        errorCode: "FORBIDDEN_NETWORK",
+      };
+      sendJson(clientRes, 403, forbidden);
+      return;
+    }
+
+    // Handle CORS preflight immediately without forwarding to Vibepollo.
+    if (clientReq.method === "OPTIONS") {
+      clientRes.writeHead(204, cors);
+      clientRes.end();
+      return;
+    }
+
+    const reqUrl = new URL(clientReq.url || "/", "http://127.0.0.1");
+    const reqPath = reqUrl.pathname;
+
+    // Unauthenticated LAN discovery ping endpoint for Samsung TV "Scan LAN".
+    if (reqPath === BRIDGE_PING_PATH && clientReq.method === "GET") {
+      /** @type {import("@voidlink/core").BridgePingResponse} */
+      const payload = {
+        vibepollo: true,
+        hostname: hostName,
+        port: listenPort,
+      };
+      sendJson(clientRes, 200, payload);
+      return;
+    }
+
+    // Legacy health endpoint retained for manual curl/browser verification.
+    if (reqPath === "/bridge-health" && clientReq.method === "GET") {
+      sendJson(clientRes, 200, {
+        ok: true,
+        vibepollo: true,
+        hostname: hostName,
+        port: listenPort,
+        service: "voidlink-tizen-vibepollo-lan-bridge",
+        upstream: `${upstreamUrl.protocol}//${upstreamUrl.hostname}:${upstreamPort}`,
+        pairingSupported: true,
+      });
+      return;
+    }
+
+    // RFC 8628 Local QR-Code + 4-Digit PIN Pairing Endpoints
+    if (reqPath === PAIR_START_PATH && clientReq.method === "POST") {
+      handlePairStart(clientReq, clientRes).catch(() => {
+        if (!clientRes.headersSent) {
+          sendJson(clientRes, 500, { ok: false, error: "Internal pairing error" });
+        }
+      });
+      return;
+    }
+    if (reqPath === PAIR_POLL_PATH && clientReq.method === "POST") {
+      handlePairPoll(clientReq, clientRes).catch(() => {
+        if (!clientRes.headersSent) {
+          sendJson(clientRes, 500, { status: "expired" });
+        }
+      });
+      return;
+    }
+    if (reqPath === PAIR_APPROVE_PATH && clientReq.method === "POST") {
+      handlePairApprove(clientReq, clientRes).catch(() => {
+        if (!clientRes.headersSent) {
+          sendJson(clientRes, 500, { ok: false, error: "Internal approval error", errorCode: "AUTH_FAILED" });
+        }
+      });
+      return;
+    }
+
+    // Self-contained dark-mode mobile approval page (`GET /pair?pin=XXXX`)
+    if (reqPath === PAIR_PAGE_PATH && clientReq.method === "GET") {
+      const html = renderMobilePairPage({
+        hostName,
+        prefillPin: reqUrl.searchParams.get("pin") || "",
+        hasSavedHostToken: Boolean(loadSavedHostToken(tokenFilePath)),
+      });
+      clientRes.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none';",
+      });
+      clientRes.end(html);
+      return;
+    }
+
+    // Standard HTTP-to-HTTPS reverse proxy to local Vibepollo
+    const forwardedHeaders = { ...clientReq.headers };
+    forwardedHeaders.host = `${upstreamUrl.hostname}:${upstreamPort}`;
+    // Strip browser Origin/Referer so Vibepollo's CSRF origin allowlist does not
+    // block LAN/file:// requests; X-CSRF-Token & Authorization are still forwarded.
+    delete forwardedHeaders.origin;
+    delete forwardedHeaders.referer;
+
+    const targetPath = `${upstreamBasePath}${clientReq.url || "/"}`;
+
+    const proxyReq = upstreamClient.request(
+      {
+        hostname: upstreamUrl.hostname,
+        port: upstreamPort,
+        path: targetPath,
+        method: clientReq.method,
+        headers: forwardedHeaders,
+        agent: upstreamAgent,
+      },
+      (proxyRes) => {
+        const responseHeaders = { ...proxyRes.headers };
+        for (const key of Object.keys(responseHeaders)) {
+          if (key.toLowerCase().startsWith("access-control-")) {
+            delete responseHeaders[key];
+          }
+        }
+        Object.assign(responseHeaders, cors);
+
+        clientRes.writeHead(proxyRes.statusCode || 502, responseHeaders);
+        proxyRes.pipe(clientRes);
+      }
+    );
+
+    proxyReq.on("error", (/** @type {NodeJS.ErrnoException} */ err) => {
+      const message = `Upstream Vibepollo unreachable (${err.code || err.message})`;
+      console.error(`[bridge] ${clientReq.method} ${reqPath} -> ${message}`);
+      if (!clientRes.headersSent) {
+        sendJson(clientRes, 502, { status: false, error: message });
+      } else {
+        clientRes.end();
+      }
+    });
+
+    clientReq.on("aborted", () => {
+      proxyReq.destroy();
+    });
+
+    clientReq.pipe(proxyReq);
+  });
+
+  // Forward WebSocket upgrade tunnels cleanly to upstream Vibepollo (strict IP allowlist enforced).
+  server.on("upgrade", (req, clientSocket, head) => {
+    const remoteIp = (req.socket && req.socket.remoteAddress) || "";
+    if (!isAllowedBridgeClientIp(remoteIp)) {
+      try {
+        clientSocket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+        clientSocket.destroy();
+      } catch (_err) {}
+      return;
+    }
+
+    const targetPath = `${upstreamBasePath}${req.url || "/"}`;
+    const upstreamSocket = isUpstreamHttps
+      ? tls.connect({
+          host: upstreamUrl.hostname,
+          port: upstreamPort,
+          rejectUnauthorized: !isLocalLoopback,
+        })
+      : net.connect({
+          host: upstreamUrl.hostname,
+          port: upstreamPort,
+        });
+
+    const onError = () => {
+      try { clientSocket.destroy(); } catch (_err) {}
+      try { upstreamSocket.destroy(); } catch (_err) {}
+    };
+
+    upstreamSocket.on("error", onError);
+    clientSocket.on("error", onError);
+
+    const eventName = isUpstreamHttps ? "secureConnect" : "connect";
+    upstreamSocket.once(eventName, () => {
+      const lines = [`${req.method || "GET"} ${targetPath} HTTP/${req.httpVersion || "1.1"}`];
+      for (let i = 0; i < req.rawHeaders.length; i += 2) {
+        const name = req.rawHeaders[i];
+        const value = req.rawHeaders[i + 1];
+        const lower = name.toLowerCase();
+        if (lower === "host") {
+          lines.push(`Host: ${upstreamUrl.hostname}:${upstreamPort}`);
+        } else if (lower === "origin" || lower === "referer") {
+          continue;
+        } else {
+          lines.push(`${name}: ${value}`);
+        }
+      }
+      lines.push("", "");
+      upstreamSocket.write(lines.join("\r\n"));
+      if (head && head.length > 0) {
+        upstreamSocket.write(head);
+      }
+      upstreamSocket.pipe(clientSocket);
+      clientSocket.pipe(upstreamSocket);
+    });
+  });
+
+  server.on("close", () => {
+    clearInterval(sweepTimer);
+    pairingStore.clear();
+    upstreamAgent.destroy();
+  });
+
+  return {
+    server,
+    pairingStore,
+    listenHost,
+    listenPort,
+    upstreamUrl,
+    upstreamPort,
+    upstreamBasePath,
+    hostName,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Direct CLI Entrypoint
+// ---------------------------------------------------------------------------
+
+const isMainModule =
+  typeof process.argv[1] === "string" &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isMainModule) {
+  let instance;
+  try {
+    instance = createBridgeServer();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[bridge] Startup configuration error:`, msg);
+    process.exit(1);
+  }
+
+  const { server, listenHost, listenPort, upstreamUrl, upstreamPort, upstreamBasePath, hostName } = instance;
+
+  server.on("error", (/** @type {NodeJS.ErrnoException} */ err) => {
+    console.error(`[bridge] Failed to listen on ${listenHost}:${listenPort}:`, err.message);
+    process.exit(1);
+  });
+
+  server.listen(listenPort, listenHost, () => {
+    console.log("VoidLink Vibepollo LAN Bridge running");
+    console.log(`  Hostname : ${hostName}`);
+    console.log(`  Upstream : ${upstreamUrl.protocol}//${upstreamUrl.hostname}:${upstreamPort}${upstreamBasePath}`);
+    console.log(`  Listening: http://${listenHost}:${listenPort}`);
+    const addrs = listLanIpv4s();
+    if (addrs.length > 0) {
+      console.log("  Samsung TV LAN URLs (or click 'Scan LAN' in Add Host):");
+      for (const { name, address } of addrs) {
+        console.log(`    http://${address}:${listenPort}  (${name})`);
+      }
+    }
+    console.log(`  Ping     : http://127.0.0.1:${listenPort}${BRIDGE_PING_PATH}`);
+    console.log(`  Pair Page: http://127.0.0.1:${listenPort}${PAIR_PAGE_PATH}`);
+  });
+
+  /** @param {string} signal */
+  function shutdown(signal) {
+    console.log(`\n[bridge] Received ${signal}, shutting down...`);
+    server.close(() => {
+      process.exit(0);
+    });
+  }
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+}
