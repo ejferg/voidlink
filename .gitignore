@@ -27,4 +27,4 @@ signature1.xml
 .env
 .env.local
 bridge-token.json
-apps/lan-bridge/bridge-token.json
+apps/bridge/bridge-token.json

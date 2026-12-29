@@ -1,16 +1,16 @@
 ---
-name: lan-bridge
-description: Network boundary, secret hygiene, RFC 8628 pairing security, and standalone Windows distribution rules for @voidlink/lan-bridge.
+name: bridge
+description: Network boundary, secret hygiene, RFC 8628 pairing security, and standalone Windows distribution rules for @voidlink/bridge.
 trigger: glob
 globs:
-  - "apps/lan-bridge/**"
+  - "apps/bridge/**"
   - "bridge*/**"
   - "scripts/*bridge*"
 ---
 
-# Vibepollo LAN Bridge Security & Packaging Rules (`@voidlink/lan-bridge`)
+# Vibepollo LAN Bridge Security & Packaging Rules (`@voidlink/bridge`)
 
-Every edit inside `apps/lan-bridge/**` (and any bridge scripts/installers) MUST uphold strict LAN-only security boundaries and zero-dependency Windows portability.
+Every edit inside `apps/bridge/**` (and any bridge scripts/installers) MUST uphold strict LAN-only security boundaries and zero-dependency Windows portability.
 
 ## 1. Strict Local/Private Network Allowlist
 * Restrict **all** reverse-proxy routes, WebSocket upgrades, `/vibepollo-bridge/ping`, and `/vibepollo-bridge/pair/*` endpoints strictly to trusted local client source IPs:
@@ -33,5 +33,5 @@ Every edit inside `apps/lan-bridge/**` (and any bridge scripts/installers) MUST 
 * Enforce **single-use atomic deletion**: the moment a client claims an approved token via `/pair/poll`, delete the session entry immediately so the token can never be replayed or read twice.
 
 ## 4. Standalone Zero-Dependency Windows Distribution
-* Keep runtime code in `apps/lan-bridge/vibepollo-lan-bridge.mjs` dependent **exclusively** on built-in Node.js modules (`node:http`, `node:https`, `node:net`, `node:os`, `node:tls`, `node:crypto`). Reference `@voidlink/core` types via TypeScript/JSDoc so `pnpm typecheck` verifies protocol parity without adding runtime `node_modules` requirements on Windows.
-* Keep `pnpm --filter @voidlink/lan-bridge build` emitting a self-contained `apps/lan-bridge/dist/` folder (`vibepollo-lan-bridge.mjs`, `install-windows-lan-bridge.ps1`, `uninstall-windows-lan-bridge.ps1`) that can be copied straight to the Windows PC without cloning the monorepo.
+* Keep runtime code in `apps/bridge/vibepollo-lan-bridge.mjs` dependent **exclusively** on built-in Node.js modules (`node:http`, `node:https`, `node:net`, `node:os`, `node:tls`, `node:crypto`). Reference `@voidlink/core` types via TypeScript/JSDoc so `pnpm typecheck` verifies protocol parity without adding runtime `node_modules` requirements on Windows.
+* Keep `pnpm --filter @voidlink/bridge build` emitting a self-contained `apps/bridge/dist/` folder (`vibepollo-lan-bridge.mjs`, `install-windows-lan-bridge.ps1`, `uninstall-windows-lan-bridge.ps1`) that can be copied straight to the Windows PC without cloning the monorepo.

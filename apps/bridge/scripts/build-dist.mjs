@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Produces a standalone, zero-dependency Windows distribution folder at
- * `apps/lan-bridge/dist/` that can be copied straight onto a Windows Vibepollo PC
+ * `apps/bridge/dist/` that can be copied straight onto a Windows Vibepollo PC
  * without needing pnpm, node_modules, or the rest of the monorepo.
  */
 

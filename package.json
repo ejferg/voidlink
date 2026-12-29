@@ -8,15 +8,15 @@
   "scripts": {
     "dev": "pnpm --filter @voidlink/tizen dev",
     "dev:tizen": "pnpm --filter @voidlink/tizen dev",
-    "dev:bridge": "pnpm --filter @voidlink/lan-bridge dev",
+    "dev:bridge": "pnpm --filter @voidlink/bridge dev",
     "typecheck": "pnpm -r typecheck",
-    "build": "pnpm --filter @voidlink/core build && pnpm --filter @voidlink/tizen build && pnpm --filter @voidlink/lan-bridge build",
+    "build": "pnpm --filter @voidlink/core build && pnpm --filter @voidlink/tizen build && pnpm --filter @voidlink/bridge build",
     "build:wgt": "pnpm --filter @voidlink/tizen build:wgt",
     "deploy:tv": "bash scripts/deploy-tvs.sh",
     "deploy:wgt": "bash scripts/deploy-wgt.sh",
     "ship:tv": "pnpm build:wgt && pnpm deploy:tv",
     "ship": "pnpm ship:tv",
-    "bridge": "pnpm --filter @voidlink/lan-bridge start"
+    "bridge": "pnpm --filter @voidlink/bridge start"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",

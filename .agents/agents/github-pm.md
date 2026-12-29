@@ -14,7 +14,7 @@ You are the product, triage, and release-tracking specialist for **`ejferg/voidl
 
 ## Standard Monorepo Label Taxonomy
 Ensure these labels exist in `ejferg/voidlink` (`gh label list --repo ejferg/voidlink`) and create any missing ones with clean colors/descriptions:
-* **Targets:** `target:tizen`, `target:lan-bridge`, `target:core`, `target:android-tv`
+* **Targets:** `target:tizen`, `target:bridge`, `target:core`, `target:android-tv`
 * **Types:** `type:feature`, `type:bug`, `type:chore`
 
 ## Core Workflows
@@ -31,7 +31,7 @@ When turning a rough feature request or architectural plan into GitHub Issue(s):
 1. Break multi-package work into clear, reviewable issues with:
    * **Suggested Branch:** Explicit branch name following `<prefix>/<id>-<short-kebab-desc>` (2–4 lowercase words, max ~25 chars — e.g., ``Suggested Branch: `feature/4-tizen-qr-modal` ``; update the issue body with the assigned issue number right after creation if needed).
    * **Context / Goal** (1–2 sentences)
-   * **Scope & Affected Packages** (`@voidlink/core`, `@voidlink/tizen`, `@voidlink/lan-bridge`)
+   * **Scope & Affected Packages** (`@voidlink/core`, `@voidlink/tizen`, `@voidlink/bridge`)
    * **Acceptance Criteria** (`- [ ] ...` testable checkboxes, including TV verification steps when UI/WebRTC changes are involved)
    * **Guardrails / Non-Goals** (e.g., `chrome80` safety, RFC1918 LAN allowlist)
 2. Create via `gh issue create --repo ejferg/voidlink --title "<title>" --label "target:...,type:..." --body "..."`.

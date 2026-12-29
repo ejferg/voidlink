@@ -1,7 +1,7 @@
 /**
  * RFC 8628-inspired Local QR-Code + 4-Digit PIN TV Pairing contracts,
  * constants, and pure validation/URL helpers shared across @voidlink/core,
- * @voidlink/lan-bridge, and @voidlink/tizen.
+ * @voidlink/bridge, and @voidlink/tizen.
  *
  * Strictly pure TypeScript / ES2020 (chrome80-safe), zero DOM or Node globals.
  */
