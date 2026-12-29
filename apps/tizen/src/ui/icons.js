@@ -118,6 +118,13 @@ export const ICON_PATHS = {
     '<circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"></circle>',
   "chevron-down":
     '<polyline points="6 9 12 15 18 9"></polyline>',
+  "qr-code":
+    '<rect x="3" y="3" width="6" height="6" rx="1"></rect>' +
+    '<rect x="15" y="3" width="6" height="6" rx="1"></rect>' +
+    '<rect x="3" y="15" width="6" height="6" rx="1"></rect>' +
+    '<path d="M15 15h2v2h-2z"></path>' +
+    '<path d="M19 15h2v6h-6v-2"></path>' +
+    '<path d="M15 19h2"></path>',
   check:
     '<polyline points="20 6 9 17 4 12"></polyline>',
   "sliders-h":

@@ -1726,7 +1726,14 @@ html.is-tizen .app-card[data-focused="true"] {
   color: #6df0a2;
 }
 
-.host-scan-lan-btn {
+.host-url-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.host-scan-lan-btn,
+.host-pair-qr-btn {
   height: 34px;
   padding: 0 14px;
   font-size: 13px;
@@ -1737,8 +1744,16 @@ html.is-tizen .app-card[data-focused="true"] {
 
 .host-scan-lan-btn:hover,
 .host-scan-lan-btn:focus,
-.host-scan-lan-btn.gamepad-focus {
+.host-scan-lan-btn.gamepad-focus,
+.host-scan-lan-btn.is-focused,
+.host-scan-lan-btn[data-focused="true"],
+.host-pair-qr-btn:hover,
+.host-pair-qr-btn:focus,
+.host-pair-qr-btn.gamepad-focus,
+.host-pair-qr-btn.is-focused,
+.host-pair-qr-btn[data-focused="true"] {
   background: var(--accent);
+  border-color: #ffffff;
   color: #ffffff;
 }
 
@@ -2089,4 +2104,168 @@ html.is-tizen .app-card[data-focused="true"] {
   font-size: 17px;
   font-weight: 800;
   z-index: 80;
+}
+
+/* RFC 8628 LAN Bridge SVG QR Code + 4-Digit PIN Pairing Modal */
+.bridge-pair-panel {
+  width: min(820px, 92vw);
+  padding: 30px 32px;
+}
+
+.bridge-pair-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.bridge-pair-eyebrow {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--accent-hover);
+}
+
+.bridge-pair-header h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.bridge-pair-countdown {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #11141c;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  color: #dbe4f5;
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bridge-pair-countdown.is-low {
+  background: rgba(255, 179, 56, 0.16);
+  border-color: rgba(255, 179, 56, 0.5);
+  color: #ffd07a;
+}
+
+.bridge-pair-countdown.is-expired {
+  background: rgba(255, 79, 94, 0.18);
+  border-color: rgba(255, 79, 94, 0.55);
+  color: #ff9ba2;
+}
+
+.bridge-pair-body {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin-bottom: 24px;
+}
+
+.bridge-pair-qr-card {
+  flex-shrink: 0;
+  width: 256px;
+  height: 256px;
+  padding: 12px;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bridge-pair-qr-slot {
+  width: 232px;
+  height: 232px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bridge-pair-qr-slot svg {
+  display: block;
+  width: 232px;
+  height: 232px;
+}
+
+.bridge-pair-qr-loading {
+  color: #2c3344;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  padding: 16px;
+}
+
+.bridge-pair-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bridge-pair-step {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.bridge-pair-url {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #111319;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #8cb7ff;
+  font-size: 16px;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.bridge-pair-pin {
+  padding: 16px 20px;
+  border-radius: 18px;
+  background: #111319;
+  border: 2px solid rgba(56, 122, 255, 0.45);
+  color: #ffffff;
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bridge-pair-status {
+  margin: 4px 0 0;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(56, 122, 255, 0.12);
+  border: 1px solid rgba(56, 122, 255, 0.3);
+  color: #cfe0ff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.bridge-pair-status.is-error {
+  background: rgba(255, 79, 94, 0.16);
+  border-color: rgba(255, 79, 94, 0.5);
+  color: #ffa2a9;
+}
+
+.bridge-pair-status.is-success {
+  background: rgba(43, 213, 118, 0.15);
+  border-color: rgba(43, 213, 118, 0.5);
+  color: #8bf0b6;
+}
+
+.bridge-pair-actions {
+  justify-content: flex-end;
+  gap: 12px;
 }

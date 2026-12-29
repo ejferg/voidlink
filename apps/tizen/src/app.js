@@ -31,6 +31,7 @@ import {
   createGamepadVisualOverlay,
   createPcToolbox,
   createPickerController,
+  createQrPairModal,
   createRadialMenu,
   createRemapperModal,
   createVoidLinkToolbox,
@@ -256,6 +257,7 @@ function createApp() {
   const hostUrlGroup = document.getElementById("host-url-group");
   const hostUrlInput = document.getElementById("host-url-input");
   const hostScanLanBtn = document.getElementById("host-scan-lan-btn");
+  const hostPairQrBtn = document.getElementById("host-pair-qr-btn");
   const hostScanStatus = document.getElementById("host-scan-status");
   const hostTokenGroup = document.getElementById("host-token-group");
   const hostTokenInput = document.getElementById("host-token-input");
@@ -283,10 +285,11 @@ function createApp() {
   const displayLockCancelBtn = document.getElementById("display-lock-cancel-btn");
   const displayLockRestartBtn = document.getElementById("display-lock-restart-btn");
 
-  // Pair Modal
+  // Pair Modals (WS Gateway + RFC 8628 LAN Bridge QR/PIN)
   const pairModal = document.getElementById("gateway-pair-dialog");
   const pairPinDisplay = document.getElementById("pair-pin-display");
   const pairModalCancel = document.getElementById("gateway-pair-cancel");
+  const bridgePairModalEl = document.getElementById("bridge-pair-dialog");
 
   // Exit Confirmation Modal (Root Home Back / B)
   const exitAppModal = document.getElementById("exit-app-dialog");
@@ -318,6 +321,7 @@ function createApp() {
   let lanScanGeneration = 0;
   let lanScanRunning = false;
   let hostEditorBackend = BACKENDS.VIBEPOLLO_NATIVE;
+  let manualTokenFallbackUrl = "";
   let activeHostMenuId = null;
   let lastInnerBackAt = 0;
   let exitModalReturnFocus = null;
@@ -407,6 +411,7 @@ function createApp() {
       pcToolbox.isOpen() ||
       !softKbModal.hidden ||
       remapperModal.isOpen() ||
+      qrPairModal.isOpen() ||
       !hostModal.hidden ||
       !displayLockModal.hidden ||
       !conflictModal.hidden ||
@@ -414,6 +419,67 @@ function createApp() {
       Boolean(exitAppModal && !exitAppModal.hidden)
     );
   }
+
+  function normalizeTypedBridgeUrl(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return "";
+    if (trimmed.indexOf("/") === 0 || /^https?:\/\//i.test(trimmed)) {
+      return trimmed.replace(/\/+$/, "");
+    }
+    // Allow typing a bare LAN IPv4 (e.g. "10.0.0.15" or "10.0.0.15:47991")
+    if (/^\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?$/.test(trimmed)) {
+      return trimmed.indexOf(":") !== -1
+        ? "http://" + trimmed
+        : "http://" + trimmed + ":47991";
+    }
+    return trimmed;
+  }
+
+  const qrPairModal = createQrPairModal({
+    rootEl: bridgePairModalEl,
+    isTizen: IS_TIZEN_TV,
+    onApproved: function (result) {
+      const displayName =
+        (hostNameInput && hostNameInput.value.trim()) ||
+        (result && result.hostName) ||
+        "Vibepollo PC";
+      const baseUrl =
+        (result && result.baseUrl) || normalizeTypedBridgeUrl(hostUrlInput ? hostUrlInput.value : "");
+      const saved = hostStore.upsert({
+        id: editingHostId || undefined,
+        backend: BACKENDS.VIBEPOLLO_NATIVE,
+        name: displayName,
+        baseUrl: baseUrl,
+        apiToken: result.token,
+      });
+      if (activeHost && activeHost.id === saved.id) {
+        activeHost = saved;
+      }
+      closeHostEditor();
+      renderHosts();
+      showToast("Host Paired", saved.name + " paired and saved!", false);
+      const firstCardBtn = gatewayGrid && gatewayGrid.querySelector("button");
+      focusElementWithRing(firstCardBtn || topAddHostBtn || settingsButton);
+    },
+    onManualFallback: function (reason) {
+      manualTokenFallbackUrl = normalizeTypedBridgeUrl(hostUrlInput ? hostUrlInput.value : "");
+      if (reason && hostScanStatus) {
+        hostScanStatus.textContent = reason;
+        hostScanStatus.hidden = false;
+      }
+      if (reason) {
+        showToast("Manual Token Entry", reason, false);
+      }
+      if (!hostModal.hidden && hostTokenInput) {
+        focusElementWithRing(hostTokenInput);
+      }
+    },
+    onCancel: function () {
+      if (!hostModal.hidden) {
+        focusElementWithRing(hostPairQrBtn || hostTokenInput || hostModalCancel);
+      }
+    },
+  });
 
   function openExitModal() {
     if (!exitAppModal || !exitAppModal.hidden) return;
@@ -800,6 +866,11 @@ function createApp() {
       closeConflictModal();
       return;
     }
+    if (qrPairModal.isOpen()) {
+      lastInnerBackAt = Date.now();
+      qrPairModal.close(true);
+      return;
+    }
     if (!hostModal.hidden) {
       lastInnerBackAt = Date.now();
       closeHostEditor();
@@ -1067,6 +1138,7 @@ function createApp() {
     quickDrawer.close();
     pcToolbox.close();
     closeSoftKeyboard();
+    qrPairModal.close(false);
     if (exitAppModal) {
       exitAppModal.hidden = true;
     }
@@ -1282,6 +1354,7 @@ function createApp() {
       hostScanStatus.textContent = "";
       hostScanStatus.hidden = true;
     }
+    manualTokenFallbackUrl = "";
     updateHostModalVisibility();
     hostModal.hidden = false;
     focusElementWithRing(hostNameInput);
@@ -1290,12 +1363,33 @@ function createApp() {
   function closeHostEditor() {
     lanScanGeneration += 1;
     lanScanRunning = false;
+    qrPairModal.close(false);
+    manualTokenFallbackUrl = "";
     if (hostScanLanBtn) hostScanLanBtn.disabled = false;
     if (hostScanStatus) hostScanStatus.hidden = true;
     hostModal.hidden = true;
     editingHostId = null;
     editingHostExistingToken = "";
     editingTokenCleared = false;
+  }
+
+  function startBridgeQrPairing(overrideUrl, overrideName) {
+    const rawUrl = overrideUrl !== undefined ? overrideUrl : hostUrlInput ? hostUrlInput.value : "";
+    const normalizedUrl = normalizeTypedBridgeUrl(rawUrl);
+    if (!normalizedUrl) {
+      hostModalError.textContent = "Enter a Vibepollo LAN Bridge URL (e.g. http://10.0.0.x:47991) or click Scan LAN first.";
+      hostModalError.hidden = false;
+      focusElementWithRing(hostUrlInput);
+      return;
+    }
+    hostModalError.hidden = true;
+    if (hostUrlInput) {
+      hostUrlInput.value = normalizedUrl;
+    }
+    const nameHint =
+      (overrideName !== undefined ? overrideName : hostNameInput ? hostNameInput.value : "").trim() ||
+      "Vibepollo PC";
+    qrPairModal.open(normalizedUrl, nameHint);
   }
 
   async function runLanBridgeScan() {
@@ -1328,12 +1422,21 @@ function createApp() {
         updateHostModalVisibility();
         hostNameInput.value = found.hostname || "Vibepollo PC";
         hostUrlInput.value = found.baseUrl;
+        manualTokenFallbackUrl = "";
         if (hostScanStatus) {
           hostScanStatus.textContent =
             "Found " + found.hostname + " at " + found.baseUrl + "!";
         }
         showToast("LAN Bridge Found", found.hostname + " (" + found.baseUrl + ")", false);
-        focusElementWithRing(hostTokenInput);
+        const alreadyHasToken = Boolean(
+          (hostTokenInput && hostTokenInput.value.trim()) ||
+            (editingHostExistingToken && !editingTokenCleared)
+        );
+        if (!alreadyHasToken) {
+          startBridgeQrPairing(found.baseUrl, found.hostname);
+        } else {
+          focusElementWithRing(hostTokenInput);
+        }
       } else if (hostScanStatus) {
         hostScanStatus.textContent =
           "No LAN bridge found on port 47991. Make sure vibepollo-lan-bridge is running on your Windows PC.";
@@ -1356,13 +1459,14 @@ function createApp() {
     let candidate;
     let shouldClearToken = false;
     if (backend === BACKENDS.VIBEPOLLO_NATIVE) {
-      const baseUrl = hostUrlInput.value.trim();
+      const baseUrl = normalizeTypedBridgeUrl(hostUrlInput.value);
       if (!baseUrl) {
         hostModalError.textContent =
-          "Enter a Vibepollo URL (e.g. /vibepollo-api, http://192.168.1.x:47991, or https://host:47990).";
+          "Enter a Vibepollo URL (e.g. /vibepollo-api, http://10.0.0.x:47991, or https://host:47990).";
         hostModalError.hidden = false;
         return;
       }
+      hostUrlInput.value = baseUrl;
       const typedToken = hostTokenInput.value.trim();
       const existingRecord = editingHostId ? hostStore.find(editingHostId) : null;
       const existingToken =
@@ -1372,6 +1476,14 @@ function createApp() {
         : editingTokenCleared
           ? ""
           : existingToken;
+      // Auto-trigger QR + 4-digit PIN pairing when a LAN bridge IP/URL is entered
+      // with no token yet (unless the user already opted into manual fallback for this URL).
+      const looksLikeLanBridge =
+        /:47991\b/.test(baseUrl) || baseUrl === "/vibepollo-api";
+      if (!nextToken && !editingTokenCleared && looksLikeLanBridge && manualTokenFallbackUrl !== baseUrl) {
+        startBridgeQrPairing(baseUrl, name);
+        return;
+      }
       shouldClearToken = Boolean(editingTokenCleared && !typedToken);
       candidate = {
         id: editingHostId || undefined,
@@ -2023,6 +2135,7 @@ function createApp() {
     quickDrawer.close();
     pcToolbox.close();
     closeSoftKeyboard();
+    qrPairModal.close(false);
     remapperModal.close();
     picker.close(false);
     gamepadOverlay.setStreaming(false);
@@ -2077,6 +2190,12 @@ function createApp() {
   }
   if (hostScanLanBtn) {
     hostScanLanBtn.addEventListener("click", runLanBridgeScan);
+  }
+  if (hostPairQrBtn) {
+    hostPairQrBtn.addEventListener("click", function () {
+      manualTokenFallbackUrl = "";
+      startBridgeQrPairing();
+    });
   }
   if (hostClearTokenBtn) {
     hostClearTokenBtn.addEventListener("click", function () {
