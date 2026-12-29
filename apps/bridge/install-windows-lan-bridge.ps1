@@ -6,15 +6,16 @@
   Tailscale Windows Defender Firewall rule on TCP 47991.
 
 .DESCRIPTION
-  Run from an elevated (Administrator) PowerShell prompt on your Windows Vibepollo PC:
+  Run from an elevated (Administrator) PowerShell prompt on your Windows Vibepollo PC
+  (or invoked automatically by VoidLink-Bridge-Setup-x64.exe):
     powershell -ExecutionPolicy Bypass -File .\install-windows-lan-bridge.ps1
 
   - Automatically detects `VoidLink-Bridge-Windows-x64.exe` next to this script
     for a true zero-Node installation (falls back to `node.exe` +
     `vibepollo-lan-bridge.mjs` only if `-UseNode` is specified or no `.exe` is present).
-  - Installs binaries into `$env:ProgramFiles\VoidLink-Bridge` and config/logs
-    into `$env:ProgramData\VoidLink-Bridge` (with restricted SYSTEM/Admin ACLs on
-    optional `bridge-token.json`).
+  - Safe for in-place execution when files are already extracted directly into
+    `$InstallDir` (e.g. via Inno Setup `{app}`): skips self-copy when source and
+    destination resolve to the same full path.
   - Compiles a tiny inline .NET `ServiceBase` supervisor (`VoidLinkBridgeService.exe`)
     via built-in Windows PowerShell `Add-Type` so `VoidLinkBridge` runs natively
     under Windows SCM (`services.msc`) before user login with 10s crash recovery.
@@ -39,11 +40,45 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
   exit 1
 }
 
+function Copy-FileIfDistinct {
+  param(
+    [Parameter(Mandatory = $true)][string]$Source,
+    [Parameter(Mandatory = $true)][string]$Destination
+  )
+  $srcFull = [System.IO.Path]::GetFullPath($Source).TrimEnd('\')
+  $dstFull = [System.IO.Path]::GetFullPath($Destination).TrimEnd('\')
+  if ($srcFull.Equals($dstFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+    return
+  }
+  Copy-Item -Path $Source -Destination $Destination -Force
+}
+
+function Stop-LingeringBridgeProcesses {
+  param([string]$TargetDir)
+  $normalizedDir = [System.IO.Path]::GetFullPath($TargetDir).TrimEnd('\')
+  foreach ($procName in @("VoidLinkBridgeService", "VoidLink-Bridge-Windows-x64")) {
+    $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
+    foreach ($p in $procs) {
+      try {
+        $pPath = $p.Path
+        if (-not $pPath -or $pPath.StartsWith($normalizedDir, [System.StringComparison]::OrdinalIgnoreCase)) {
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        }
+      } catch {
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+      }
+    }
+  }
+}
+
 $ServiceName = "VoidLinkBridge"
 $ServiceDisplayName = "VoidLink Vibepollo Bridge"
 $LegacyTaskName = "VoidLinkVibepolloLanBridge"
 $FirewallRuleName = "VoidLink-Bridge (TCP-In $Port)"
 $LegacyFirewallRuleName = "VoidLink-Tizen Vibepollo LAN Bridge (TCP $Port)"
+
+$InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+$DataDir = [System.IO.Path]::GetFullPath($DataDir).TrimEnd('\')
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SourceExe = Join-Path $ScriptDir "VoidLink-Bridge-Windows-x64.exe"
@@ -58,7 +93,7 @@ if (-not $UseStandaloneExe) {
   }
   $NodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
   if (-not $NodeCmd) {
-    Write-Error "VoidLink-Bridge-Windows-x64.exe was not found and node.exe is not on PATH. Download the standalone .exe release or install Node.js 20+."
+    Write-Error "VoidLink-Bridge-Windows-x64.exe was not found and node.exe is not on PATH. Download VoidLink-Bridge-Setup-x64.exe or install Node.js 20+."
     exit 1
   }
   $NodePath = $NodeCmd.Source
@@ -70,13 +105,17 @@ Write-Host "  InstallDir : $InstallDir"
 Write-Host "  DataDir    : $DataDir"
 Write-Host "  Port       : TCP $Port -> $UpstreamTarget"
 
-# 1. Stop any existing service or legacy scheduled task before updating binaries
+# 1. Stop any existing service or legacy scheduled task and release file handles before updating binaries
 $existingSvc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($existingSvc) {
   if ($existingSvc.Status -ne "Stopped") {
     Write-Host "  Stopping existing $ServiceName service..." -ForegroundColor Yellow
     Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
-    $existingSvc.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(15))
+    try {
+      $existingSvc.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(15))
+    } catch {
+      Write-Warning "Timed out waiting for $ServiceName to stop; terminating lingering bridge processes..."
+    }
   }
 }
 
@@ -87,7 +126,10 @@ if ($legacyTask) {
   Unregister-ScheduledTask -TaskName $LegacyTaskName -Confirm:$false
 }
 
-# 2. Prepare directories and copy binaries/scripts
+Stop-LingeringBridgeProcesses -TargetDir $InstallDir
+Start-Sleep -Milliseconds 500
+
+# 2. Prepare directories and copy binaries/scripts (skipping self-copy when already in InstallDir)
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
 
@@ -96,20 +138,20 @@ $LogFilePath = Join-Path $DataDir "bridge.log"
 
 if ($UseStandaloneExe) {
   $TargetExe = Join-Path $InstallDir "VoidLink-Bridge-Windows-x64.exe"
-  Copy-Item -Path $SourceExe -Destination $TargetExe -Force
+  Copy-FileIfDistinct -Source $SourceExe -Destination $TargetExe
   $ChildExecutable = $TargetExe
   $ChildArguments = ""
 } else {
   $TargetMjs = Join-Path $InstallDir "vibepollo-lan-bridge.mjs"
-  Copy-Item -Path $SourceMjs -Destination $TargetMjs -Force
+  Copy-FileIfDistinct -Source $SourceMjs -Destination $TargetMjs
   $ChildExecutable = $NodePath
   $ChildArguments = "`"$TargetMjs`""
 }
 
-# Copy uninstall helper into InstallDir for convenience
+# Copy uninstall helper into InstallDir for convenience (skipping self-copy)
 $SourceUninstall = Join-Path $ScriptDir "uninstall-windows-lan-bridge.ps1"
 if (Test-Path $SourceUninstall) {
-  Copy-Item -Path $SourceUninstall -Destination (Join-Path $InstallDir "uninstall-windows-lan-bridge.ps1") -Force
+  Copy-FileIfDistinct -Source $SourceUninstall -Destination (Join-Path $InstallDir "uninstall-windows-lan-bridge.ps1")
 }
 
 # Configure optional bridge-token.json with strict SYSTEM + Administrators ACLs
@@ -117,7 +159,7 @@ if (-not [string]::IsNullOrWhiteSpace($BridgeToken)) {
   $tokenJson = (@{ token = $BridgeToken.Trim() } | ConvertTo-Json -Compress)
   [System.IO.File]::WriteAllText($TokenFilePath, $tokenJson, (New-Object System.Text.UTF8Encoding($false)))
 } elseif ((Test-Path $SourceToken) -and (-not (Test-Path $TokenFilePath))) {
-  Copy-Item -Path $SourceToken -Destination $TokenFilePath -Force
+  Copy-FileIfDistinct -Source $SourceToken -Destination $TokenFilePath
 }
 
 if (Test-Path $TokenFilePath) {
@@ -400,7 +442,7 @@ New-NetFirewallRule `
 
 # 5. Verify live health endpoint
 $ping = $null
-for ($attempt = 1; $attempt -le 6; $attempt++) {
+for ($attempt = 1; $attempt -le 10; $attempt++) {
   Start-Sleep -Seconds 1
   try {
     $ping = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/vibepollo-bridge/ping" -TimeoutSec 3
@@ -425,5 +467,5 @@ if ($ping -and $ping.vibepollo -eq $true) {
   }
   Write-Host "`nTip: On your Samsung TV, open VoidLink -> Add Host -> Scan LAN to pair via QR code or 4-digit PIN." -ForegroundColor Cyan
 } else {
-  Write-Warning "Service installed, but http://127.0.0.1:$Port/vibepollo-bridge/ping did not respond within 6s. Inspect $LogFilePath or services.msc -> $ServiceName."
+  Write-Warning "Service installed, but http://127.0.0.1:$Port/vibepollo-bridge/ping did not respond within 10s. Inspect $LogFilePath or services.msc -> $ServiceName."
 }

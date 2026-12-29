@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "build:cjs": "node scripts/build-cjs.mjs",
     "build:exe": "node scripts/build-exe.mjs",
+    "build:installer": "node scripts/build-installer.mjs",
     "build": "node scripts/build-cjs.mjs && node scripts/build-dist.mjs"
   },
   "dependencies": {

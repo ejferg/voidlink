@@ -2,12 +2,17 @@
 <#
 .SYNOPSIS
   Cleanly uninstalls the VoidLink Vibepollo Bridge Windows Service (`VoidLinkBridge`),
-  any legacy Scheduled Task, Windows Defender Firewall rules, and installed binaries.
+  any legacy Scheduled Task, Windows Defender Firewall rules, and (unless `-KeepFiles`
+  is specified) installed binaries.
 
 .DESCRIPTION
   Run from an elevated (Administrator) PowerShell prompt:
     powershell -ExecutionPolicy Bypass -File .\uninstall-windows-lan-bridge.ps1
     powershell -ExecutionPolicy Bypass -File .\uninstall-windows-lan-bridge.ps1 -PurgeData
+
+  When invoked by Inno Setup's `[UninstallRun]` with `-KeepFiles`, stops and removes
+  the service, Scheduled Task fallback, and Firewall rules while letting Inno Setup
+  handle removing `{app}` and `VoidLinkBridgeService.exe`.
 #>
 
 [CmdletBinding()]
@@ -15,6 +20,7 @@ param(
   [int]$Port = 47991,
   [string]$InstallDir = "$env:ProgramFiles\VoidLink-Bridge",
   [string]$DataDir = "$env:ProgramData\VoidLink-Bridge",
+  [switch]$KeepFiles,
   [switch]$PurgeData
 )
 
@@ -31,17 +37,41 @@ $LegacyTaskName = "VoidLinkVibepolloLanBridge"
 $FirewallRuleName = "VoidLink-Bridge (TCP-In $Port)"
 $LegacyFirewallRuleName = "VoidLink-Tizen Vibepollo LAN Bridge (TCP $Port)"
 
+$InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+
 # 1. Stop & remove Windows Service
 $existingSvc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($existingSvc) {
   if ($existingSvc.Status -ne "Stopped") {
     Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
-    $existingSvc.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(15))
+    try {
+      $existingSvc.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(15))
+    } catch {}
   }
   & sc.exe delete $ServiceName | Out-Null
+  # Give Windows SCM a moment to mark the service removed and release binary handles
+  for ($i = 0; $i -lt 10; $i++) {
+    Start-Sleep -Milliseconds 300
+    if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) { break }
+  }
   Write-Host "Removed Windows Service: $ServiceName" -ForegroundColor Green
 } else {
   Write-Host "Windows Service not found (already removed): $ServiceName" -ForegroundColor Yellow
+}
+
+# Terminate any lingering bridge processes in InstallDir so Inno Setup can delete files cleanly
+foreach ($procName in @("VoidLinkBridgeService", "VoidLink-Bridge-Windows-x64")) {
+  $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
+  foreach ($p in $procs) {
+    try {
+      $pPath = $p.Path
+      if (-not $pPath -or $pPath.StartsWith($InstallDir, [System.StringComparison]::OrdinalIgnoreCase)) {
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+      }
+    } catch {
+      Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+    }
+  }
 }
 
 # 2. Remove legacy Scheduled Task if present
@@ -61,11 +91,15 @@ foreach ($ruleName in @($FirewallRuleName, $LegacyFirewallRuleName)) {
   }
 }
 
-# 4. Remove installed binaries
-if (Test-Path $InstallDir) {
-  Start-Sleep -Seconds 1
-  Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
-  Write-Host "Removed install directory: $InstallDir" -ForegroundColor Green
+# 4. Remove installed binaries unless Inno Setup is handling `{app}` removal (`-KeepFiles`)
+if (-not $KeepFiles) {
+  if (Test-Path $InstallDir) {
+    Start-Sleep -Seconds 1
+    Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "Removed install directory: $InstallDir" -ForegroundColor Green
+  }
+} else {
+  Write-Host "Kept install directory files (-KeepFiles active for Inno Setup uninstaller)." -ForegroundColor Gray
 }
 
 if ($PurgeData -and (Test-Path $DataDir)) {

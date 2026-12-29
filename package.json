@@ -13,6 +13,7 @@
     "typecheck": "pnpm -r typecheck",
     "build": "pnpm --filter @voidlink/core build && pnpm --filter @voidlink/tizen build && pnpm --filter @voidlink/bridge build",
     "build:bridge:exe": "pnpm --filter @voidlink/bridge build:exe",
+    "build:bridge:installer": "pnpm --filter @voidlink/bridge build:installer",
     "build:wgt": "pnpm --filter @voidlink/tizen build:wgt",
     "deploy:tv": "bash scripts/deploy-tvs.sh",
     "deploy:wgt": "bash scripts/deploy-wgt.sh",
