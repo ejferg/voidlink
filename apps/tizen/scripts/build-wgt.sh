@@ -37,6 +37,16 @@ if ! grep -q '<access origin="\*" subdomains="true"/>' "$DIST_DIR/config.xml"; t
   exit 1
 fi
 
+if ! grep -q 'http://developer.samsung.com/privilege/network.public' "$DIST_DIR/config.xml"; then
+  echo "ERROR: dist/config.xml is missing Samsung Product API privilege http://developer.samsung.com/privilege/network.public" >&2
+  exit 1
+fi
+
+if ! grep -Fq 'src="$WEBAPIS/webapis/webapis.js"' "$DIST_DIR/index.html"; then
+  echo "ERROR: dist/index.html is missing literal src=\"\$WEBAPIS/webapis/webapis.js\"" >&2
+  exit 1
+fi
+
 if grep -q 'type="module"' "$DIST_DIR/index.html"; then
   echo "ERROR: dist/index.html still contains type=\"module\" (unsafe for Tizen file:// origins)" >&2
   exit 1

@@ -43,6 +43,10 @@ function tizenCompatPlugin(): Plugin {
           .replace(
             /(<link\b[^>]*?)\s+crossorigin(?:\s*=\s*"[^"]*")?([^>]*>)/g,
             "$1$2"
+          )
+          .replace(
+            /src="(?:\.\/)?\$WEBAPIS\/webapis\/webapis\.js"/g,
+            'src="$WEBAPIS/webapis/webapis.js"'
           );
       },
     },

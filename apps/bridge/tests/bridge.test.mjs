@@ -119,6 +119,27 @@ describe("@voidlink/bridge security & upstream TLS policy", () => {
       assert.equal(llRes.status, 403);
       assert.equal(llRes.json.errorCode, "FORBIDDEN_NETWORK");
 
+      // Verify CORS Access-Control-Allow-Origin: * for file:// and Origin: null (packaged Tizen .wgt)
+      for (const origin of ["null", "file://"]) {
+        const pingRes = await invokeHttp(bridge.server, {
+          method: "GET",
+          url: BRIDGE_PING_PATH,
+          remoteAddress: "::ffff:10.0.0.50",
+          headers: { origin },
+        });
+        assert.equal(pingRes.status, 200);
+        assert.equal(pingRes.headers["Access-Control-Allow-Origin"], "*");
+
+        const optRes = await invokeHttp(bridge.server, {
+          method: "OPTIONS",
+          url: PAIR_START_PATH,
+          remoteAddress: "::ffff:10.0.0.50",
+          headers: { origin },
+        });
+        assert.equal(optRes.status, 204);
+        assert.equal(optRes.headers["Access-Control-Allow-Origin"], "*");
+      }
+
       assert.equal(isAllowedBridgeClientIp("100.105.175.6"), true);
     } finally {
       bridge.server.close();

@@ -1333,9 +1333,9 @@ function createApp() {
     } else {
       hostEditorBackend = BACKENDS.VIBEPOLLO_NATIVE;
       hostNameInput.value = hasDevProxy ? "Vibepollo (Tailscale Proxy)" : "Vibepollo PC";
-      hostUrlInput.value = hasDevProxy ? "/vibepollo-api" : "http://192.168.1.100:47991";
+      hostUrlInput.value = hasDevProxy ? "/vibepollo-api" : "";
       hostTokenInput.value = "";
-      hostWsIpInput.value = "192.168.1.100";
+      hostWsIpInput.value = "";
       hostWsPortInput.value = "8000";
     }
 
@@ -1406,7 +1406,6 @@ function createApp() {
       const found = await scanLanForVibepolloBridge({
         typedHint: hostUrlInput ? hostUrlInput.value : "",
         port: 47991,
-        timeoutMs: 800,
         onProgress: function (msg) {
           if (myGen !== lanScanGeneration || !hostScanStatus) return;
           hostScanStatus.textContent = msg;
