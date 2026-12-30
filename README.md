@@ -1,4 +1,4 @@
-# VoidLink
+# VoidLink (Tizen)
 
 An open-source, **GPL-3.0** low-latency **4K 60fps WebRTC** PC game streaming ecosystem for **Samsung Tizen 6.5–10 Smart TVs** (2022–2026+ models), designed around a **Samsung One UI Tizen 2026 × VoidLink TV** 10-foot interface and built to connect directly to a Windows [`Nonary/Vibepollo`](https://github.com/Nonary/Vibepollo) host over LAN (with Tailscale dev-proxy and optional WS `8000` Gateway compatibility).
 
