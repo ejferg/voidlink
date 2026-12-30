@@ -10,6 +10,7 @@
   "include": [
     "src/**/*.ts",
     "scripts/**/*.mjs",
+    "deployer/**/*.mjs",
     "vibepollo-lan-bridge.mjs"
   ]
 }
