@@ -48,7 +48,11 @@ import {
   ADMIN_STATUS_PATH,
   ADMIN_TVS_PROBE_PATH,
   ADMIN_TVS_SCAN_PATH,
+  ADMIN_WGT_APPLY_UPDATE_PATH,
+  ADMIN_WGT_CHECK_UPDATE_PATH,
+  applyLatestWgtUpdate,
   buildSamsungOAuthStartUrl,
+  checkLatestWgtRelease,
   createCertStore,
   deployWgtToSamsungTv,
   discoverSamsungTvs,
@@ -68,6 +72,8 @@ export {
   ADMIN_STATUS_PATH,
   ADMIN_TVS_PROBE_PATH,
   ADMIN_TVS_SCAN_PATH,
+  ADMIN_WGT_APPLY_UPDATE_PATH,
+  ADMIN_WGT_CHECK_UPDATE_PATH,
 };
 
 // ---------------------------------------------------------------------------
@@ -1068,10 +1074,12 @@ function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
  * @property {() => number} [now]
  * @property {string} [certStoreDir]
  * @property {string} [wgtPath]
+ * @property {string} [wgtCacheDir]
  * @property {(opts?: any) => Promise<any[]>} [discoverTvsFn]
  * @property {(ip: string, opts?: any) => Promise<any>} [probeTvFn]
  * @property {(opts: { host: string, port: number }) => any} [sdbSocketFactory]
  * @property {typeof https.request} [samsungHttpsRequest]
+ * @property {typeof https.request} [githubHttpsRequest]
  * @property {import("./deployer/wgt-signer.mjs").Pkcs12Adapter} [p12Adapter]
  */
 
@@ -1316,6 +1324,7 @@ export function createBridgeServer(options) {
     const wgt = resolveUnsignedWgtInfo({
       runtimeDir,
       overridePath: opts.wgtPath,
+      cacheDir: opts.wgtCacheDir,
     });
     const certificates = certStore.getStatus();
     const hostLanIps = listLanIpv4s();
@@ -1332,12 +1341,71 @@ export function createBridgeServer(options) {
         version: wgt.version,
         pkgId: wgt.pkgId,
         byteLength: wgt.byteLength,
+        sha256: wgt.sha256,
+        source: wgt.source,
         ...(wgt.reason ? { reason: wgt.reason } : {}),
       },
       certificates,
       hasSavedHostToken,
       deployedTvs,
     });
+  }
+
+  /**
+   * @param {http.IncomingMessage} _clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminWgtCheckUpdate(_clientReq, clientRes) {
+    try {
+      const current = resolveUnsignedWgtInfo({
+        runtimeDir,
+        overridePath: opts.wgtPath,
+        cacheDir: opts.wgtCacheDir,
+      });
+      const result = await checkLatestWgtRelease({
+        currentVersion: current.version,
+        httpsRequest: opts.githubHttpsRequest,
+      });
+      sendAdminJson(clientRes, 200, result);
+    } catch (err) {
+      sendAdminJson(clientRes, 502, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Failed to check GitHub Releases for updates.",
+      });
+    }
+  }
+
+  /**
+   * @param {http.IncomingMessage} _clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminWgtApplyUpdate(_clientReq, clientRes) {
+    try {
+      const current = resolveUnsignedWgtInfo({
+        runtimeDir,
+        overridePath: opts.wgtPath,
+        cacheDir: opts.wgtCacheDir,
+      });
+      const updated = await applyLatestWgtUpdate({
+        currentVersion: current.version,
+        cacheDir: opts.wgtCacheDir,
+        httpsRequest: opts.githubHttpsRequest,
+      });
+      sendAdminJson(clientRes, 200, updated);
+    } catch (err) {
+      const anyErr = /** @type {Error & { code?: string }} */ (err);
+      const isVerifyError =
+        anyErr &&
+        (anyErr.code === "WGT_SHA256_MISMATCH" ||
+          anyErr.code === "WGT_INVALID_ARCHIVE" ||
+          anyErr.code === "WGT_CHECKSUM_MISSING" ||
+          anyErr.code === "UNTRUSTED_URL");
+      sendAdminJson(clientRes, isVerifyError ? 422 : 502, {
+        ok: false,
+        errorCode: (anyErr && anyErr.code) || "WGT_UPDATE_FAILED",
+        error: anyErr && anyErr.message ? anyErr.message : "Failed to apply .wgt update.",
+      });
+    }
   }
 
   /**
@@ -1519,7 +1587,11 @@ export function createBridgeServer(options) {
       return;
     }
 
-    const wgtInfo = resolveUnsignedWgtInfo({ runtimeDir, overridePath: opts.wgtPath });
+    const wgtInfo = resolveUnsignedWgtInfo({
+      runtimeDir,
+      overridePath: opts.wgtPath,
+      cacheDir: opts.wgtCacheDir,
+    });
     if (!wgtInfo.available || !wgtInfo.path) {
       sendAdminJson(clientRes, 400, {
         ok: false,
@@ -2206,6 +2278,22 @@ export function createBridgeServer(options) {
         handleAdminCertsImport(clientReq, clientRes).catch(() => {
           if (!clientRes.headersSent) {
             sendAdminJson(clientRes, 500, { ok: false, error: "Certificate import failed." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_WGT_CHECK_UPDATE_PATH && clientReq.method === "POST") {
+        handleAdminWgtCheckUpdate(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "WGT update check failed." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_WGT_APPLY_UPDATE_PATH && clientReq.method === "POST") {
+        handleAdminWgtApplyUpdate(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "WGT update apply failed." });
           }
         });
         return;

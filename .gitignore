@@ -18,9 +18,13 @@ dist/
 
 # Compiled Tizen packages, Windows binaries & signing artifacts (never commit Samsung certs!)
 *.wgt
+*.wgt.sha256
 *.exe
 VoidLink-Bridge-Windows-*.zip
 apps/tizen/*.wgt
+apps/bridge/assets/*.wgt
+apps/bridge/assets/*.wgt.sha256
+apps/bridge/assets/*.wgt.json
 .buildResult/
 author-signature.xml
 signature1.xml

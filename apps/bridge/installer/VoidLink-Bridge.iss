@@ -36,10 +36,13 @@ Source: "..\dist\VoidLink-Bridge-Windows-x64.exe"; DestDir: "{app}"; Flags: igno
 Source: "..\dist\install-windows-lan-bridge.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\uninstall-windows-lan-bridge.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\README.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\assets\VoidLinkTizen.wgt"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "..\dist\assets\VoidLinkTizen.wgt.sha256"; DestDir: "{app}\assets"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\dist\assets\VoidLinkTizen.wgt.json"; DestDir: "{app}\assets"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\install-windows-lan-bridge.ps1"" -InstallDir ""{app}"""; StatusMsg: "Registering VoidLinkBridge Windows Service and configuring Firewall (TCP 47991)..."; Flags: runhidden waituntilterminated
-Filename: "http://127.0.0.1:47991/pair"; Description: "Open VoidLink TV Pairing Page in browser"; Flags: postinstall shellexec skipifsilent unchecked
+Filename: "http://127.0.0.1:47991/admin"; Description: "Open VoidLink Dashboard to install VoidLink on your Samsung TV"; Flags: postinstall shellexec skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\uninstall-windows-lan-bridge.ps1"" -InstallDir ""{app}"" -KeepFiles"; RunOnceId: "RemoveVoidLinkBridgeService"; Flags: runhidden waituntilterminated
@@ -47,6 +50,10 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 [UninstallDelete]
 Type: files; Name: "{app}\VoidLinkBridgeService.exe"
 Type: files; Name: "{app}\service-config.ini"
+Type: files; Name: "{app}\assets\VoidLinkTizen.wgt"
+Type: files; Name: "{app}\assets\VoidLinkTizen.wgt.sha256"
+Type: files; Name: "{app}\assets\VoidLinkTizen.wgt.json"
+Type: dirifempty; Name: "{app}\assets"
 Type: dirifempty; Name: "{app}"
 
 [Code]

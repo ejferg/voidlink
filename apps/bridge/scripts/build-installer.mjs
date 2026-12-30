@@ -65,11 +65,32 @@ function findIsccBinary() {
   return null;
 }
 
-// 1. Ensure dist scripts/README exist, and build standalone .exe if missing.
+// 1. Ensure dist scripts/README & offline assets/VoidLinkTizen.wgt exist, and build standalone .exe if missing.
+const bundledWgt = resolve(distDir, "assets/VoidLinkTizen.wgt");
+const unsignedPackager = resolve(appDir, "../tizen/scripts/package-unsigned-wgt.mjs");
+const workspaceReleaseWgt = resolve(appDir, "../tizen/release/VoidLinkTizen.wgt");
+const workspaceLocalWgt = resolve(appDir, "../tizen/VoidLinkTizen.wgt");
+
+if (!existsSync(workspaceReleaseWgt) && !existsSync(workspaceLocalWgt) && !process.env.VOIDLINK_WGT_PATH) {
+  if (existsSync(unsignedPackager)) {
+    console.log("Unsigned VoidLinkTizen.wgt missing — building @voidlink/tizen unsigned .wgt first...");
+    execFileSync(process.execPath, [unsignedPackager], {
+      cwd: resolve(appDir, "../tizen"),
+      stdio: "inherit",
+    });
+  }
+}
+
 execFileSync(process.execPath, [resolve(__dirname, "build-dist.mjs")], {
   cwd: appDir,
   stdio: "inherit",
 });
+
+if (!existsSync(bundledWgt)) {
+  throw new Error(
+    `Expected offline VoidLinkTizen.wgt asset not found at ${bundledWgt}. Run \`pnpm build:wgt:unsigned\` first.`
+  );
+}
 
 if (!existsSync(standaloneExe)) {
   console.log("Standalone executable missing — running build:exe first...");

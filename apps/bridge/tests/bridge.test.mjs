@@ -180,14 +180,21 @@ describe("@voidlink/bridge security & upstream TLS policy", () => {
     assert.ok(iss.includes('-InstallDir ""{app}""'));
     assert.ok(iss.includes("-KeepFiles"));
     assert.ok(iss.includes("VoidLinkBridgeService.exe"));
-    assert.ok(iss.includes("http://127.0.0.1:47991/pair"));
+    assert.ok(iss.includes("http://127.0.0.1:47991/admin"));
+    assert.ok(iss.includes("Open VoidLink Dashboard to install VoidLink on your Samsung TV"));
+    assert.ok(iss.includes("postinstall shellexec skipifsilent"));
+    assert.ok(iss.includes('Source: "..\\dist\\assets\\VoidLinkTizen.wgt"'));
 
     const installPs = fs.readFileSync(path.join(appDir, "install-windows-lan-bridge.ps1"), "utf8");
     assert.ok(installPs.includes("Copy-FileIfDistinct"), "Installer must guard against self-copy in {app}");
     assert.ok(installPs.includes("Stop-LingeringBridgeProcesses"), "Installer must release handles on upgrade");
+    assert.ok(installPs.includes("[switch]$OpenDashboard"), "Installer must expose optional -OpenDashboard switch");
+    assert.ok(installPs.includes("VoidLinkTizen.wgt"), "Installer must copy bundled offline VoidLinkTizen.wgt");
+    assert.equal(/[^\x00-\x7F]/.test(installPs), false, "install-windows-lan-bridge.ps1 must stay pure ASCII for Windows PowerShell 5.1");
 
     const uninstallPs = fs.readFileSync(path.join(appDir, "uninstall-windows-lan-bridge.ps1"), "utf8");
     assert.ok(uninstallPs.includes("[switch]$KeepFiles"), "Uninstaller must expose -KeepFiles for Inno Setup");
+    assert.equal(/[^\x00-\x7F]/.test(uninstallPs), false, "uninstall-windows-lan-bridge.ps1 must stay pure ASCII for Windows PowerShell 5.1");
   });
 });
 
