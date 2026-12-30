@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "build": "vite build",
     "build:wgt": "bash scripts/build-wgt.sh",
+    "build:wgt:unsigned": "node scripts/package-unsigned-wgt.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

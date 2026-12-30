@@ -4,6 +4,16 @@ An open-source, **GPL-3.0** low-latency WebRTC PC game streaming client for **Sa
 
 ---
 
+## 3-Step Quickstart
+
+1. **Windows Host PC:** Install [Vibepollo](https://github.com/Nonary/Vibepollo), then download and run **`VoidLink-Bridge-Setup-x64.exe`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases).
+   - *SmartScreen note:* Because this is an unsigned open-source installer, click **More info → Run anyway** (you can verify the file hash against `SHA256SUMS.txt` first).
+   - *Firewall note:* Make sure your PC's Windows network profile is set to **Private** so TCP `47991` (LAN Bridge) and WebRTC UDP ports are reachable from your TV.
+2. **Samsung Tizen TV:** Download unsigned **`VoidLinkTizen.wgt`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases) and sideload it onto your TV using **Apps2Samsung / Tizen Studio Device Manager** (GUI), **TizenBrew**, or the CLI deployer (`./scripts/deploy-tvs.sh`).
+3. **Pair & Stream:** Open **VoidLink** on your TV → **+ Add Host → Scan LAN** → scan the on-screen QR code with your phone (or open the 4-digit PIN URL) → tap **Approve TV** and launch your game.
+
+---
+
 ## Key Features
 
 - **Native Vibepollo WebRTC Primary Transport (`:47990` / LAN Bridge `:47991`)**:
@@ -91,7 +101,8 @@ Open `http://localhost:5173` (or `http://localhost:5173/?tizen=1` to emulate Sam
 Build the production `chrome80` widget archive from the repo root:
 
 ```bash
-pnpm build:wgt
+pnpm build:wgt           # Local build (auto-signs if Tizen CLI is on PATH) -> apps/tizen/VoidLinkTizen.wgt
+pnpm build:wgt:unsigned  # Cross-platform unsigned public .wgt (zero Tizen SDK) -> apps/tizen/release/VoidLinkTizen.wgt
 # or build + sign + deploy to all connected Samsung TVs via sdb:
 pnpm ship:tv
 ```

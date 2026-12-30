@@ -1,0 +1,391 @@
+name: VoidLink CI & Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Detect Changed Workspaces
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      tizen: ${{ steps.resolve.outputs.tizen }}
+      bridge: ${{ steps.resolve.outputs.bridge }}
+
+    steps:
+      - name: Checkout repository
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed workspace paths
+        id: filter
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            tizen:
+              - 'apps/tizen/**'
+              - 'packages/core/**'
+              - 'pnpm-lock.yaml'
+              - '.github/workflows/**'
+            bridge:
+              - 'apps/bridge/**'
+              - 'packages/core/**'
+              - 'pnpm-lock.yaml'
+              - '.github/workflows/**'
+
+      - name: Resolve build matrix flags
+        id: resolve
+        shell: bash
+        run: |
+          if [[ "${{ startsWith(github.ref, 'refs/tags/v') }}" == "true" || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "tizen=true" >> "$GITHUB_OUTPUT"
+            echo "bridge=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tizen=${{ steps.filter.outputs.tizen || 'false' }}" >> "$GITHUB_OUTPUT"
+            echo "bridge=${{ steps.filter.outputs.bridge || 'false' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-tizen-wgt:
+    name: Build & Verify Unsigned VoidLinkTizen.wgt
+    needs: [changes]
+    if: ${{ needs.changes.outputs.tizen == 'true' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck & unit-test @voidlink/core and @voidlink/tizen
+        run: |
+          pnpm --filter @voidlink/core typecheck
+          pnpm --filter @voidlink/core build
+          pnpm --filter @voidlink/core test
+          pnpm --filter @voidlink/tizen typecheck
+          pnpm --filter @voidlink/tizen test
+
+      - name: Build unsigned VoidLinkTizen.wgt
+        env:
+          RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: pnpm build:wgt:unsigned
+
+      - name: Verify unsigned VoidLinkTizen.wgt layout, version, privileges & cleanliness
+        shell: bash
+        run: |
+          set -euo pipefail
+          WGT="apps/tizen/release/VoidLinkTizen.wgt"
+          if [[ ! -s "$WGT" ]]; then
+            echo "::error::Missing or empty $WGT" >&2
+            exit 1
+          fi
+
+          echo "==> Checking ZIP integrity..."
+          unzip -t "$WGT"
+
+          echo "==> Listing archive entries..."
+          ENTRIES="$(unzip -Z1 "$WGT")"
+          printf '%s\n' "$ENTRIES"
+
+          # 1. Assert config.xml and index.html exist directly at archive root (not under dist/)
+          if ! printf '%s\n' "$ENTRIES" | grep -Fxq "config.xml"; then
+            echo "::error::config.xml is not at the root of VoidLinkTizen.wgt!" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$ENTRIES" | grep -Fxq "index.html"; then
+            echo "::error::index.html is not at the root of VoidLinkTizen.wgt!" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$ENTRIES" | grep -Fxq "icon.png"; then
+            echo "::error::icon.png is not at the root of VoidLinkTizen.wgt!" >&2
+            exit 1
+          fi
+          if printf '%s\n' "$ENTRIES" | grep -Eq '^dist/'; then
+            echo "::error::VoidLinkTizen.wgt must not wrap files inside a dist/ subfolder!" >&2
+            exit 1
+          fi
+
+          # 2. Assert zero signature XMLs or macOS junk exist inside the public archive
+          if printf '%s\n' "$ENTRIES" | grep -Eiq '(^|/)(author-signature\.xml|signature[0-9]*\.xml|\.DS_Store|Thumbs\.db)$|(^|/)__MACOSX(/|$)'; then
+            echo "::error::VoidLinkTizen.wgt contains forbidden signature XML or OS junk!" >&2
+            exit 1
+          fi
+
+          # 3. Assert strict X.Y.Z version & Samsung network.public privilege in config.xml
+          CONFIG_XML="$(unzip -p "$WGT" config.xml)"
+          CONFIG_XML_FLAT="$(printf '%s' "$CONFIG_XML" | tr '\r\n' '  ')"
+          if ! printf '%s' "$CONFIG_XML_FLAT" | grep -Eq '<widget[^>]*[[:space:]]version="[0-9]+\.[0-9]+\.[0-9]+"'; then
+            echo "::error::config.xml version attribute is not strictly X.Y.Z!" >&2
+            exit 1
+          fi
+          if ! printf '%s' "$CONFIG_XML" | grep -Fq 'http://developer.samsung.com/privilege/network.public'; then
+            echo "::error::config.xml is missing http://developer.samsung.com/privilege/network.public!" >&2
+            exit 1
+          fi
+
+          # 4. Assert literal $WEBAPIS script & no ES module tag in index.html
+          INDEX_HTML="$(unzip -p "$WGT" index.html)"
+          if ! printf '%s' "$INDEX_HTML" | grep -Fq 'src="$WEBAPIS/webapis/webapis.js"'; then
+            echo "::error::index.html is missing literal src=\"\$WEBAPIS/webapis/webapis.js\"!" >&2
+            exit 1
+          fi
+          if printf '%s' "$INDEX_HTML" | grep -Fq 'type="module"'; then
+            echo "::error::index.html contains type=\"module\" (unsafe for Tizen file:// origins)!" >&2
+            exit 1
+          fi
+
+          echo "==> Unsigned VoidLinkTizen.wgt verification passed!"
+
+      - name: Upload VoidLinkTizen.wgt artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoidLinkTizen-wgt
+          path: apps/tizen/release/VoidLinkTizen.wgt
+          if-no-files-found: error
+
+  build-windows-exe:
+    name: Build & E2E Test VoidLink-Bridge-Setup-x64.exe
+    needs: [changes]
+    if: ${{ needs.changes.outputs.bridge == 'true' }}
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck & unit-test @voidlink/core and @voidlink/bridge
+        run: |
+          pnpm --filter @voidlink/core typecheck
+          pnpm --filter @voidlink/core build
+          pnpm --filter @voidlink/core test
+          pnpm --filter @voidlink/bridge typecheck
+          pnpm --filter @voidlink/bridge test
+
+      - name: Build standalone VoidLink-Bridge-Windows-x64.exe & Inno Setup wizard
+        env:
+          RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          pnpm --filter @voidlink/bridge build
+          pnpm --filter @voidlink/bridge build:exe
+          pnpm --filter @voidlink/bridge build:installer
+
+      - name: E2E Smoke-Test Silent Install, Windows Service, Firewall, HTTP API & Uninstall
+        shell: pwsh
+        run: |
+          $setupExe = Resolve-Path "apps\bridge\dist\VoidLink-Bridge-Setup-x64.exe"
+          $installLog = Join-Path $env:TEMP "voidlink-install.log"
+          $uninstallLog = Join-Path $env:TEMP "voidlink-uninstall.log"
+          $installDir = Join-Path $env:ProgramFiles "VoidLink-Bridge"
+
+          Write-Host "==> Running silent installer: $setupExe"
+          $installProc = Start-Process `
+            -FilePath $setupExe `
+            -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$installLog`"" `
+            -Wait `
+            -PassThru
+
+          if ($installProc.ExitCode -ne 0) {
+            Write-Host "::error::Installer exited with code $($installProc.ExitCode)"
+            if (Test-Path $installLog) { Get-Content $installLog -Tail 120 }
+            exit $installProc.ExitCode
+          }
+
+          # 1. Assert Windows Service `VoidLinkBridge` exists and is Running
+          $svc = $null
+          for ($i = 1; $i -le 15; $i++) {
+            $svc = Get-Service -Name "VoidLinkBridge" -ErrorAction SilentlyContinue
+            if ($svc -and $svc.Status -eq "Running") { break }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $svc -or $svc.Status -ne "Running") {
+            Write-Host "::error::VoidLinkBridge service is not Running (state: $($svc.Status))"
+            if (Test-Path $installLog) { Get-Content $installLog -Tail 120 }
+            $bridgeLog = Join-Path $env:ProgramData "VoidLink-Bridge\bridge.log"
+            if (Test-Path $bridgeLog) { Get-Content $bridgeLog -Tail 80 }
+            exit 1
+          }
+          Write-Host "==> Service verified: $($svc.Name) ($($svc.Status))"
+
+          # 2. Assert Firewall Rule for TCP 47991 exists
+          $fwRule = Get-NetFirewallRule -DisplayName "VoidLink-Bridge (TCP-In 47991)" -ErrorAction SilentlyContinue
+          if (-not $fwRule) {
+            throw "Expected Windows Firewall rule 'VoidLink-Bridge (TCP-In 47991)' was not created!"
+          }
+          Write-Host "==> Firewall rule verified: $($fwRule.DisplayName)"
+
+          # 3. Assert live HTTP /vibepollo-bridge/ping & /vibepollo-bridge/pair/start
+          $ping = $null
+          for ($i = 1; $i -le 15; $i++) {
+            try {
+              $ping = Invoke-RestMethod -Uri "http://127.0.0.1:47991/vibepollo-bridge/ping" -TimeoutSec 3
+              if ($ping.vibepollo -eq $true) { break }
+            } catch {
+              $ping = $null
+            }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $ping -or $ping.vibepollo -ne $true) {
+            throw "Live ping health check failed after silent install!"
+          }
+          Write-Host "==> Ping OK: $($ping | ConvertTo-Json -Compress)"
+
+          $pairStart = Invoke-RestMethod `
+            -Uri "http://127.0.0.1:47991/vibepollo-bridge/pair/start" `
+            -Method POST `
+            -ContentType "application/json" `
+            -Body '{"deviceName":"CI Smoke TV","clientPlatform":"tizen"}' `
+            -TimeoutSec 5
+          if ($pairStart.pin -notmatch '^\d{4}$') {
+            throw "Expected 4-digit PIN from /pair/start, got: $($pairStart.pin)"
+          }
+          Write-Host "==> Pair Start OK: pin=$($pairStart.pin) hostName=$($pairStart.hostName)"
+
+          # 4. Run Inno Setup silent uninstaller and assert clean service & firewall removal
+          $uninstaller = Join-Path $installDir "unins000.exe"
+          if (-not (Test-Path $uninstaller)) {
+            throw "Expected Inno Setup uninstaller not found at: $uninstaller"
+          }
+          Write-Host "==> Running silent uninstaller: $uninstaller"
+          $uninstallProc = Start-Process `
+            -FilePath $uninstaller `
+            -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$uninstallLog`"" `
+            -Wait `
+            -PassThru
+
+          if ($uninstallProc.ExitCode -ne 0) {
+            Write-Host "::error::Uninstaller exited with code $($uninstallProc.ExitCode)"
+            if (Test-Path $uninstallLog) { Get-Content $uninstallLog -Tail 120 }
+            exit $uninstallProc.ExitCode
+          }
+
+          Start-Sleep -Seconds 2
+          $svcAfter = Get-Service -Name "VoidLinkBridge" -ErrorAction SilentlyContinue
+          if ($svcAfter) {
+            throw "VoidLinkBridge service still exists after uninstall (status: $($svcAfter.Status))!"
+          }
+          $fwAfter = Get-NetFirewallRule -DisplayName "VoidLink-Bridge (TCP-In 47991)" -ErrorAction SilentlyContinue
+          if ($fwAfter) {
+            throw "Firewall rule 'VoidLink-Bridge (TCP-In 47991)' still exists after uninstall!"
+          }
+          Write-Host "==> Clean uninstall verified (service & firewall rule removed)!"
+
+      - name: Package portable VoidLink-Bridge-Windows-x64.zip
+        shell: pwsh
+        run: |
+          $stageDir = "apps\bridge\build\release-stage"
+          if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+
+          Copy-Item "apps\bridge\dist\VoidLink-Bridge-Windows-x64.exe" -Destination $stageDir
+          Copy-Item "apps\bridge\install-windows-lan-bridge.ps1" -Destination $stageDir
+          Copy-Item "apps\bridge\uninstall-windows-lan-bridge.ps1" -Destination $stageDir
+          Copy-Item "apps\bridge\README.txt" -Destination $stageDir
+
+          $zipPath = "VoidLink-Bridge-Windows-x64.zip"
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Compress-Archive -Path "$stageDir\*" -DestinationPath $zipPath -CompressionLevel Optimal
+          Get-Item $zipPath | Select-Object Name, Length
+
+      - name: Upload VoidLink-Bridge-Setup-x64.exe (Primary Installer Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoidLink-Bridge-Setup-x64
+          path: apps/bridge/dist/VoidLink-Bridge-Setup-x64.exe
+          if-no-files-found: error
+
+      - name: Upload VoidLink-Bridge-Windows-x64.zip (Portable Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoidLink-Bridge-Windows-x64-portable
+          path: VoidLink-Bridge-Windows-x64.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Atomic GitHub Release
+    needs: [build-tizen-wgt, build-windows-exe]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify release assets and generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+
+          REQUIRED_FILES=(
+            "VoidLink-Bridge-Setup-x64.exe"
+            "VoidLink-Bridge-Windows-x64.zip"
+            "VoidLinkTizen.wgt"
+          )
+
+          for file in "${REQUIRED_FILES[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing or empty release artifact: $file" >&2
+              exit 1
+            fi
+          done
+
+          sha256sum "${REQUIRED_FILES[@]}" > SHA256SUMS.txt
+          ls -lh "${REQUIRED_FILES[@]}" SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body: |
+            ### Quick Install Notes
+
+            - **Windows LAN Bridge (`VoidLink-Bridge-Setup-x64.exe`):** Unsigned open-source installer — if Windows SmartScreen prompts, click **More info → Run anyway** (you can verify the file hash against `SHA256SUMS.txt` first). Ensure your PC's Windows network profile is set to **Private** so TCP `47991` and WebRTC UDP ports are reachable from your Samsung TV.
+            - **Samsung Tizen TV (`VoidLinkTizen.wgt`):** Unsigned public widget package ready for sideloading via **Apps2Samsung**, **TizenBrew**, or **Tizen Studio CLI** (`./scripts/deploy-tvs.sh`).
+          files: |
+            release-assets/VoidLink-Bridge-Setup-x64.exe
+            release-assets/VoidLink-Bridge-Windows-x64.zip
+            release-assets/VoidLinkTizen.wgt
+            release-assets/SHA256SUMS.txt
