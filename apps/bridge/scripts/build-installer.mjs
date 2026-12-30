@@ -20,6 +20,12 @@ const setupExe = resolve(distDir, "VoidLink-Bridge-Setup-x64.exe");
 
 /** @returns {string} */
 function readPackageVersion() {
+  const releaseVersion = typeof process.env.RELEASE_VERSION === "string"
+    ? process.env.RELEASE_VERSION.trim().replace(/^[vV]/, "")
+    : "";
+  if (releaseVersion) {
+    return releaseVersion;
+  }
   const pkg = JSON.parse(readFileSync(pkgJsonPath, "utf8"));
   return typeof pkg.version === "string" && pkg.version.trim() ? pkg.version.trim() : "0.1.0";
 }
@@ -80,7 +86,7 @@ if (!isccBin) {
     [
       "Inno Setup 6 compiler (ISCC.exe) was not found on this machine.",
       "  - On Windows: install Inno Setup 6 (https://jrsoftware.org/isinfo.php) or set ISCC_PATH.",
-      "  - On macOS/Linux: push to GitHub or trigger the 'Build VoidLink Bridge Windows EXE' workflow on windows-latest.",
+      "  - On macOS/Linux: push to GitHub or trigger the 'VoidLink CI & Release' workflow on windows-latest.",
     ].join("\n")
   );
   process.exit(1);

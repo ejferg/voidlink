@@ -11,6 +11,7 @@ apps/*/node_modules/
 packages/*/node_modules/
 apps/*/dist/
 apps/*/build/
+apps/*/release/
 packages/*/dist/
 dist/
 .pnpm-debug.log*

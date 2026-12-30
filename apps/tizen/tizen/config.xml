@@ -1,30 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets"
-        xmlns:tizen="http://tizen.org/ns/widgets"
-        id="http://voidlink-tizen.local/VoidLinkTizen"
-        version="0.1.0"
-        viewmodes="maximized">
-    <tizen:application id="VdLnkTz001.VoidLinkTizen"
-                       package="VdLnkTz001"
-                       required_version="6.5"/>
+<widget id="http://voidlink-tizen.local/VoidLinkTizen" version="1.0.0" viewmodes="maximized" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">
+    <access origin="*" subdomains="true"/>
     <content src="index.html"/>
     <icon src="icon.png"/>
-    <name>VoidLink-Tizen</name>
-    <access origin="*" subdomains="true"/>
+    <name>VoidLink</name>
+    <tizen:application id="VdLnkTz001.VoidLinkTizen" package="VdLnkTz001" required_version="6.5"/>
+    <tizen:metadata key="http://samsung.com/tv/metadata/use.game.mode" value="true"/>
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
-    <tizen:privilege name="http://tizen.org/privilege/network.public"/>
     <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
     <tizen:privilege name="http://tizen.org/privilege/system"/>
     <tizen:privilege name="http://tizen.org/privilege/tv.display"/>
     <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
     <tizen:privilege name="http://tizen.org/privilege/filesystem.write"/>
     <tizen:profile name="tv-samsung"/>
-    <tizen:metadata key="http://samsung.com/tv/metadata/use.game.mode" value="true"/>
-    <tizen:setting screen-orientation="landscape"
-                   context-menu="disable"
-                   background-support="disable"
-                   encryption="disable"
-                   install-location="auto"
-                   hwkey-event="enable"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
 </widget>
