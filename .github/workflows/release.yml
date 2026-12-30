@@ -107,53 +107,56 @@ jobs:
           echo "==> Checking ZIP integrity..."
           unzip -t "$WGT"
 
-          echo "==> Listing archive entries..."
-          ENTRIES="$(unzip -Z1 "$WGT")"
-          printf '%s\n' "$ENTRIES"
+          TMP_VERIFY_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_VERIFY_DIR"' EXIT
 
-          # 1. Assert config.xml and index.html exist directly at archive root (not under dist/)
-          if ! printf '%s\n' "$ENTRIES" | grep -Fxq "config.xml"; then
+          echo "==> Listing archive entries..."
+          unzip -Z1 "$WGT" > "$TMP_VERIFY_DIR/entries.txt"
+          cat "$TMP_VERIFY_DIR/entries.txt"
+
+          # 1. Assert config.xml, index.html, and icon.png exist directly at archive root (not under dist/)
+          if ! grep -Fxq "config.xml" "$TMP_VERIFY_DIR/entries.txt"; then
             echo "::error::config.xml is not at the root of VoidLinkTizen.wgt!" >&2
             exit 1
           fi
-          if ! printf '%s\n' "$ENTRIES" | grep -Fxq "index.html"; then
+          if ! grep -Fxq "index.html" "$TMP_VERIFY_DIR/entries.txt"; then
             echo "::error::index.html is not at the root of VoidLinkTizen.wgt!" >&2
             exit 1
           fi
-          if ! printf '%s\n' "$ENTRIES" | grep -Fxq "icon.png"; then
+          if ! grep -Fxq "icon.png" "$TMP_VERIFY_DIR/entries.txt"; then
             echo "::error::icon.png is not at the root of VoidLinkTizen.wgt!" >&2
             exit 1
           fi
-          if printf '%s\n' "$ENTRIES" | grep -Eq '^dist/'; then
+          if grep -Eq '^dist/' "$TMP_VERIFY_DIR/entries.txt"; then
             echo "::error::VoidLinkTizen.wgt must not wrap files inside a dist/ subfolder!" >&2
             exit 1
           fi
 
           # 2. Assert zero signature XMLs or macOS junk exist inside the public archive
-          if printf '%s\n' "$ENTRIES" | grep -Eiq '(^|/)(author-signature\.xml|signature[0-9]*\.xml|\.DS_Store|Thumbs\.db)$|(^|/)__MACOSX(/|$)'; then
+          if grep -Eiq '(^|/)(author-signature\.xml|signature[0-9]*\.xml|\.DS_Store|Thumbs\.db)$|(^|/)__MACOSX(/|$)' "$TMP_VERIFY_DIR/entries.txt"; then
             echo "::error::VoidLinkTizen.wgt contains forbidden signature XML or OS junk!" >&2
             exit 1
           fi
 
           # 3. Assert strict X.Y.Z version & Samsung network.public privilege in config.xml
-          CONFIG_XML="$(unzip -p "$WGT" config.xml)"
-          CONFIG_XML_FLAT="$(printf '%s' "$CONFIG_XML" | tr '\r\n' '  ')"
-          if ! printf '%s' "$CONFIG_XML_FLAT" | grep -Eq '<widget[^>]*[[:space:]]version="[0-9]+\.[0-9]+\.[0-9]+"'; then
+          unzip -p "$WGT" config.xml > "$TMP_VERIFY_DIR/config.xml"
+          tr '\r\n' '  ' < "$TMP_VERIFY_DIR/config.xml" > "$TMP_VERIFY_DIR/config_flat.xml"
+          if ! grep -Eq '<widget[^>]*[[:space:]]version="[0-9]+\.[0-9]+\.[0-9]+"' "$TMP_VERIFY_DIR/config_flat.xml"; then
             echo "::error::config.xml version attribute is not strictly X.Y.Z!" >&2
             exit 1
           fi
-          if ! printf '%s' "$CONFIG_XML" | grep -Fq 'http://developer.samsung.com/privilege/network.public'; then
+          if ! grep -Fq 'http://developer.samsung.com/privilege/network.public' "$TMP_VERIFY_DIR/config.xml"; then
             echo "::error::config.xml is missing http://developer.samsung.com/privilege/network.public!" >&2
             exit 1
           fi
 
           # 4. Assert literal $WEBAPIS script & no ES module tag in index.html
-          INDEX_HTML="$(unzip -p "$WGT" index.html)"
-          if ! printf '%s' "$INDEX_HTML" | grep -Fq 'src="$WEBAPIS/webapis/webapis.js"'; then
+          unzip -p "$WGT" index.html > "$TMP_VERIFY_DIR/index.html"
+          if ! grep -Fq 'src="$WEBAPIS/webapis/webapis.js"' "$TMP_VERIFY_DIR/index.html"; then
             echo "::error::index.html is missing literal src=\"\$WEBAPIS/webapis/webapis.js\"!" >&2
             exit 1
           fi
-          if printf '%s' "$INDEX_HTML" | grep -Fq 'type="module"'; then
+          if grep -Fq 'type="module"' "$TMP_VERIFY_DIR/index.html"; then
             echo "::error::index.html contains type=\"module\" (unsafe for Tizen file:// origins)!" >&2
             exit 1
           fi
