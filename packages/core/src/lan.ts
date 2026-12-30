@@ -32,8 +32,16 @@ export const PRIORITY_OCTETS: readonly number[] = [
   200, 201, 202, 210, 250, 254,
 ];
 
+export interface BridgeVibepolloHealth {
+  reachable: boolean;
+  port: number;
+  statusCode?: number;
+  reason?: string;
+}
+
 export interface BridgePingResponse {
-  vibepollo: true;
+  bridge?: "ok";
+  vibepollo: true | BridgeVibepolloHealth;
   hostname: string;
   port: number;
 }

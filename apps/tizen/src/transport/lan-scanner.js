@@ -311,7 +311,13 @@ function probeBridgeHost(ip, port, timeoutMs, isCancelled) {
         return res.json();
       })
       .then(function (data) {
-        if (data && data.vibepollo === true) {
+        const isBridge = Boolean(
+          data &&
+            (data.bridge === "ok" ||
+              data.vibepollo === true ||
+              (data.vibepollo && typeof data.vibepollo === "object"))
+        );
+        if (isBridge) {
           const foundPort = Number(data.port) || port;
           const hostLabel =
             typeof data.hostname === "string" && data.hostname.trim()

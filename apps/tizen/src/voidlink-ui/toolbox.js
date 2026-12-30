@@ -13,6 +13,11 @@
  * automatically whenever Bitrate or Pacing Mode is modified.
  */
 
+import {
+  HIGH_BITRATE_NIC_THRESHOLD_KBPS,
+  findNearestBitrateIndex,
+  getBitrateStepsKbps,
+} from "@voidlink/core";
 import { focusElementWithRing } from "../input/index.js";
 
 function updateSliderFill(sliderEl) {
@@ -47,7 +52,15 @@ export function createVoidLinkToolbox(options) {
     appTitle: "Stream",
     transportLabel: "Vibepollo Native",
     maxBitrateKbps: 120000,
+    bitratesKbps: null,
   };
+
+  function getBitrateSteps() {
+    return getBitrateStepsKbps({
+      maxBitrateKbps: runtimeState.maxBitrateKbps,
+      bitratesKbps: runtimeState.bitratesKbps || undefined,
+    });
+  }
 
   function hasReconnectChanges() {
     return (
@@ -62,6 +75,7 @@ export function createVoidLinkToolbox(options) {
     const hudSwitch = rootEl.querySelector("#qd-hud-switch");
     const bitrateSlider = rootEl.querySelector("#qd-bitrate-slider");
     const bitrateVal = rootEl.querySelector("#qd-bitrate-val");
+    const bitrateNicHint = rootEl.querySelector("#qd-bitrate-nic-hint");
     const muteSwitch = rootEl.querySelector("#qd-mute-switch");
     const profileLabel = rootEl.querySelector("#qd-profile-label");
     const applyBtn = rootEl.querySelector("#qd-apply-btn");
@@ -79,13 +93,20 @@ export function createVoidLinkToolbox(options) {
       profileLabel.textContent = runtimeState.profileLabel || "Standard / Xbox";
     }
     if (bitrateSlider) {
-      const maxMbps = Math.max(15, Math.floor((runtimeState.maxBitrateKbps || 120000) / 1000));
-      const curMbps = Math.min(maxMbps, Math.max(10, Math.round((draftConfig.bitrateKbps || 30000) / 1000)));
-      bitrateSlider.max = String(maxMbps);
-      bitrateSlider.value = String(curMbps);
+      const steps = getBitrateSteps();
+      const idx = findNearestBitrateIndex(steps, draftConfig.bitrateKbps || 30000);
+      const effectiveKbps = steps[idx];
+      const curMbps = Math.round(effectiveKbps / 1000);
+      bitrateSlider.min = "0";
+      bitrateSlider.max = String(Math.max(0, steps.length - 1));
+      bitrateSlider.step = "1";
+      bitrateSlider.value = String(idx);
       updateSliderFill(bitrateSlider);
       if (bitrateVal) {
         bitrateVal.textContent = String(curMbps) + " Mbps";
+      }
+      if (bitrateNicHint) {
+        bitrateNicHint.hidden = effectiveKbps <= HIGH_BITRATE_NIC_THRESHOLD_KBPS;
       }
     }
 
@@ -108,6 +129,7 @@ export function createVoidLinkToolbox(options) {
     const hudSwitch = rootEl.querySelector("#qd-hud-switch");
     const bitrateSlider = rootEl.querySelector("#qd-bitrate-slider");
     const bitrateVal = rootEl.querySelector("#qd-bitrate-val");
+    const bitrateNicHint = rootEl.querySelector("#qd-bitrate-nic-hint");
     const muteSwitch = rootEl.querySelector("#qd-mute-switch");
     const profileBtn = rootEl.querySelector("#qd-profile-btn");
     const applyBtn = rootEl.querySelector("#qd-apply-btn");
@@ -125,9 +147,15 @@ export function createVoidLinkToolbox(options) {
     }
     if (bitrateSlider) {
       bitrateSlider.addEventListener("input", function () {
-        const mbps = Number(bitrateSlider.value) || 30;
-        draftConfig.bitrateKbps = mbps * 1000;
+        const steps = getBitrateSteps();
+        const idx = Math.min(steps.length - 1, Math.max(0, Math.round(Number(bitrateSlider.value) || 0)));
+        const kbps = steps[idx] || 30000;
+        const mbps = Math.round(kbps / 1000);
+        draftConfig.bitrateKbps = kbps;
         if (bitrateVal) bitrateVal.textContent = String(mbps) + " Mbps";
+        if (bitrateNicHint) {
+          bitrateNicHint.hidden = kbps <= HIGH_BITRATE_NIC_THRESHOLD_KBPS;
+        }
         updateSliderFill(bitrateSlider);
         const apply = rootEl.querySelector("#qd-apply-btn");
         if (apply) apply.hidden = !hasReconnectChanges();

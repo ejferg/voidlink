@@ -32,3 +32,8 @@ signature1.xml
 .env.local
 bridge-token.json
 apps/bridge/bridge-token.json
+
+# Miscellaneous
+*.bak
+*.old
+prompts/

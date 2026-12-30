@@ -969,6 +969,7 @@ function readJsonBody(req) {
  * @property {string} [tokenFilePath]
  * @property {number} [pairTtlSeconds]
  * @property {number} [pairMaxAttempts]
+ * @property {number} [pingProbeTimeoutMs]
  * @property {() => number} [now]
  */
 
@@ -1041,6 +1042,10 @@ export function createBridgeServer(options) {
   const opts = options || {};
   const listenHost = opts.listenHost || process.env.BRIDGE_HOST || "0.0.0.0";
   const listenPort = Number(opts.listenPort !== undefined ? opts.listenPort : process.env.BRIDGE_PORT || 47991);
+  const pingProbeTimeoutMs =
+    typeof opts.pingProbeTimeoutMs === "number" && opts.pingProbeTimeoutMs > 0
+      ? opts.pingProbeTimeoutMs
+      : 800;
   const upstreamRaw =
     opts.upstreamTarget ||
     process.env.VIBEPOLLO_TARGET ||
@@ -1103,6 +1108,90 @@ export function createBridgeServer(options) {
       "Cache-Control": "no-store",
     });
     res.end(JSON.stringify(payload));
+  }
+
+  /**
+   * Fast, timeout-bounded (~800ms) local upstream reachability probe against
+   * Vibepollo (`https://127.0.0.1:47990`) for split Bridge-vs-Vibepollo health.
+   * Any HTTP status (200/401/403/404) proves Vibepollo is listening and reachable.
+   * @returns {Promise<import("@voidlink/core").BridgeVibepolloHealth>}
+   */
+  function probeUpstreamVibepollo() {
+    return new Promise((resolve) => {
+      let settled = false;
+      /** @param {import("@voidlink/core").BridgeVibepolloHealth} result */
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(result);
+      };
+
+      const req = upstreamClient.request(
+        {
+          hostname: upstreamUrl.hostname,
+          port: upstreamPort,
+          path: `${upstreamBasePath}/api/session/status`,
+          method: "GET",
+          headers: {
+            Host: `${upstreamUrl.hostname}:${upstreamPort}`,
+            Accept: "application/json",
+          },
+          agent: upstreamAgent,
+          timeout: pingProbeTimeoutMs,
+          ...(isUpstreamHttps ? { rejectUnauthorized: !isTrustedPrivateUpstream } : {}),
+        },
+        (res) => {
+          if (typeof res.resume === "function") {
+            res.resume();
+          }
+          finish({
+            reachable: true,
+            port: upstreamPort,
+            statusCode: typeof res.statusCode === "number" ? res.statusCode : 200,
+          });
+        }
+      );
+
+      const timer = setTimeout(() => {
+        if (typeof req.destroy === "function") {
+          try {
+            req.destroy();
+          } catch (_err) {}
+        }
+        finish({
+          reachable: false,
+          port: upstreamPort,
+          reason: "TIMEOUT",
+        });
+      }, pingProbeTimeoutMs);
+      if (typeof timer.unref === "function") {
+        timer.unref();
+      }
+
+      req.on("timeout", () => {
+        if (typeof req.destroy === "function") {
+          try {
+            req.destroy();
+          } catch (_err) {}
+        }
+        finish({
+          reachable: false,
+          port: upstreamPort,
+          reason: "TIMEOUT",
+        });
+      });
+
+      req.on("error", (err) => {
+        finish({
+          reachable: false,
+          port: upstreamPort,
+          reason: formatUpstreamError(err),
+        });
+      });
+
+      req.end();
+    });
   }
 
   /**
@@ -1478,15 +1567,33 @@ export function createBridgeServer(options) {
     const reqUrl = new URL(clientReq.url || "/", "http://127.0.0.1");
     const reqPath = reqUrl.pathname;
 
-    // Unauthenticated LAN discovery ping endpoint for Samsung TV "Scan LAN".
+    // Unauthenticated LAN discovery & split Bridge-vs-Vibepollo watchdog ping endpoint.
     if (reqPath === BRIDGE_PING_PATH && clientReq.method === "GET") {
-      /** @type {import("@voidlink/core").BridgePingResponse} */
-      const payload = {
-        vibepollo: true,
-        hostname: hostName,
-        port: listenPort,
-      };
-      sendJson(clientRes, 200, payload);
+      probeUpstreamVibepollo()
+        .then((vibepolloHealth) => {
+          /** @type {import("@voidlink/core").BridgePingResponse} */
+          const payload = {
+            bridge: "ok",
+            vibepollo: vibepolloHealth,
+            hostname: hostName,
+            port: listenPort,
+          };
+          sendJson(clientRes, 200, payload);
+        })
+        .catch((err) => {
+          /** @type {import("@voidlink/core").BridgePingResponse} */
+          const payload = {
+            bridge: "ok",
+            vibepollo: {
+              reachable: false,
+              port: upstreamPort,
+              reason: formatUpstreamError(err),
+            },
+            hostname: hostName,
+            port: listenPort,
+          };
+          sendJson(clientRes, 200, payload);
+        });
       return;
     }
 
