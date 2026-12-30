@@ -1,7 +1,7 @@
 /**
  * Pure, environment-agnostic Vibepollo capability normalization, host x client
  * codec intersection, readiness checks, high-bitrate step clamping, and Tizen
- * 4K/120 FPS safety guards.
+ * <=1080p 120 FPS / H.264 safety guards.
  *
  * Strictly ES2020 / Chrome 80+ safe, zero DOM or Node globals.
  */
@@ -26,11 +26,20 @@ export const SELECTABLE_BITRATES_KBPS: readonly number[] = [
 
 export const HIGH_BITRATE_NIC_THRESHOLD_KBPS = 60000;
 export const HIGH_BITRATE_NIC_HINT =
-  "Above 60 Mbps requires 5 GHz Wi-Fi or a USB Gigabit Ethernet adapter (built-in TV Ethernet ports cap at 100 Mbps).";
+  "Bitrates above 60 Mbps require strong Wi-Fi or Gigabit networking; lower bitrate if you notice stutter.";
 
-export const TIZEN_4K_MAX_FPS = 60;
-export const TIZEN_4K_FPS_HINT =
-  "4K streams max out at 60 FPS on Tizen WebRTC; select 1080p or 1440p for 120 FPS";
+export const TIZEN_HIGH_RES_MAX_FPS = 60;
+export const TIZEN_4K_MAX_FPS = TIZEN_HIGH_RES_MAX_FPS;
+export const TIZEN_HIGH_RES_FPS_HINT =
+  "1440p and 4K max out at 60 FPS on TV WebRTC decoders; choose 1080p for 120 FPS.";
+export const TIZEN_4K_FPS_HINT = TIZEN_HIGH_RES_FPS_HINT;
+
+export const TIZEN_HEVC_UNSUPPORTED_CAPTION = "Unsupported by Tizen WebRTC decoder";
+
+export interface NormalizeCapabilitiesOptions {
+  /** When true, defaults codecs to H.264 and clamps 1440p/4K videoModes to <= 60 FPS. */
+  isTizenWebView?: boolean;
+}
 
 export interface RawVibepolloCodecEntry {
   supported?: boolean;
@@ -170,9 +179,11 @@ function nonNegativeNumber(val: unknown, fallback: number): number {
  * Normalizes a raw `GET /api/webrtc/capabilities` response from Nonary/Vibepollo.
  */
 export function normalizeVibepolloCapabilities(
-  rawCaps?: RawVibepolloCapabilities | null
+  rawCaps?: RawVibepolloCapabilities | null,
+  options?: NormalizeCapabilitiesOptions
 ): NormalizedVibepolloCapabilities {
   const caps = rawCaps || {};
+  const isTizenWebView = Boolean(options && options.isTizenWebView);
   const rawCodecs = caps.codecs || {};
   const hdrPolicyAllows = caps.hdr_policy_allows !== false;
 
@@ -216,16 +227,25 @@ export function normalizeVibepolloCapabilities(
   const maxFps = positiveNumber(rawLimits.max_fps, 120);
 
   const videoModes: VideoModeCapability[] = DEFAULT_VIDEO_MODES.map(function (mode) {
+    const isTizenHighRes = isTizenWebView && (mode.width >= 2560 || mode.height >= 1440);
+    const modeMaxFps = isTizenHighRes ? Math.min(TIZEN_HIGH_RES_MAX_FPS, maxFps) : maxFps;
     const rates = mode.frameRates.filter(function (r) {
-      return r >= minFps && r <= maxFps;
+      return r >= minFps && r <= modeMaxFps;
     });
     const modeCodecs =
-      mode.width >= 3840
+      !isTizenWebView && mode.width >= 3840
         ? supportedCodecs.filter(function (c) {
             return c !== "h264";
           })
         : supportedCodecs.slice();
     const effectiveCodecs = modeCodecs.length > 0 ? modeCodecs : supportedCodecs.slice();
+    const defaultCodec: VideoCodec = isTizenWebView
+      ? effectiveCodecs.indexOf("h264") !== -1
+        ? "h264"
+        : effectiveCodecs[0]
+      : effectiveCodecs.indexOf("hevc") !== -1
+        ? "hevc"
+        : effectiveCodecs[0];
     return {
       width: mode.width,
       height: mode.height,
@@ -233,7 +253,7 @@ export function normalizeVibepolloCapabilities(
       frameRates: rates.length > 0 ? rates : [60],
       codecs: effectiveCodecs,
       hdrCodecs: mode.hdrSupported ? hdrCodecs.slice() : [],
-      defaultCodec: effectiveCodecs.indexOf("hevc") !== -1 ? "hevc" : effectiveCodecs[0],
+      defaultCodec: defaultCodec,
       defaultBitrateKbps: Math.min(mode.defaultBitrateKbps, maxBitrateKbps),
       hdrSupported: mode.hdrSupported && hdrCodecs.length > 0,
     };
@@ -369,18 +389,21 @@ export function intersectVideoCodecs(
       hostHdr = codec !== "h264" && hostAllowsHdr;
     }
 
-    const supported = hostSupported && localNorm.supported;
+    const isTizenHevcBlocked = Boolean(opts.isTizenWebView && codec === "hevc");
+    const effectiveLocalSupported = isTizenHevcBlocked ? false : localNorm.supported;
+
+    const supported = hostSupported && effectiveLocalSupported;
     let reason: "" | "host" | "client" | "both" = "";
     let caption = "";
-    if (!hostSupported && !localNorm.supported) {
+    if (!hostSupported && !effectiveLocalSupported) {
       reason = "both";
       caption = "Not supported by host GPU";
     } else if (!hostSupported) {
       reason = "host";
       caption = "Not supported by host GPU";
-    } else if (!localNorm.supported) {
+    } else if (!effectiveLocalSupported) {
       reason = "client";
-      caption = "Not supported by TV";
+      caption = isTizenHevcBlocked ? TIZEN_HEVC_UNSUPPORTED_CAPTION : "Not supported by TV";
     }
 
     const localHdrReady = opts.isTizenWebView
@@ -392,7 +415,7 @@ export function intersectVideoCodecs(
       codec: codec,
       supported: supported,
       hostSupported: hostSupported,
-      localSupported: localNorm.supported,
+      localSupported: effectiveLocalSupported,
       hdrSupported: hdrSupported,
       reason: reason,
       caption: caption,
@@ -416,8 +439,9 @@ export function intersectVideoCodecs(
 /**
  * Resolves the effective stream codec & HDR flag against the host x client intersection.
  * If the requested codec is unsupported by either side (e.g. `av1` on an RTX 30-series host),
- * automatically falls back to `hevc` (if supported by both) and then `h264`, disabling `hdr`
- * if the resulting codec lacks HDR support on either side.
+ * automatically falls back to `h264` directly on Tizen WebView (never auto-healing into HEVC
+ * black screens) or `hevc` -> `h264` on non-Tizen clients, disabling `hdr` if the resulting
+ * codec lacks HDR support on either side.
  */
 export function resolveEffectiveStreamCodec(
   requestedCodec: unknown,
@@ -433,6 +457,7 @@ export function resolveEffectiveStreamCodec(
   localCodecs: LocalVideoCodecCapabilities | null | undefined,
   options?: IntersectCodecOptions
 ): EffectiveCodecResolution {
+  const isTizenWebView = Boolean(options && options.isTizenWebView);
   const intersection = intersectVideoCodecs(hostCaps, localCodecs, options);
   const rawCodec = String(requestedCodec || "h264").trim().toLowerCase();
   const normalizedReq: VideoCodec =
@@ -454,8 +479,11 @@ export function resolveEffectiveStreamCodec(
     };
   }
 
-  // Fallback priority: hevc (when supported by both) -> h264
-  const fallbackCodec: VideoCodec = intersection.byCodec.hevc.supported ? "hevc" : "h264";
+  // Fallback priority:
+  // - On Tizen WebView: step directly to h264 (never auto-heal into HEVC black screens)
+  // - On non-Tizen: hevc (when supported by both) -> h264
+  const fallbackCodec: VideoCodec =
+    !isTizenWebView && intersection.byCodec.hevc.supported ? "hevc" : "h264";
   const fallbackEntry = intersection.byCodec[fallbackCodec];
   const fallbackHdr = Boolean(wantHdr && fallbackEntry.hdrSupported);
   const detail = reqEntry && reqEntry.caption ? reqEntry.caption : "Unsupported codec";
@@ -475,8 +503,9 @@ export function resolveEffectiveStreamCodec(
 }
 
 /**
- * Enforces Samsung Tizen WebView 4K60 decoder limits while allowing experimental
- * 120 FPS at 1080p / 1440p / 720p when supported by host limits.
+ * Enforces Samsung Tizen WebView <= 1080p 120 FPS decoder limits:
+ *  - Caps both 1440p (2560x1440) and 4K (3840x2160) at 60 FPS max on Tizen.
+ *  - Retains 90 / 120 FPS at 720p (1280x720) and 1080p (1920x1080) when supported by host limits.
  */
 export function guardTizenResolutionFps(
   width: number,
@@ -487,18 +516,18 @@ export function guardTizenResolutionFps(
   const opts = options || {};
   const isTizen = Boolean(opts.isTizen);
   const maxHostFps = positiveNumber(opts.maxHostFps, 120);
-  const is4k = (Number(width) || 0) >= 3840 || (Number(height) || 0) >= 2160;
+  const isHighRes = (Number(width) || 0) >= 2560 || (Number(height) || 0) >= 1440;
   const reqFps = positiveNumber(requestedFps, 60);
 
-  if (isTizen && is4k) {
-    const maxAllowedFps = Math.min(TIZEN_4K_MAX_FPS, maxHostFps);
+  if (isTizen && isHighRes) {
+    const maxAllowedFps = Math.min(TIZEN_HIGH_RES_MAX_FPS, maxHostFps);
     const capped = reqFps > maxAllowedFps;
     return {
       fps: capped ? maxAllowedFps : reqFps,
       capped: capped,
       maxAllowedFps: maxAllowedFps,
       allow120Fps: false,
-      reason: TIZEN_4K_FPS_HINT,
+      reason: TIZEN_HIGH_RES_FPS_HINT,
     };
   }
 
