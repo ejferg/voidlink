@@ -200,4 +200,85 @@ describe("@voidlink/tizen Vibepollo transport readiness gate, capability caching
       globalThis.fetch = prevFetch;
     }
   });
+
+  it("enforces H.264 default/fallback and <=1080p 120fps cap on Tizen WebView", async () => {
+    const mod = await importVibepolloNativeTransport();
+    const prevFetch = globalThis.fetch;
+    const prevLocalCodecs = globalThis.__TEST_LOCAL_CODECS__;
+    let capturedCreateBody = null;
+
+    try {
+      globalThis.__TEST_LOCAL_CODECS__ = { h264: true, hevc: true, av1: false };
+      globalThis.fetch = async (url, init) => {
+        const u = String(url);
+        if (u.endsWith("/api/csrf-token")) {
+          return makeJsonResponse(200, { csrf_token: "csrf_test" });
+        }
+        if (u.endsWith("/api/webrtc/capabilities")) {
+          return makeJsonResponse(200, {
+            availability: { reason: "", state: "ready" },
+            codecs: {
+              av1: { hdr: false, supported: false },
+              h264: { hdr: false, supported: true },
+              hevc: { hdr: true, supported: true },
+            },
+            enabled: true,
+            hdr_policy: "automatic",
+            hdr_policy_allows: true,
+            limits: { max_bitrate_kbps: 500000, max_fps: 1000 },
+          });
+        }
+        if (u.endsWith("/api/apps")) {
+          return makeJsonResponse(200, { apps: [{ id: 1, name: "Desktop" }] });
+        }
+        if (u.endsWith("/api/session/status")) {
+          return makeJsonResponse(200, { activeSessions: 0, appRunning: false });
+        }
+        if (u.endsWith("/api/webrtc/sessions") && init && init.method === "POST") {
+          capturedCreateBody = JSON.parse(init.body);
+          return makeJsonResponse(200, { session: { id: "" }, ice_servers: [] });
+        }
+        return makeJsonResponse(200, {});
+      };
+
+      const transport = mod.createVibepolloNativeTransport(
+        {
+          id: "host-tizen",
+          name: "Gaming PC",
+          baseUrl: "http://10.0.0.40:47991",
+          apiToken: "tok_test",
+        },
+        { isTizenWebView: true }
+      );
+      const connected = await transport.connect();
+      const mode1080 = connected.capabilities.videoModes.find((m) => m.width === 1920);
+      const mode1440 = connected.capabilities.videoModes.find((m) => m.width === 2560);
+      const mode4k = connected.capabilities.videoModes.find((m) => m.width === 3840);
+      assert.equal(mode1080.defaultCodec, "h264");
+      assert.equal(mode1440.defaultCodec, "h264");
+      assert.equal(mode4k.defaultCodec, "h264");
+      assert.deepEqual(mode1080.frameRates, [30, 60, 90, 120]);
+      assert.deepEqual(mode1440.frameRates, [30, 60]);
+      assert.deepEqual(mode4k.frameRates, [30, 60]);
+
+      // Requesting HEVC + 1440p @ 120 FPS on Tizen must send H.264 + 60 FPS
+      await assert.rejects(
+        () =>
+          transport.startSession(
+            { id: "1", title: "Desktop" },
+            { width: 2560, height: 1440, fps: 120, codec: "hevc", hdr: true, bitrateKbps: 60000 }
+          ),
+        /did not return a WebRTC session ID/i
+      );
+      assert.ok(capturedCreateBody, "Expected POST /api/webrtc/sessions payload");
+      assert.equal(capturedCreateBody.codec, "h264");
+      assert.equal(capturedCreateBody.hdr, false);
+      assert.equal(capturedCreateBody.fps, 60);
+      assert.equal(capturedCreateBody.width, 2560);
+      assert.equal(capturedCreateBody.height, 1440);
+    } finally {
+      globalThis.fetch = prevFetch;
+      globalThis.__TEST_LOCAL_CODECS__ = prevLocalCodecs;
+    }
+  });
 });

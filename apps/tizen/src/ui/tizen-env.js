@@ -60,7 +60,15 @@ export function detectTizenMode(win, nav, sessStorage) {
     }
   } catch (_err) {}
 
-  return isNativeTizen || persistedEmulation;
+  let hasHtmlTizenClass = false;
+  try {
+    const doc = w && w.document ? w.document : typeof document !== "undefined" ? document : null;
+    if (doc && doc.documentElement && doc.documentElement.classList) {
+      hasHtmlTizenClass = doc.documentElement.classList.contains("is-tizen");
+    }
+  } catch (_err) {}
+
+  return isNativeTizen || persistedEmulation || hasHtmlTizenClass;
 }
 
 export function applyTizenModeClass() {
