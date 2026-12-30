@@ -1,27 +1,52 @@
-# VoidLink-Tizen
+# VoidLink
 
-An open-source, **GPL-3.0** low-latency WebRTC PC game streaming client for **Samsung Tizen 6.5–10 Smart TVs**, designed around a **Samsung One UI Tizen 2026 × VoidLink TV** 10-foot interface and built to connect directly to an unmodified Windows [`Nonary/Vibepollo`](https://github.com/Nonary/Vibepollo) host over LAN or Tailscale (with optional WS `8000` Gateway compatibility).
+An open-source, **GPL-3.0** low-latency **4K 60fps WebRTC** PC game streaming ecosystem for **Samsung Tizen 6.5–10 Smart TVs** (2022–2026+ models), designed around a **Samsung One UI Tizen 2026 × VoidLink TV** 10-foot interface and built to connect directly to an unmodified Windows [`Nonary/Vibepollo`](https://github.com/Nonary/Vibepollo) host over LAN (with Tailscale dev-proxy and optional WS `8000` Gateway compatibility).
 
 ---
 
 ## 3-Step Quickstart
 
-1. **Windows Host PC:** Install [Vibepollo](https://github.com/Nonary/Vibepollo), then download and run **`VoidLink-Bridge-Setup-x64.exe`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases).
-   - *SmartScreen note:* Because this is an unsigned open-source installer, click **More info → Run anyway** (you can verify the file hash against `SHA256SUMS.txt` first).
-   - *Firewall note:* Make sure your PC's Windows network profile is set to **Private** so TCP `47991` (LAN Bridge) and WebRTC UDP ports are reachable from your TV.
-2. **Samsung Tizen TV:** Download unsigned **`VoidLinkTizen.wgt`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases) and sideload it onto your TV using **Apps2Samsung / Tizen Studio Device Manager** (GUI), **TizenBrew**, or the CLI deployer (`./scripts/deploy-tvs.sh`).
-3. **Pair & Stream:** Open **VoidLink** on your TV → **+ Add Host → Scan LAN** → scan the on-screen QR code with your phone (or open the 4-digit PIN URL) → tap **Approve TV** and launch your game.
+1. **Windows Host PC:** Install [Vibepollo](https://github.com/Nonary/Vibepollo) (`:47990`), then download and run **`VoidLink-Bridge-Setup-x64.exe`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases/latest).
+   - *SmartScreen note:* Because this is an unsigned open-source installer, click **More info → Run anyway** (you can verify the installer hash against `SHA256SUMS.txt` first).
+   - *Firewall note:* Make sure your PC's Windows network profile is set to **Private** so TCP `47991` (LAN Bridge) and WebRTC UDP media ports are reachable from your TV.
+2. **Samsung Tizen TV:** Download unsigned **`VoidLinkTizen.wgt`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases/latest) and sideload it onto your TV using **Apps2Samsung**, **TizenBrew**, **Tizen Studio Device Manager**, or `./scripts/deploy-tvs.sh`.
+3. **Pair & Stream:** Open **VoidLink** on your TV → **+ Add Host → Scan LAN** → select your PC → scan the on-screen **QR code** with your phone (or open the 4-digit PIN URL) → tap **Approve TV** and launch your game at 4K 60fps.
+
+---
+
+## Monorepo Architecture & Documentation
+
+| Package | Path | Description | Docs |
+| :--- | :--- | :--- | :--- |
+| **`@voidlink/tizen`** | `apps/tizen` | Samsung Tizen 6.5–10 Smart TV WebRTC client (`VoidLinkTizen.wgt`) | [`apps/tizen/README.md`](apps/tizen/README.md) |
+| **`@voidlink/bridge`** | `apps/bridge` | Zero-latency Windows LAN Bridge service (`TCP 47991` → `HTTPS 47990`), LAN discovery & QR pairing | [`apps/bridge/README.md`](apps/bridge/README.md) |
+| **`@voidlink/core`** | `packages/core` | Shared WebRTC signaling, protocol types, pairing models, and state helpers | `packages/core` |
+
+```text
+┌──────────────────────┐        HTTP :47991 (Discovery, QR Pairing & Signaling)       ┌─────────────────────────┐
+│  Samsung Tizen TV    │ ◄──────────────────────────────────────────────────────────► │     VoidLink Bridge     │
+│  (VoidLinkTizen.wgt) │                                                              │    (Windows Service)    │
+└──────────▲───────────┘                                                              └────────────▲────────────┘
+           │                                                                                       │
+           │             Direct WebRTC Media & Gamepad Input (4K60 Low-Latency UDP)                │ Loopback TLS
+           └──────────────────────────────────────────────────────────────────────────► ┌──────────▼────────────┐
+                                                                                        │   Vibepollo Host PC   │
+                                                                                        │       (:47990)        │
+                                                                                        └───────────────────────┘
+```
 
 ---
 
 ## Key Features
 
 - **Native Vibepollo WebRTC Primary Transport (`:47990` / LAN Bridge `:47991`)**:
-  - Direct REST + `libwebrtc` signaling (`POST /api/webrtc/sessions`), scoped `Authorization: Bearer <token>` authentication, automatic CSRF handling, and Bearer-authenticated cover art caching.
+  - Direct REST + `libwebrtc` signaling (`POST /api/webrtc/sessions`), RFC 8628-style QR/PIN phone pairing, scoped `Authorization: Bearer <token>` authentication, automatic CSRF handling, and Bearer-authenticated cover art caching.
   - Smart `resume` detection, Active-Session Conflict recovery, automatic virtual-display teardown retries (with attempt-2 `/api/apps/close` escalation), and one-click `Force Close & Restart Service` recovery.
-  - Supports all Vibepollo apps (including `Desktop`, `Playnite`, `Steam Big Picture`, `Remote Input`, and `Remote Monitor`), `video_pacing_mode` (`latency` / `balanced` / `smoothness`), Instant IDR (`latency_resync`), and Stereo / 5.1 / 7.1 Opus audio channels.
-- **Samsung Tizen 6.5–10 (`chrome85`) Hardened**:
-  - Compiled strictly to `chrome85` IIFE with relative `./` asset paths (no `type="module"`, no `crossorigin`), zero `backdrop-filter`, zero CSS `inset:` / `:has()` / `aspect-ratio`, and zero native HTML `<select>` dropdowns.
+  - Supports all Vibepollo apps (`Desktop`, `Playnite`, `Steam Big Picture`, `Remote Input`, and `Remote Monitor`), `video_pacing_mode` (`latency` / `balanced` / `smoothness`), Instant IDR (`latency_resync`), and Stereo / 5.1 / 7.1 Opus audio channels.
+- **Samsung Tizen 6.5–10 Hardened & Automatic Game Mode**:
+  - Automatically triggers Samsung **Game Mode** on launch via `http://samsung.com/tv/metadata/use.game.mode` metadata (~150–200 ms display latency reduction with zero manual HDMI menu toggling, provided TV Game Mode is set to **Auto**).
+  - Dual-stack LAN discovery using Samsung `network.public` gateway inspection and socket-throttled `/24` scanning so **Scan LAN** completes cleanly without saturating Tizen Chromium sockets.
+  - Compiled strictly as a legacy-compatible IIFE bundle (`chrome80`/`chrome85` target) with relative `./` asset paths (no `type="module"`, no `crossorigin`), zero `backdrop-filter`, zero CSS `inset:` / `:has()` / `aspect-ratio`, and zero native HTML `<select>` dropdowns.
   - Hardware-decode friendly: HEVC Main-tier (`tier-flag=0`) SDP enforcement, independent A/V sync stream separation, and all in-stream overlays `display: none !important` during gameplay.
 - **One UI Tizen 2026 × VoidLink TV 10-Foot Experience**:
   - 5-column Gaming Hub poster grid, deterministic 2-zone Settings with direct control focus (`Segmented Pills`, `Horizontal Step Sliders`, `Capsule Switches`), and unified monochrome `1.85px`-stroke SVG iconography.
@@ -31,37 +56,31 @@ An open-source, **GPL-3.0** low-latency WebRTC PC game streaming client for **Sa
 
 ---
 
-## 1. Create a Scoped Vibepollo Bearer API Token
+## Recommended 4K 60fps Network & Bitrate Settings
 
-1. Open your Vibepollo Web UI on your Windows PC (`https://localhost:47990`).
-2. Go to **API Tokens** (or **Configuration → API Tokens**) and create a new scoped Bearer token for `VoidLink-Tizen`.
-3. Grant the following endpoint scopes:
-   - `GET /api/webrtc/capabilities`
-   - `GET /api/apps` and `GET /api/apps/*/cover`
-   - `GET /api/session/status`
-   - `GET /api/csrf-token`
-   - `POST /api/webrtc/sessions`, `POST /api/webrtc/sessions/*/offer`, `GET /api/webrtc/sessions/*/answer`, `GET /api/webrtc/sessions/*/ice`, `POST /api/webrtc/sessions/*/ice`, `DELETE /api/webrtc/sessions/*`
-   - `POST /api/apps/close` *(for quitting apps & virtual-display lock recovery)*
-   - `POST /api/restart` *(optional — enables one-click service restart if Windows virtual display capture wedges)*
-4. Copy the generated token — you will paste it once in **VoidLink-Tizen → Add Host**.
+| TV Network Connection | Resolution & FPS | Recommended Bitrate | Notes |
+| :--- | :--- | :--- | :--- |
+| **Wired Ethernet** *(Preferred)* | `3840x2160` @ 60fps | **50 – 55 Mbps** | Full-duplex with near-zero jitter (~0.1 ms) and ~40 Mbps headroom below Samsung's 100 Mbps Ethernet port ceiling for IDR keyframe bursts |
+| **5 GHz / 6 GHz Wi-Fi** | `3840x2160` @ 60fps | **35 – 40 Mbps** | Crisp 4K60 while avoiding half-duplex Wi-Fi airtime spikes |
+| **Congested Wi-Fi** | `1920x1080` @ 60fps | **20 – 25 Mbps** | Prioritizes locked 60fps frame pacing on crowded wireless channels |
 
 ---
 
-## 2. Windows LAN Bridge (`47991 -> 47990`, `@voidlink/bridge`) for Samsung TVs
+## 1. Windows LAN Bridge (`47991 -> 47990`, `@voidlink/bridge`)
 
-Samsung Tizen 6.5 TVs reject self-signed HTTPS certificates on `https://<pc-ip>:47990` and cannot join Tailscale directly. `@voidlink/bridge` (`apps/bridge`) is a zero-dependency HTTP-to-HTTPS reverse proxy (`http://0.0.0.0:47991` → `https://127.0.0.1:47990`) that terminates Vibepollo's local loopback TLS, adds CORS headers, forwards WebSocket upgrades, serves RFC 8628 QR/4-digit PIN pairing (`/vibepollo-bridge/pair/*` & `GET /pair`), and responds to `GET /vibepollo-bridge/ping` for one-click **Scan LAN** discovery on your TV.
+Samsung Tizen TVs reject self-signed HTTPS certificates on `https://<pc-ip>:47990` and cannot join Tailscale directly. `@voidlink/bridge` ([full docs](apps/bridge/README.md)) is a lightweight HTTP-to-HTTPS companion service (`http://0.0.0.0:47991` → `https://127.0.0.1:47990`) that terminates Vibepollo's local loopback TLS, adds CORS headers, forwards WebSocket upgrades, serves RFC 8628 QR/4-digit PIN pairing (`/vibepollo-bridge/pair/*` & `GET /pair`), and responds to `GET /vibepollo-bridge/ping` for instant **Scan LAN** discovery. Once gameplay begins, 4K60 WebRTC UDP video/audio/input flows directly between Vibepollo and the TV.
 
 ### Option A — One-Click Windows Setup Wizard (Recommended, Zero Node.js)
 
-Download **`VoidLink-Bridge-Setup-x64.exe`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases) (or GitHub Actions artifacts) and double-click to install:
+Download **`VoidLink-Bridge-Setup-x64.exe`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases/latest) and run it:
 - Installs `VoidLink-Bridge-Windows-x64.exe` into `C:\Program Files\VoidLink-Bridge`.
-- Registers and starts a real `services.msc` Windows Service (`VoidLinkBridge`) with automatic pre-login startup and 10-second crash recovery.
+- Registers and starts a native `services.msc` Windows Service (`VoidLinkBridge`) with automatic pre-login startup and 10-second crash recovery.
 - Opens TCP port `47991` in Windows Defender Firewall restricted strictly to Private LAN subnets (`LocalSubnet` / RFC1918) and Tailscale (`100.64.0.0/10`).
 - Uninstalls cleanly from **Windows Settings → Apps** (removing the service, Firewall rule, and binaries automatically).
 
 ### Option B — Portable ZIP / Administrator PowerShell Installer
 
-Run from an **Administrator PowerShell** prompt inside `apps\bridge\` (or the extracted `VoidLink-Bridge-Windows-x64.zip` / `apps\bridge\dist\` folder) on your Windows Vibepollo PC:
+Run from an **Administrator PowerShell** prompt inside `apps\bridge\` (or the extracted `VoidLink-Bridge-Windows-x64.zip` folder) on your Windows Vibepollo PC:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install-windows-lan-bridge.ps1
@@ -83,46 +102,31 @@ pnpm build:bridge:installer    # Compile VoidLink-Bridge-Setup-x64.exe (requires
 
 ---
 
-## 3. Remote Mac Testing over Tailscale (Vite Dev Proxy)
+## 2. Packaging & Sideloading `VoidLinkTizen.wgt` to Samsung TVs
 
-To develop and test in macOS Chrome against your Windows Vibepollo PC over Tailscale without browser CORS or self-signed TLS prompts:
+### Sideloading a Release Build (No Tizen Studio Required)
+1. On your Samsung TV, open **Apps**, enter `12345` on the remote to open **Developer Mode**, toggle it **ON**, enter your computer's IPv4 address, and hold **Power** for 2–3 seconds to cold-reboot the TV.
+2. Download unsigned **`VoidLinkTizen.wgt`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases/latest).
+3. Open **Apps2Samsung** (or **TizenBrew Device Manager** / `tizen install`), select `VoidLinkTizen.wgt`, enter your TV's LAN IP, and click **Install**.
+4. Launch **VoidLink** on your TV, select **+ Add Host → Scan LAN**, pick your Windows PC (`http://<pc-ip>:47991`), scan the on-screen **QR code** with your phone, and tap **Approve TV**.
 
-```bash
-pnpm install
-VIBEPOLLO_URL=https://<your-pc-tailscale-ip>:47990 pnpm dev
-```
+### Building `.wgt` Packages From Source
 
-Open `http://localhost:5173` (or `http://localhost:5173/?tizen=1` to emulate Samsung TV compositor rules). VoidLink-Tizen automatically seeds a **`Vibepollo (Tailscale Proxy)`** host pointing to `/vibepollo-api`—pair via QR/PIN or paste your scoped Bearer API token in **Host Settings** and you're live.
-
----
-
-## 4. Packaging & Sideloading `VoidLinkTizen.wgt` to Samsung TVs
-
-Build the production `chrome80` widget archive from the repo root:
+From the repository root ([full Tizen packaging docs](apps/tizen/README.md)):
 
 ```bash
-pnpm build:wgt           # Local build (auto-signs if Tizen CLI is on PATH) -> apps/tizen/VoidLinkTizen.wgt
 pnpm build:wgt:unsigned  # Cross-platform unsigned public .wgt (zero Tizen SDK) -> apps/tizen/release/VoidLinkTizen.wgt
-# or build + sign + deploy to all connected Samsung TVs via sdb:
-pnpm ship:tv
+pnpm build:wgt           # Local build (auto-signs if Tizen CLI is on PATH) -> apps/tizen/VoidLinkTizen.wgt
+pnpm ship:tv             # Build + sign + deploy to all connected Samsung TVs via sdb
 ```
-
-This runs the Vite `chrome80` production build (`base: './'`), validates `config.xml` and `icon.png` at the archive root, and outputs **`apps/tizen/VoidLinkTizen.wgt`**:
-- If Samsung's `tizen` CLI is on your `PATH`, it automatically produces a signed `.wgt` via `tizen package -t wgt`.
-- If Tizen Studio is not installed, it packages a clean root-level ZIP `.wgt` (zero parent wrapper, zero `.DS_Store` / `__MACOSX` entries) ready for **Apps2Samsung**.
-
-### Sideloading via Apps2Samsung (No Tizen Studio Required)
-1. On your Samsung TV, open **Apps**, press `1` `2` `3` `4` `5` on the remote to enable **Developer Mode**, enter your Mac/PC IP address, and reboot the TV.
-2. Open **Apps2Samsung** (or TizenBrew / `tizen install`), choose **Custom WGT**, select `VoidLinkTizen.wgt`, enter your TV's LAN IP, and click **Install**.
-3. Launch **VoidLink-Tizen** on your TV, select **+ Add Host → Scan LAN** to auto-detect your Windows LAN Bridge (`http://<pc-ip>:47991`), enter your Vibepollo Bearer API token, and click **Save Host**.
 
 ---
 
-## 5. Razer Wolverine V3 Pro 8K (2.4GHz USB Dongle) & Controller Calibration
+## 3. Razer Wolverine V3 Pro 8K (2.4GHz USB Dongle) & Controller Calibration
 
-Plug the **Razer Wolverine V3 Pro 8K 2.4GHz USB dongle** (or Xbox / DualSense / Switch Pro controller) directly into your Samsung TV's USB port:
+Plug the **Razer Wolverine V3 Pro 8K 2.4GHz USB dongle** (or Xbox / DualSense / Switch Pro / 8BitDo controller) directly into your Samsung TV's USB port or pair via Bluetooth:
 
-1. **Auto-Detection**: VoidLink-Tizen automatically recognizes Razer/Wolverine USB HID IDs as Xbox-layout controllers and applies the built-in `Razer Wolverine V3 Pro (2.4GHz USB)` preset while enabling the Tizen USB HID guard to block duplicate TV remote key events.
+1. **Auto-Detection**: VoidLink automatically recognizes Razer/Wolverine USB HID IDs as Xbox-layout controllers and applies the built-in `Razer Wolverine V3 Pro (2.4GHz USB)` preset while enabling the Tizen USB HID guard to block duplicate TV remote key events.
 2. **Hall-Effect Deadzone Tuning**: Open **Settings → Controller → Stick Deadzone** (or **Controller Profiles**) to dial inner deadzone (`0%–25%`, default `5%`) and outer deadzone (`75%–100%`) so zero micro-drift reaches games.
 3. **In-Stream Controls**:
    - **Hub Radial Menu**: Press `RT` on Hosts / Applications.
@@ -132,9 +136,37 @@ Plug the **Razer Wolverine V3 Pro 8K 2.4GHz USB dongle** (or Xbox / DualSense / 
 
 ---
 
+## 4. Developer Workflows & Manual Token Pairing
+
+### Remote Mac Testing over Tailscale (Vite Dev Proxy)
+
+To develop and test in macOS Chrome against your Windows Vibepollo PC over Tailscale without browser CORS or self-signed TLS prompts:
+
+```bash
+pnpm install
+VIBEPOLLO_URL=https://<your-pc-tailscale-ip>:47990 pnpm dev
+```
+
+Open `http://localhost:5173` (or `http://localhost:5173/?tizen=1` to emulate Samsung TV compositor rules). VoidLink automatically seeds a **`Vibepollo (Tailscale Proxy)`** host pointing to `/vibepollo-api`—pair via QR/PIN or paste a scoped Bearer API token in **Host Settings**.
+
+### Manual Scoped Bearer Token Setup (Optional Fallback)
+
+QR/PIN pairing via VoidLink Bridge mints and stores tokens automatically. If you prefer to create a manual token in Vibepollo (`https://localhost:47990` → **Configuration → API Tokens**), grant these scopes:
+- `GET /api/webrtc/capabilities`, `GET /api/apps`, `GET /api/apps/*/cover`, `GET /api/session/status`, `GET /api/csrf-token`
+- `POST /api/webrtc/sessions`, `POST /api/webrtc/sessions/*/offer`, `GET /api/webrtc/sessions/*/answer`, `GET /api/webrtc/sessions/*/ice`, `POST /api/webrtc/sessions/*/ice`, `DELETE /api/webrtc/sessions/*`
+- `POST /api/apps/close` *(quitting apps & virtual-display lock recovery)* and optional `POST /api/restart` *(one-click service restart)*
+
+---
+
+## Roadmap
+
+- **One-Click Samsung TV Deployer & Auto-Pair Dashboard (`http://127.0.0.1:47991`)**: Pure-Node `sdb` (`:26101`) LAN TV discovery, cached multi-TV Samsung Author/Distributor certificate signing, direct `.wgt` installation/updates from the Bridge web dashboard without Tizen Studio or third-party sideloaders, and optional `bootstrap-host.json` zero-config pre-pairing.
+
+---
+
 ## License & Attribution
 
-**VoidLink-Tizen** is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) for the full license text.
+**VoidLink** is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) for the full license text.
 
 This project builds upon the architecture, protocol documentation, and open-source inspiration of:
 - **[OpenstreamCo / Monlight-Tizen-WebRtc-Client](https://github.com/OpenstreamCo/Monlight-Tizen-WebRtc-Client)** (GPL-3.0) — Tizen 6.5 (`chrome85`) WebRTC receiver pipeline, durable Tizen storage, and Direct WebRTC v2 protocol.
