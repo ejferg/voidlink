@@ -42,6 +42,19 @@
         <h1 id="gateway-heading" class="section-title">Gaming PCs</h1>
         <p id="home-message" class="inline-status" aria-live="polite"></p>
       </div>
+      <div id="watchdog-banner" class="watchdog-banner" hidden role="status" aria-live="polite">
+        <div class="watchdog-banner-copy">
+          <span class="watchdog-banner-dot" aria-hidden="true"></span>
+          <div class="watchdog-banner-text">
+            <strong id="watchdog-banner-title">VoidLink Bridge Online — Waiting for Vibepollo</strong>
+            <p id="watchdog-banner-msg">Gaming PC is awake (VoidLink Bridge online), waiting for Vibepollo (:47990) service…</p>
+          </div>
+        </div>
+        <button id="watchdog-retry-btn" class="oneui-btn-primary focusable" type="button">
+          <span class="ui-icon" data-icon="refresh" data-icon-size="16" aria-hidden="true"></span>
+          <span>Retry</span>
+        </button>
+      </div>
       <div id="gateway-grid" class="gateway-grid"></div>
       <div id="gateway-empty-state" class="empty-host-card" hidden>
         <img class="empty-host-mark" src="assets/voidlink-icon.svg" alt="">
@@ -108,7 +121,8 @@
           <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="1" data-row-kind="segment">
             <div class="setting-info">
               <span class="setting-label">Frame Rate</span>
-              <span class="setting-sub">Stream refresh cadence (60 FPS recommended on Samsung Tizen TVs for lowest WebRTC latency)</span>
+              <span id="fps-setting-sub" class="setting-sub">Stream refresh cadence (60 FPS recommended on Samsung Tizen TVs for lowest WebRTC latency)</span>
+              <span id="fps-guard-hint" class="setting-inline-hint" hidden></span>
             </div>
             <div class="oneui-segment" data-segment="fps" role="radiogroup" aria-label="Frame Rate">
               <button type="button" class="oneui-seg-btn" tabindex="-1" data-value="30">30</button>
@@ -121,6 +135,7 @@
             <div class="setting-info">
               <span class="setting-label">Codec</span>
               <span class="setting-sub">Hardware video decoder format</span>
+              <span id="codec-capability-caption" class="setting-inline-hint" hidden></span>
             </div>
             <div class="oneui-segment" data-segment="codec" role="radiogroup" aria-label="Codec">
               <button type="button" class="oneui-seg-btn is-active" tabindex="-1" data-value="h264">H.264</button>
@@ -145,11 +160,12 @@
             <div class="setting-slider-head">
               <div class="setting-info">
                 <span class="setting-label">Bitrate</span>
-                <span class="setting-sub">Use D-Pad Left / Right to step bitrate</span>
+                <span class="setting-sub">Use D-Pad Left / Right to step bitrate (10–120 Mbps, saved per TV)</span>
               </div>
               <span id="bitrate-slider-val" class="oneui-slider-readout">30 Mbps</span>
             </div>
-            <input id="bitrate-slider" class="oneui-slider" tabindex="-1" type="range" min="10" max="120" step="5" value="30" aria-label="Bitrate in Mbps">
+            <input id="bitrate-slider" class="oneui-slider" tabindex="-1" type="range" min="0" max="10" step="1" value="4" aria-label="Bitrate in Mbps">
+            <p id="bitrate-nic-hint" class="setting-inline-hint" hidden>Above 60 Mbps requires 5 GHz Wi-Fi or a USB Gigabit Ethernet adapter (built-in TV Ethernet ports cap at 100 Mbps).</p>
           </div>
 
           <div class="setting-card setting-card-slider setting-row focusable" tabindex="0" data-setting-row-index="5" data-row-kind="slider">
@@ -166,7 +182,7 @@
           <div class="setting-card setting-row focusable" tabindex="0" data-setting-row-index="6" data-row-kind="switch">
             <div class="setting-info">
               <span class="setting-label">HDR</span>
-              <span class="setting-sub">10-bit PQ HDR output when supported by host &amp; TV</span>
+              <span id="hdr-capability-sub" class="setting-sub">10-bit PQ HDR output when supported by host &amp; TV</span>
             </div>
             <button id="hdr-switch" class="oneui-switch" tabindex="-1" type="button" role="switch" aria-checked="false" aria-label="HDR">
               <span class="oneui-switch-thumb"></span>
@@ -455,7 +471,8 @@
               <span class="qd-label">Bitrate</span>
               <span id="qd-bitrate-val" class="oneui-slider-readout">30 Mbps</span>
             </div>
-            <input id="qd-bitrate-slider" class="oneui-slider focusable" type="range" min="10" max="120" step="5" value="30" aria-label="Stream Bitrate">
+            <input id="qd-bitrate-slider" class="oneui-slider focusable" type="range" min="0" max="10" step="1" value="4" aria-label="Stream Bitrate">
+            <p id="qd-bitrate-nic-hint" class="setting-inline-hint" hidden>Above 60 Mbps requires 5 GHz Wi-Fi or USB Gigabit Ethernet.</p>
           </div>
 
           <!-- 3. Video Pacing Segmented Pill -->

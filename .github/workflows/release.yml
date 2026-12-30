@@ -257,13 +257,13 @@ jobs:
           for ($i = 1; $i -le 15; $i++) {
             try {
               $ping = Invoke-RestMethod -Uri "http://127.0.0.1:47991/vibepollo-bridge/ping" -TimeoutSec 3
-              if ($ping.vibepollo -eq $true) { break }
+              if ($ping.bridge -eq "ok" -or $ping.vibepollo -eq $true) { break }
             } catch {
               $ping = $null
             }
             Start-Sleep -Seconds 1
           }
-          if (-not $ping -or $ping.vibepollo -ne $true) {
+          if (-not $ping -or ($ping.bridge -ne "ok" -and $ping.vibepollo -ne $true)) {
             throw "Live ping health check failed after silent install!"
           }
           Write-Host "==> Ping OK: $($ping | ConvertTo-Json -Compress)"

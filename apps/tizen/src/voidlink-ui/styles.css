@@ -330,6 +330,71 @@ html.is-tizen .app-card[data-focused="true"] {
   color: var(--danger);
 }
 
+/* Split Bridge vs. Vibepollo Watchdog Banner (Hosts Hub) */
+.watchdog-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 24px;
+  margin-bottom: 22px;
+  border-radius: 20px;
+  background: #1b202c;
+  border: 1px solid rgba(255, 184, 77, 0.42);
+}
+
+.watchdog-banner[hidden] {
+  display: none;
+}
+
+.watchdog-banner-copy {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.watchdog-banner-dot {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  border-radius: 50%;
+  background: #ffb84d;
+  box-shadow: 0 0 0 4px rgba(255, 184, 77, 0.2);
+}
+
+.watchdog-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.watchdog-banner-text strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.watchdog-banner-text p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+/* Inline 10-foot capability & NIC hints under Settings controls */
+.setting-inline-hint {
+  display: block;
+  margin: 4px 0 0 0;
+  font-size: 13px;
+  line-height: 1.38;
+  color: #f3c46b;
+}
+
+.setting-inline-hint[hidden] {
+  display: none;
+}
+
 /* One UI Squircle Host Cards (No dashed Add Host placeholder) */
 .gateway-grid {
   display: grid;

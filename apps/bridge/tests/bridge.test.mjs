@@ -426,4 +426,78 @@ describe("@voidlink/bridge RFC 8628 pairing lifecycle & 502 non-lockout", () => 
       bridge.server.close();
     }
   });
+
+  it("returns split Bridge vs. Vibepollo health on GET /vibepollo-bridge/ping when :47990 is up vs. down", async () => {
+    const origRequest = http.request;
+    let upstreamUp = true;
+
+    http.request = function mockPingProbe(options, cb) {
+      const reqStream = new PassThrough();
+      reqStream.on("data", () => {});
+      reqStream.on("end", () => {
+        if (!upstreamUp) {
+          const err = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:47990"), {
+            code: "ECONNREFUSED",
+          });
+          process.nextTick(() => reqStream.emit("error", err));
+          return;
+        }
+        const resStream = new PassThrough();
+        resStream.statusCode = 200;
+        resStream.headers = { "content-type": "application/json" };
+        cb(resStream);
+        resStream.end(JSON.stringify({ activeSessions: 0 }));
+      });
+      return reqStream;
+    };
+
+    const bridge = createBridgeServer({
+      listenHost: "127.0.0.1",
+      listenPort: 47991,
+      upstreamTarget: "http://127.0.0.1:47990",
+      hostName: "GAMING-PC",
+      pingProbeTimeoutMs: 400,
+    });
+
+    try {
+      // 1. Upstream Vibepollo :47990 UP
+      upstreamUp = true;
+      const upRes = await invokeHttp(bridge.server, {
+        method: "GET",
+        url: BRIDGE_PING_PATH,
+      });
+      assert.equal(upRes.status, 200);
+      assert.deepEqual(upRes.json, {
+        bridge: "ok",
+        vibepollo: {
+          reachable: true,
+          port: 47990,
+          statusCode: 200,
+        },
+        hostname: "GAMING-PC",
+        port: 47991,
+      });
+
+      // 2. Upstream Vibepollo :47990 DOWN (Bridge still healthy)
+      upstreamUp = false;
+      const downRes = await invokeHttp(bridge.server, {
+        method: "GET",
+        url: BRIDGE_PING_PATH,
+      });
+      assert.equal(downRes.status, 200);
+      assert.deepEqual(downRes.json, {
+        bridge: "ok",
+        vibepollo: {
+          reachable: false,
+          port: 47990,
+          reason: "ECONNREFUSED",
+        },
+        hostname: "GAMING-PC",
+        port: 47991,
+      });
+    } finally {
+      http.request = origRequest;
+      bridge.server.close();
+    }
+  });
 });

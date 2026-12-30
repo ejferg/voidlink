@@ -8,9 +8,16 @@
  */
 
 import {
+  HIGH_BITRATE_NIC_HINT,
+  HIGH_BITRATE_NIC_THRESHOLD_KBPS,
   RESOLUTION_PRESETS,
+  findNearestBitrateIndex,
+  getBitrateStepsKbps,
+  guardTizenResolutionFps,
+  intersectVideoCodecs,
   normalizeResolutionValue,
   parseResolution,
+  resolveEffectiveStreamCodec,
 } from "@voidlink/core";
 import {
   BACKENDS,
@@ -19,7 +26,10 @@ import {
   createTransport,
   scanLanForVibepolloBridge,
 } from "./transport/index.js";
-import { getSupportedWebRtcVideoCodecs } from "./webrtc/index.js";
+import {
+  getSupportedWebRtcVideoCodecs,
+  probeLocalVideoCapabilities,
+} from "./webrtc/index.js";
 import {
   clonePreset,
   createGamepadProfileStore,
@@ -183,6 +193,9 @@ function createApp() {
   const gatewayGrid = document.getElementById("gateway-grid");
   const gatewayEmptyState = document.getElementById("gateway-empty-state");
   const homeMessage = document.getElementById("home-message");
+  const watchdogBanner = document.getElementById("watchdog-banner");
+  const watchdogBannerMsg = document.getElementById("watchdog-banner-msg");
+  const watchdogRetryBtn = document.getElementById("watchdog-retry-btn");
   const applicationsGrid = document.getElementById("applications-grid");
   const appsHostStatus = document.getElementById("apps-host-status");
   const toastRegion = document.getElementById("toast-region");
@@ -222,8 +235,12 @@ function createApp() {
   });
 
   // One UI Main Settings controls
+  const fpsGuardHint = document.getElementById("fps-guard-hint");
+  const codecCapabilityCaption = document.getElementById("codec-capability-caption");
   const bitrateSlider = document.getElementById("bitrate-slider");
   const bitrateSliderVal = document.getElementById("bitrate-slider-val");
+  const bitrateNicHint = document.getElementById("bitrate-nic-hint");
+  const hdrCapabilitySub = document.getElementById("hdr-capability-sub");
   const queueLimitSlider = document.getElementById("queue-limit-slider");
   const queueLimitSliderVal = document.getElementById("queue-limit-slider-val");
   const radialDelaySlider = document.getElementById("radial-delay-slider");
@@ -760,6 +777,7 @@ function createApp() {
         transportLabel:
           (activeConnectionInfo && activeConnectionInfo.protocolLabel) || "Vibepollo Native",
         maxBitrateKbps: maxBitrate,
+        bitratesKbps: caps && Array.isArray(caps.bitratesKbps) ? caps.bitratesKbps : null,
       }
     );
   }
@@ -940,35 +958,231 @@ function createApp() {
   }
 
   const supportedCodecs = getSupportedWebRtcVideoCodecs();
+  let probedLocalCapabilities = null;
+  let pendingWatchdogRetry = null;
 
-  // Guard saved codec against unsupported WebRTC codecs on this TV/browser
-  if (
-    (prefs.codec === "hevc" && !supportedCodecs.hevc) ||
-    (prefs.codec === "av1" && !supportedCodecs.av1)
-  ) {
-    prefs.codec = "h264";
-    if (prefs.hdr) prefs.hdr = false;
-    savePrefs();
+  function getMergedLocalCodecs() {
+    return {
+      h264: { supported: Boolean(supportedCodecs.h264), hdr: false },
+      hevc: {
+        supported: Boolean(
+          supportedCodecs.hevc ||
+            (probedLocalCapabilities && probedLocalCapabilities.hevc && probedLocalCapabilities.hevc.supported)
+        ),
+        hdr: Boolean(
+          probedLocalCapabilities && probedLocalCapabilities.hevc && probedLocalCapabilities.hevc.hdr
+        ),
+      },
+      av1: {
+        supported: Boolean(
+          supportedCodecs.av1 ||
+            (probedLocalCapabilities && probedLocalCapabilities.av1 && probedLocalCapabilities.av1.supported)
+        ),
+        hdr: Boolean(
+          probedLocalCapabilities && probedLocalCapabilities.av1 && probedLocalCapabilities.av1.hdr
+        ),
+      },
+    };
   }
 
-  function applyCodecSupportBadges() {
-    const codecGroup = settingsScreen.querySelector('.oneui-segment[data-segment="codec"]');
-    if (!codecGroup) return;
-    const btns = codecGroup.querySelectorAll(".oneui-seg-btn");
-    for (let i = 0; i < btns.length; i += 1) {
-      const btn = btns[i];
-      const val = btn.getAttribute("data-value");
-      const supported =
-        val === "h264" ? true : val === "hevc" ? supportedCodecs.hevc : val === "av1" ? supportedCodecs.av1 : true;
-      btn.disabled = !supported;
-      btn.setAttribute("aria-disabled", supported ? "false" : "true");
-      btn.classList.toggle("is-unsupported", !supported);
-      const baseLabel = val === "h264" ? "H.264" : val === "hevc" ? "HEVC" : "AV1";
-      btn.innerHTML = supported
-        ? baseLabel
-        : baseLabel + '<span class="seg-na-badge">N/A</span>';
+  function isLocalHdrConfirmed() {
+    return Boolean(
+      probedLocalCapabilities &&
+        ((probedLocalCapabilities.hevc && probedLocalCapabilities.hevc.hdr) ||
+          (probedLocalCapabilities.av1 && probedLocalCapabilities.av1.hdr))
+    );
+  }
+
+  function getActiveHostCapabilities() {
+    if (activeTransport && typeof activeTransport.getCapabilities === "function") {
+      const cached = activeTransport.getCapabilities();
+      if (cached) return cached;
+    }
+    return (activeConnectionInfo && activeConnectionInfo.capabilities) || null;
+  }
+
+  function getActiveBitrateSteps() {
+    return getBitrateStepsKbps(getActiveHostCapabilities());
+  }
+
+  function getMaxHostFpsForResolution(hostCaps, width, height) {
+    if (hostCaps && Array.isArray(hostCaps.videoModes) && hostCaps.videoModes.length > 0) {
+      const mode = hostCaps.videoModes.find(function (m) {
+        return Number(m.width) === Number(width) && Number(m.height) === Number(height);
+      });
+      if (mode && Array.isArray(mode.frameRates) && mode.frameRates.length > 0) {
+        let highest = 0;
+        for (let i = 0; i < mode.frameRates.length; i += 1) {
+          if (mode.frameRates[i] > highest) highest = mode.frameRates[i];
+        }
+        if (highest > 0) return highest;
+      }
+    }
+    if (hostCaps && hostCaps.limits && typeof hostCaps.limits.maxFps === "number") {
+      return hostCaps.limits.maxFps;
+    }
+    if (hostCaps && typeof hostCaps.maxFps === "number") {
+      return hostCaps.maxFps;
+    }
+    return 120;
+  }
+
+  function hideWatchdogBanner() {
+    pendingWatchdogRetry = null;
+    if (watchdogBanner) {
+      watchdogBanner.hidden = true;
     }
   }
+
+  function showWatchdogBanner(host, mode, message) {
+    pendingWatchdogRetry = { host: host, mode: mode || "connect" };
+    if (watchdogBannerMsg) {
+      watchdogBannerMsg.textContent =
+        message ||
+        "Gaming PC is awake (VoidLink Bridge online), waiting for Vibepollo (:47990) service…";
+    }
+    if (watchdogBanner) {
+      watchdogBanner.hidden = false;
+    }
+    setStatusMessage("", false);
+    if (watchdogRetryBtn) {
+      focusElementWithRing(watchdogRetryBtn);
+    }
+  }
+
+  function applyDynamicCapabilitiesToSettings() {
+    const hostCaps = getActiveHostCapabilities();
+    const mergedLocal = getMergedLocalCodecs();
+    const localHdr = isLocalHdrConfirmed();
+
+    // 1. Codec intersection + auto-heal saved prefs
+    const codecRes = resolveEffectiveStreamCodec(
+      prefs.codec,
+      prefs.hdr,
+      hostCaps,
+      mergedLocal,
+      {
+        isTizenWebView: IS_TIZEN_TV,
+        localHdrConfirmed: localHdr,
+      }
+    );
+    let prefsChanged = false;
+    if (prefs.codec !== codecRes.codec) {
+      prefs.codec = codecRes.codec;
+      prefsChanged = true;
+    }
+    if (prefs.hdr && !codecRes.hdr) {
+      prefs.hdr = false;
+      prefsChanged = true;
+    }
+
+    const intersection = codecRes.intersection;
+    const codecGroup = settingsScreen.querySelector('.oneui-segment[data-segment="codec"]');
+    const disabledCaptions = [];
+    if (codecGroup) {
+      const btns = codecGroup.querySelectorAll(".oneui-seg-btn");
+      for (let i = 0; i < btns.length; i += 1) {
+        const btn = btns[i];
+        const val = btn.getAttribute("data-value");
+        const entry = intersection.byCodec[val];
+        const supported = entry ? entry.supported : true;
+        btn.disabled = !supported;
+        btn.setAttribute("aria-disabled", supported ? "false" : "true");
+        btn.classList.toggle("is-unsupported", !supported);
+        const baseLabel = val === "h264" ? "H.264" : val === "hevc" ? "HEVC" : "AV1";
+        btn.innerHTML = supported
+          ? baseLabel
+          : baseLabel + '<span class="seg-na-badge">N/A</span>';
+        if (!supported && entry && entry.caption) {
+          disabledCaptions.push(baseLabel + ": " + entry.caption);
+        }
+      }
+    }
+    if (codecCapabilityCaption) {
+      if (disabledCaptions.length > 0) {
+        codecCapabilityCaption.textContent = disabledCaptions.join(" · ");
+        codecCapabilityCaption.hidden = false;
+      } else {
+        codecCapabilityCaption.textContent = "";
+        codecCapabilityCaption.hidden = true;
+      }
+    }
+
+    // 2. Experimental 120 FPS availability & Tizen 4K60 hardware decoder guard
+    const dims = parseResolution(prefs.resolution);
+    const maxHostFps = getMaxHostFpsForResolution(hostCaps, dims.width, dims.height);
+    const fpsGuard = guardTizenResolutionFps(dims.width, dims.height, prefs.fps, {
+      isTizen: IS_TIZEN_TV,
+      maxHostFps: maxHostFps,
+    });
+    if (fpsGuard.capped && prefs.fps !== fpsGuard.fps) {
+      prefs.fps = fpsGuard.fps;
+      prefsChanged = true;
+    }
+
+    const fpsGroup = settingsScreen.querySelector('.oneui-segment[data-segment="fps"]');
+    if (fpsGroup) {
+      const fpsBtns = fpsGroup.querySelectorAll(".oneui-seg-btn");
+      for (let i = 0; i < fpsBtns.length; i += 1) {
+        const btn = fpsBtns[i];
+        const valNum = Number(btn.getAttribute("data-value")) || 60;
+        const allowed = valNum === 120 ? fpsGuard.allow120Fps : valNum <= fpsGuard.maxAllowedFps;
+        btn.disabled = !allowed;
+        btn.setAttribute("aria-disabled", allowed ? "false" : "true");
+        btn.classList.toggle("is-unsupported", !allowed);
+        btn.innerHTML = allowed
+          ? String(valNum)
+          : String(valNum) + '<span class="seg-na-badge">N/A</span>';
+      }
+    }
+    if (fpsGuardHint) {
+      if (fpsGuard.reason) {
+        fpsGuardHint.textContent = fpsGuard.reason;
+        fpsGuardHint.hidden = false;
+      } else {
+        fpsGuardHint.textContent = "";
+        fpsGuardHint.hidden = true;
+      }
+    }
+
+    // 3. Bitrate ceiling clamping against host capabilities.bitratesKbps
+    const steps = getBitrateStepsKbps(hostCaps);
+    const maxStepKbps = steps[steps.length - 1] || 120000;
+    if (prefs.bitrateKbps > maxStepKbps) {
+      prefs.bitrateKbps = maxStepKbps;
+      prefsChanged = true;
+    }
+
+    // 4. HDR availability readout for active codec
+    const activeCodecEntry = intersection.byCodec[prefs.codec];
+    const hdrAllowed = Boolean(activeCodecEntry && activeCodecEntry.hdrSupported);
+    if (hdrSwitch) {
+      hdrSwitch.disabled = !hdrAllowed;
+      hdrSwitch.setAttribute("aria-disabled", hdrAllowed ? "false" : "true");
+    }
+    if (hdrCapabilitySub) {
+      hdrCapabilitySub.textContent = hdrAllowed
+        ? "10-bit PQ HDR output supported by host & TV"
+        : IS_TIZEN_TV
+          ? "10-bit PQ HDR disabled (requires host & Tizen WebView 10-bit confirmation)"
+          : "10-bit PQ HDR unavailable for " + String(prefs.codec || "h264").toUpperCase();
+    }
+
+    if (prefsChanged) {
+      savePrefs();
+    }
+  }
+
+  // Probe local WebRTC 10-bit/HDR capabilities asynchronously without blocking boot.
+  probeLocalVideoCapabilities()
+    .then(function (probed) {
+      probedLocalCapabilities = probed;
+      applyDynamicCapabilitiesToSettings();
+      if (currentView === "settings") {
+        syncSettingsUi();
+      }
+    })
+    .catch(function () {});
 
   function computeAppsGridColumns() {
     const w = typeof window !== "undefined" ? window.innerWidth : 1920;
@@ -1675,6 +1889,10 @@ function createApp() {
     const transport = createTransport(hydratedHost, {
       coverCache: coverCache,
       profileStore: profileStore,
+      isTizenWebView: IS_TIZEN_TV,
+      getLocalVideoCapabilities: function () {
+        return probedLocalCapabilities;
+      },
       getApiToken: function () {
         const latest = hydratedHost && hostStore.find(hydratedHost.id);
         return (latest && latest.apiToken) || (hydratedHost && hydratedHost.apiToken) || "";
@@ -1707,11 +1925,14 @@ function createApp() {
     const info = await transport.connect();
     activeConnectionInfo = info;
     activeApps = Array.isArray(info.apps) ? info.apps : [];
+    hideWatchdogBanner();
+    applyDynamicCapabilitiesToSettings();
     updateConnectionInfoUi("Connected");
     return info;
   }
 
   async function connectToHost(host) {
+    hideWatchdogBanner();
     setStatusMessage("Connecting to " + host.name + "…", false);
     try {
       await establishHostConnection(host);
@@ -1722,12 +1943,18 @@ function createApp() {
       setView("apps", false);
     } catch (err) {
       pairModal.hidden = true;
+      if (err && err.isVibepolloDown) {
+        showWatchdogBanner(host, "connect", err.message);
+        showToast("Waiting for Vibepollo", err.message, false);
+        return;
+      }
       setStatusMessage(String((err && err.message) || err), true);
       showToast("Connection Failed", String((err && err.message) || err), true);
     }
   }
 
   async function quickLaunchHost(host) {
+    hideWatchdogBanner();
     setStatusMessage("Preparing " + host.name + "…", false);
     try {
       await establishHostConnection(host);
@@ -1745,6 +1972,11 @@ function createApp() {
       await launchApp(target, { resume: Boolean(running) });
     } catch (err) {
       pairModal.hidden = true;
+      if (err && err.isVibepolloDown) {
+        showWatchdogBanner(host, "quick", err.message);
+        showToast("Waiting for Vibepollo", err.message, false);
+        return;
+      }
       setStatusMessage(String((err && err.message) || err), true);
       showToast("Quick Launch Failed", String((err && err.message) || err), true);
     }
@@ -1865,6 +2097,8 @@ function createApp() {
   }
 
   function syncSettingsUi() {
+    applyDynamicCapabilitiesToSettings();
+
     // Segmented pills
     const segGroups = settingsScreen.querySelectorAll(".oneui-segment[data-segment]");
     for (let g = 0; g < segGroups.length; g += 1) {
@@ -1888,12 +2122,22 @@ function createApp() {
       }
     }
 
-    // Sliders
+    // Sliders (Bitrate uses discrete host-clamped 10..120 Mbps step list)
     if (bitrateSlider) {
-      const mbps = Math.min(120, Math.max(10, Math.round((prefs.bitrateKbps || 30000) / 1000)));
-      bitrateSlider.value = String(mbps);
+      const steps = getActiveBitrateSteps();
+      const idx = findNearestBitrateIndex(steps, prefs.bitrateKbps || 30000);
+      const effectiveKbps = steps[idx] || 30000;
+      const mbps = Math.round(effectiveKbps / 1000);
+      bitrateSlider.min = "0";
+      bitrateSlider.max = String(Math.max(0, steps.length - 1));
+      bitrateSlider.step = "1";
+      bitrateSlider.value = String(idx);
       updateSliderTrackFill(bitrateSlider);
       if (bitrateSliderVal) bitrateSliderVal.textContent = String(mbps) + " Mbps";
+      if (bitrateNicHint) {
+        bitrateNicHint.textContent = HIGH_BITRATE_NIC_HINT;
+        bitrateNicHint.hidden = effectiveKbps <= HIGH_BITRATE_NIC_THRESHOLD_KBPS;
+      }
     }
     if (queueLimitSlider) {
       const ms = Math.min(100, Math.max(10, Number(prefs.queueLimitMs) || 30));
@@ -1964,8 +2208,21 @@ function createApp() {
         ? stats.bitrateMbps.toFixed(1)
         : "--";
 
+    const droppedCount =
+      typeof stats.framesDropped === "number" && isFinite(stats.framesDropped)
+        ? Math.max(0, Math.round(stats.framesDropped))
+        : 0;
+
     if (hudCompact) {
-      hudCompact.textContent = fpsStr + " fps · " + rttStr + " ms · " + bitrateStr + " Mbps";
+      hudCompact.textContent =
+        fpsStr +
+        " fps · " +
+        String(droppedCount) +
+        " drop · " +
+        rttStr +
+        " ms · " +
+        bitrateStr +
+        " Mbps";
     }
 
     if (prefs.hudMode === "detailed") {
@@ -1973,7 +2230,7 @@ function createApp() {
       const w = stats.frameWidth || stats.width;
       const h = stats.frameHeight || stats.height;
       if (hudCodec) hudCodec.textContent = codecClean + (w && h ? " " + String(w) + "×" + String(h) : "");
-      if (hudFps) hudFps.textContent = fpsStr + " (" + String(stats.framesDropped || 0) + " drop)";
+      if (hudFps) hudFps.textContent = fpsStr + " (" + String(droppedCount) + " drop)";
       if (hudRtt) hudRtt.textContent = rttStr + " / " + jitterStr + " ms";
       if (hudBitrate) hudBitrate.textContent = bitrateStr + " Mbps";
       if (hudLoss) {
@@ -2016,11 +2273,16 @@ function createApp() {
     launchingStatus.textContent = "Checking host session status…";
 
     const dims = parseResolution(prefs.resolution);
+    const hostCaps = getActiveHostCapabilities();
+    const fpsGuard = guardTizenResolutionFps(dims.width, dims.height, Number(prefs.fps) || 60, {
+      isTizen: IS_TIZEN_TV,
+      maxHostFps: getMaxHostFpsForResolution(hostCaps, dims.width, dims.height),
+    });
     const streamConfig = {
       width: dims.width,
       height: dims.height,
-      fps: Number(prefs.fps) || 60,
-      codec: prefs.codec || "hevc",
+      fps: fpsGuard.fps,
+      codec: prefs.codec || "h264",
       hdr: Boolean(prefs.hdr),
       bitrateKbps: Number(prefs.bitrateKbps) || 30000,
       videoPacingMode: prefs.videoPacingMode || "latency",
@@ -2170,6 +2432,20 @@ function createApp() {
   emptyAddHostBtn.addEventListener("click", function () {
     openHostEditor(null);
   });
+  if (watchdogRetryBtn) {
+    watchdogRetryBtn.addEventListener("click", function () {
+      const retry = pendingWatchdogRetry;
+      if (!retry || !retry.host) {
+        hideWatchdogBanner();
+        return;
+      }
+      if (retry.mode === "quick") {
+        quickLaunchHost(retry.host);
+      } else {
+        connectToHost(retry.host);
+      }
+    });
+  }
   settingsButton.addEventListener("click", function () {
     previousView = currentView === "settings" ? "hosts" : currentView;
     setView("settings", false);
@@ -2288,10 +2564,17 @@ function createApp() {
 
   // Wire One UI Horizontal Step Sliders in Settings
   bitrateSlider.addEventListener("input", function () {
-    const mbps = Number(bitrateSlider.value) || 30;
-    prefs.bitrateKbps = mbps * 1000;
+    const steps = getActiveBitrateSteps();
+    const idx = Math.min(steps.length - 1, Math.max(0, Math.round(Number(bitrateSlider.value) || 0)));
+    const kbps = steps[idx] || 30000;
+    const mbps = Math.round(kbps / 1000);
+    prefs.bitrateKbps = kbps;
     prefs.bitrateManual = true;
     if (bitrateSliderVal) bitrateSliderVal.textContent = String(mbps) + " Mbps";
+    if (bitrateNicHint) {
+      bitrateNicHint.textContent = HIGH_BITRATE_NIC_HINT;
+      bitrateNicHint.hidden = kbps <= HIGH_BITRATE_NIC_THRESHOLD_KBPS;
+    }
     updateSliderTrackFill(bitrateSlider);
     savePrefs();
   });
@@ -2354,6 +2637,9 @@ function createApp() {
 
   // Wire One UI Capsule Switches in Settings
   hdrSwitch.addEventListener("click", function () {
+    if (hdrSwitch.disabled || hdrSwitch.getAttribute("aria-disabled") === "true") {
+      return;
+    }
     prefs.hdr = !prefs.hdr;
     savePrefs();
     syncSettingsUi();
@@ -2462,7 +2748,7 @@ function createApp() {
 
   // Host store hydrates automatically from `voidlink_tizen_hosts_v1` (with migration &
   // non-destructive dev-proxy seeding only when no hosts exist).
-  applyCodecSupportBadges();
+  applyDynamicCapabilitiesToSettings();
   syncSettingsUi();
   setView("hosts", false);
 }

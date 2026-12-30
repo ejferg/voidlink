@@ -13,6 +13,13 @@
  */
 
 import {
+  BRIDGE_PING_PATH,
+  getHostReadinessError,
+  guardTizenResolutionFps,
+  normalizeVibepolloCapabilities,
+  resolveEffectiveStreamCodec,
+} from "@voidlink/core";
+import {
   applyVideoBitrateFloor,
   createPeerConnectionInstance,
   createStatsMonitor,
@@ -38,26 +45,87 @@ const VDD_RELEASE_RETRY_DELAY_MS = 2000;
 const RESTART_INITIAL_WAIT_MS = 5000;
 const RESTART_POLL_INTERVAL_MS = 1000;
 const RESTART_POLL_TIMEOUT_MS = 25000;
+const WATCHDOG_PING_TIMEOUT_MS = 1500;
 
-const DEFAULT_VIDEO_MODES = [
-  { width: 1280, height: 720, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 12000, hdrSupported: false },
-  { width: 1920, height: 1080, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 25000, hdrSupported: true },
-  { width: 2560, height: 1440, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 40000, hdrSupported: true },
-  { width: 3840, height: 2160, frameRates: [30, 60, 90, 120], defaultBitrateKbps: 60000, hdrSupported: true },
-];
-
-const SELECTABLE_BITRATES = [
-  10000, 12000, 15000, 20000, 25000, 30000, 40000, 50000, 60000, 80000, 100000, 120000,
-];
+export { normalizeVibepolloCapabilities as normalizeCapabilities };
 
 function delay(ms) {
   return new Promise(function (resolve) {
-    window.setTimeout(resolve, ms);
+    const timerFn =
+      typeof window !== "undefined" && typeof window.setTimeout === "function"
+        ? window.setTimeout
+        : setTimeout;
+    timerFn(resolve, ms);
   });
 }
 
 function normalizeBaseUrl(url) {
   return String(url || "").trim().replace(/\/+$/, "");
+}
+
+export function isBridgeEndpointUrl(url) {
+  return /:47991(?:\/|$)/.test(String(url || ""));
+}
+
+async function probeBridgeWatchdog(baseUrl) {
+  if (!isBridgeEndpointUrl(baseUrl)) {
+    return null;
+  }
+  let controller = null;
+  let timer = null;
+  const setTimer =
+    typeof window !== "undefined" && typeof window.setTimeout === "function"
+      ? window.setTimeout
+      : setTimeout;
+  const clearTimer =
+    typeof window !== "undefined" && typeof window.clearTimeout === "function"
+      ? window.clearTimeout
+      : clearTimeout;
+  try {
+    if (typeof AbortController === "function") {
+      controller = new AbortController();
+      timer = setTimer(function () {
+        try {
+          controller.abort();
+        } catch (_err) {}
+      }, WATCHDOG_PING_TIMEOUT_MS);
+    }
+    const fetchOpts = { method: "GET" };
+    if (controller) {
+      fetchOpts.signal = controller.signal;
+    }
+    const res = await fetch(baseUrl + BRIDGE_PING_PATH, fetchOpts);
+    if (!res || !res.ok) {
+      return null;
+    }
+    const data = await res.json();
+    if (
+      data &&
+      data.bridge === "ok" &&
+      data.vibepollo &&
+      typeof data.vibepollo === "object" &&
+      data.vibepollo.reachable === false
+    ) {
+      const port = Number(data.vibepollo.port) || 47990;
+      const err = new Error(
+        "Gaming PC is awake (VoidLink Bridge online), waiting for Vibepollo (:" +
+          String(port) +
+          ") service…"
+      );
+      err.isVibepolloDown = true;
+      err.bridgeOnline = true;
+      err.vibepolloPort = port;
+      err.vibepolloReason = String(data.vibepollo.reason || "");
+      return err;
+    }
+  } catch (_err) {
+    // Bridge itself unreachable or timed out — keep original error.
+  } finally {
+    if (timer !== null) {
+      clearTimer(timer);
+    }
+  }
+  return null;
 }
 
 function isNetworkOrTlsFailure(err) {
@@ -109,10 +177,16 @@ export function createVibepolloNativeTransport(hostProfile, options) {
   const clientUuid = String(hostProfile.clientUuid || "").trim();
   const getLatestToken =
     typeof opts.getApiToken === "function" ? opts.getApiToken : null;
+  const getLocalVideoCapabilities =
+    typeof opts.getLocalVideoCapabilities === "function"
+      ? opts.getLocalVideoCapabilities
+      : null;
+  const isTizenWebView = Boolean(opts.isTizenWebView);
   const coverCache = opts.coverCache || createCoverCache();
   const profileStore = opts.profileStore || null;
 
   let csrfToken = "";
+  let cachedCapabilities = null;
   let sessionId = "";
   let peerConnection = null;
   let inputChannel = null;
@@ -196,6 +270,10 @@ export function createVibepolloNativeTransport(hostProfile, options) {
       });
     } catch (err) {
       if (isNetworkOrTlsFailure(err)) {
+        const watchdogErr = await probeBridgeWatchdog(baseUrl);
+        if (watchdogErr) {
+          throw watchdogErr;
+        }
         throw new Error(
           "Cannot reach Vibepollo at " +
             baseUrl +
@@ -229,6 +307,14 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     }
 
     if (!response.ok) {
+      if (response.status === 502 || response.status === 503 || response.status === 504) {
+        const watchdogErr = await probeBridgeWatchdog(baseUrl);
+        if (watchdogErr) {
+          watchdogErr.status = response.status;
+          watchdogErr.httpStatus = response.status;
+          throw watchdogErr;
+        }
+      }
       const serverMsg =
         payload && typeof payload.error === "string" && payload.error.trim()
           ? payload.error.trim()
@@ -262,77 +348,11 @@ export function createVibepolloNativeTransport(hostProfile, options) {
   }
 
   function normalizeCapabilities(rawCaps) {
-    const caps = rawCaps || {};
-    const codecsMap = caps.codecs || {};
-    const supportedCodecs = [];
-    const hdrCodecs = [];
+    return normalizeVibepolloCapabilities(rawCaps);
+  }
 
-    if (!codecsMap.h264 || codecsMap.h264.supported !== false) {
-      supportedCodecs.push("h264");
-    }
-    if (codecsMap.hevc && codecsMap.hevc.supported) {
-      supportedCodecs.push("hevc");
-      if (codecsMap.hevc.hdr && caps.hdr_policy_allows !== false) {
-        hdrCodecs.push("hevc");
-      }
-    }
-    if (codecsMap.av1 && codecsMap.av1.supported) {
-      supportedCodecs.push("av1");
-      if (codecsMap.av1.hdr && caps.hdr_policy_allows !== false) {
-        hdrCodecs.push("av1");
-      }
-    }
-    if (supportedCodecs.length === 0) {
-      supportedCodecs.push("h264");
-    }
-
-    const limits = caps.limits || {};
-    const maxBitrate =
-      typeof limits.max_bitrate_kbps === "number" && limits.max_bitrate_kbps > 0
-        ? limits.max_bitrate_kbps
-        : 120000;
-    const maxFps =
-      typeof limits.max_fps === "number" && limits.max_fps > 0 ? limits.max_fps : 120;
-
-    const videoModes = DEFAULT_VIDEO_MODES.map(function (mode) {
-      const rates = mode.frameRates.filter(function (r) {
-        return r <= maxFps;
-      });
-      const modeCodecs =
-        mode.width >= 3840
-          ? supportedCodecs.filter(function (c) { return c !== "h264"; })
-          : supportedCodecs.slice();
-      const effectiveCodecs = modeCodecs.length > 0 ? modeCodecs : supportedCodecs.slice();
-      return {
-        width: mode.width,
-        height: mode.height,
-        fps: 60,
-        frameRates: rates.length > 0 ? rates : [60],
-        codecs: effectiveCodecs,
-        hdrCodecs: mode.hdrSupported ? hdrCodecs.slice() : [],
-        defaultCodec: effectiveCodecs.indexOf("hevc") !== -1 ? "hevc" : effectiveCodecs[0],
-        defaultBitrateKbps: Math.min(mode.defaultBitrateKbps, maxBitrate),
-        hdrSupported: mode.hdrSupported && hdrCodecs.length > 0,
-      };
-    });
-
-    const bitratesKbps = SELECTABLE_BITRATES.filter(function (b) {
-      return b <= maxBitrate;
-    });
-
-    return {
-      backend: "vibepollo-native",
-      enabled: caps.enabled !== false,
-      availability: caps.availability || { state: "ready" },
-      hdrPolicy: caps.hdr_policy || "automatic",
-      hdrPolicyAllows: caps.hdr_policy_allows !== false,
-      codecs: codecsMap,
-      videoModes: videoModes,
-      bitratesKbps: bitratesKbps.length > 0 ? bitratesKbps : [10000, 20000, 50000],
-      supportsLiveBitrate: false,
-      supportsIdrResync: true,
-      supportsVirtualDisplay: true,
-    };
+  function getCapabilities() {
+    return cachedCapabilities;
   }
 
   function normalizeSessionStatus(raw) {
@@ -427,11 +447,13 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     ]);
 
     const capabilities = normalizeCapabilities(rawCaps);
-    if (!capabilities.enabled) {
-      throw new Error(
-        (capabilities.availability && capabilities.availability.reason) ||
-          "Native WebRTC is disabled on this Vibepollo host."
-      );
+    cachedCapabilities = capabilities;
+    const readinessError = getHostReadinessError(capabilities);
+    if (readinessError) {
+      const notReadyErr = new Error(readinessError);
+      notReadyErr.isHostNotReady = true;
+      notReadyErr.availability = capabilities.availability;
+      throw notReadyErr;
     }
 
     const parsed = normalizeApps(appsPayload, rawStatus);
@@ -653,7 +675,25 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     const gen = ++sessionGeneration;
     await teardownLocalPeer(true);
 
-    onStatus("starting", "Checking host session status…");
+    onStatus("starting", "Checking host readiness & session status…");
+
+    // Pre-flight readiness check against cached (or fresh) Vibepollo capabilities
+    if (!cachedCapabilities) {
+      try {
+        const freshCaps = await apiRequest("GET", "/api/webrtc/capabilities");
+        if (gen !== sessionGeneration) return;
+        cachedCapabilities = normalizeCapabilities(freshCaps);
+      } catch (_err) {
+        // Proceed if capabilities fetch failed transiently; session POST remains authoritative.
+      }
+    }
+    const readinessError = getHostReadinessError(cachedCapabilities);
+    if (readinessError) {
+      const notReadyErr = new Error(readinessError);
+      notReadyErr.isHostNotReady = true;
+      notReadyErr.availability = cachedCapabilities ? cachedCapabilities.availability : null;
+      throw notReadyErr;
+    }
 
     // Smart resume & active-session conflict pre-check via /api/session/status + /api/apps
     let shouldResume = Boolean(streamConfig.resume || app.running);
@@ -717,28 +757,65 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         ? Number(streamConfig.audioChannels)
         : 2;
 
-    // Guard against requesting HEVC / AV1 on TVs whose WebRTC receiver only exposes H.264.
-    const localCodecs = getSupportedWebRtcVideoCodecs();
-    let requestedCodec = String(streamConfig.codec || "h264").toLowerCase();
-    let effectiveHdr = Boolean(streamConfig.hdr);
-    if (requestedCodec === "hevc" && !localCodecs.hevc) {
-      log("Local WebRTC receiver lacks video/H265; falling back to H.264");
-      requestedCodec = "h264";
-      effectiveHdr = false;
-    } else if (requestedCodec === "av1" && !localCodecs.av1) {
-      log("Local WebRTC receiver lacks video/AV1; falling back to H.264");
-      requestedCodec = "h264";
-      effectiveHdr = false;
+    // Intersect host capabilities.codecs with local WebRTC receiver capabilities
+    // and enforce Tizen WebView HDR & 4K60 decoder guardrails.
+    const probedLocal = getLocalVideoCapabilities ? getLocalVideoCapabilities() : null;
+    const syncLocal = getSupportedWebRtcVideoCodecs();
+    const mergedLocalCodecs = {
+      h264: { supported: Boolean(syncLocal.h264), hdr: false },
+      hevc: {
+        supported: Boolean(syncLocal.hevc || (probedLocal && probedLocal.hevc && probedLocal.hevc.supported)),
+        hdr: Boolean(probedLocal && probedLocal.hevc && probedLocal.hevc.hdr),
+      },
+      av1: {
+        supported: Boolean(syncLocal.av1 || (probedLocal && probedLocal.av1 && probedLocal.av1.supported)),
+        hdr: Boolean(probedLocal && probedLocal.av1 && probedLocal.av1.hdr),
+      },
+    };
+    const localHdrConfirmed = Boolean(
+      probedLocal &&
+        ((probedLocal.hevc && probedLocal.hevc.hdr) || (probedLocal.av1 && probedLocal.av1.hdr))
+    );
+    const codecResolution = resolveEffectiveStreamCodec(
+      streamConfig.codec || "h264",
+      streamConfig.hdr,
+      cachedCapabilities,
+      mergedLocalCodecs,
+      {
+        isTizenWebView: isTizenWebView,
+        localHdrConfirmed: localHdrConfirmed,
+      }
+    );
+    if (codecResolution.fellBack) {
+      log(codecResolution.fallbackReason);
     }
+    const requestedCodec = codecResolution.codec;
+    const effectiveHdr = codecResolution.hdr;
+
+    const reqWidth = Number(streamConfig.width) || 1920;
+    const reqHeight = Number(streamConfig.height) || 1080;
+    const fpsGuard = guardTizenResolutionFps(reqWidth, reqHeight, Number(streamConfig.fps) || 60, {
+      isTizen: isTizenWebView,
+      maxHostFps: cachedCapabilities ? cachedCapabilities.maxFps : 120,
+    });
+    if (fpsGuard.capped && fpsGuard.reason) {
+      log("Frame rate capped: " + fpsGuard.reason);
+    }
+
+    const maxHostBitrate = cachedCapabilities ? cachedCapabilities.maxBitrateKbps : 120000;
+    const effectiveBitrateKbps = Math.min(
+      Math.max(1000, Number(streamConfig.bitrateKbps) || 20000),
+      maxHostBitrate
+    );
 
     const createBody = {
       app_id: Number(app.id) || 0,
       resume: shouldResume,
-      width: Number(streamConfig.width) || 1920,
-      height: Number(streamConfig.height) || 1080,
-      fps: Number(streamConfig.fps) || 60,
+      width: reqWidth,
+      height: reqHeight,
+      fps: fpsGuard.fps,
       codec: requestedCodec,
-      bitrate_kbps: Number(streamConfig.bitrateKbps) || 20000,
+      bitrate_kbps: effectiveBitrateKbps,
       hdr: effectiveHdr,
       encoded: true,
       video: true,
@@ -1128,6 +1205,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     backend: "vibepollo-native",
     setApiToken: setApiToken,
     getApiToken: resolveToken,
+    getCapabilities: getCapabilities,
     connect: connect,
     getApps: getApps,
     getSessionStatus: getSessionStatus,
