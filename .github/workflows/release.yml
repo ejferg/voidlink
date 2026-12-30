@@ -172,8 +172,8 @@ jobs:
 
   build-windows-exe:
     name: Build & E2E Test VoidLink-Bridge-Setup-x64.exe
-    needs: [changes]
-    if: ${{ needs.changes.outputs.bridge == 'true' }}
+    needs: [changes, build-tizen-wgt]
+    if: ${{ always() && needs.changes.outputs.bridge == 'true' && (needs.build-tizen-wgt.result == 'success' || needs.build-tizen-wgt.result == 'skipped') }}
     runs-on: windows-latest
 
     steps:
@@ -199,6 +199,19 @@ jobs:
           pnpm --filter @voidlink/core test
           pnpm --filter @voidlink/bridge typecheck
           pnpm --filter @voidlink/bridge test
+
+      - name: Download unsigned VoidLinkTizen.wgt artifact (when built by build-tizen-wgt)
+        if: ${{ needs.build-tizen-wgt.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: VoidLinkTizen-wgt
+          path: apps/tizen/release
+
+      - name: Build unsigned VoidLinkTizen.wgt locally (when build-tizen-wgt was skipped)
+        if: ${{ needs.build-tizen-wgt.result != 'success' }}
+        env:
+          RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: pnpm build:wgt:unsigned
 
       - name: Build standalone VoidLink-Bridge-Windows-x64.exe & Inno Setup wizard
         env:
@@ -279,6 +292,62 @@ jobs:
           }
           Write-Host "==> Pair Start OK: pin=$($pairStart.pin) hostName=$($pairStart.hostName)"
 
+          # 3b. Assert offline VoidLinkTizen.wgt is installed under Program Files & resolved by Admin API
+          $installedWgt = Join-Path $installDir "assets\VoidLinkTizen.wgt"
+          if (-not (Test-Path $installedWgt) -or (Get-Item $installedWgt).Length -lt 1024) {
+            throw "Expected bundled unsigned VoidLinkTizen.wgt not found or empty at: $installedWgt"
+          }
+          Write-Host "==> Offline WGT installed: $installedWgt ($((Get-Item $installedWgt).Length) bytes)"
+
+          $rootDash = Invoke-WebRequest -Uri "http://127.0.0.1:47991/" -Headers @{ Accept = "text/html" } -UseBasicParsing -TimeoutSec 5
+          if ($rootDash.StatusCode -ne 200 -or $rootDash.Content -notmatch "VoidLink Bridge") {
+            throw "Expected 200 OK Admin Dashboard HTML on loopback GET /, got $($rootDash.StatusCode)"
+          }
+          $adminDash = Invoke-WebRequest -Uri "http://127.0.0.1:47991/admin" -UseBasicParsing -TimeoutSec 5
+          if ($adminDash.StatusCode -ne 200 -or $adminDash.Content -notmatch "VoidLink Bridge") {
+            throw "Expected 200 OK Admin Dashboard HTML on loopback GET /admin, got $($adminDash.StatusCode)"
+          }
+          $adminStatus = Invoke-RestMethod -Uri "http://127.0.0.1:47991/vibepollo-bridge/admin/status" -TimeoutSec 5
+          if (-not $adminStatus.ok -or -not $adminStatus.wgt.available) {
+            throw "Expected admin/status wgt.available=true, got: $($adminStatus | ConvertTo-Json -Compress)"
+          }
+          Write-Host "==> Loopback Admin Dashboard & Status OK (wgt v$($adminStatus.wgt.version), source=$($adminStatus.wgt.source))"
+
+          # 3c. Security Smoke: Assert real non-loopback LAN IPv4 gets 403 on /admin* while /ping stays 200 OK
+          $runnerLanIp = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object {
+              $_.IPAddress -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)' -and
+              $_.PrefixOrigin -ne 'WellKnown'
+            } |
+            Select-Object -ExpandProperty IPAddress -First 1
+
+          if (-not $runnerLanIp) {
+            throw "Could not determine runner non-loopback RFC1918 IPv4 address for security smoke test!"
+          }
+          Write-Host "==> Testing dual-tier security boundary via runner LAN IPv4: $runnerLanIp"
+
+          $lanPing = Invoke-RestMethod -Uri "http://${runnerLanIp}:47991/vibepollo-bridge/ping" -TimeoutSec 5
+          if ($lanPing.bridge -ne "ok") {
+            throw "Expected 200 OK on LAN /vibepollo-bridge/ping via ${runnerLanIp}, got: $($lanPing | ConvertTo-Json -Compress)"
+          }
+          Write-Host "==> LAN /vibepollo-bridge/ping OK on ${runnerLanIp}"
+
+          foreach ($blockedPath in @("/admin", "/vibepollo-bridge/admin/status")) {
+            $blockedStatus = 0
+            try {
+              $resp = Invoke-WebRequest -Uri "http://${runnerLanIp}:47991${blockedPath}" -UseBasicParsing -TimeoutSec 5 -SkipHttpErrorCheck
+              $blockedStatus = [int]$resp.StatusCode
+            } catch {
+              if ($_.Exception.Response) {
+                $blockedStatus = [int]$_.Exception.Response.StatusCode
+              }
+            }
+            if ($blockedStatus -ne 403) {
+              throw "SECURITY REGRESSION: Expected 403 Forbidden for LAN ${runnerLanIp}${blockedPath}, got HTTP ${blockedStatus}!"
+            }
+            Write-Host "==> Verified 403 Forbidden on LAN http://${runnerLanIp}:47991${blockedPath}"
+          }
+
           # 4. Run Inno Setup silent uninstaller and assert clean service & firewall removal
           $uninstaller = Join-Path $installDir "unins000.exe"
           if (-not (Test-Path $uninstaller)) {
@@ -319,6 +388,9 @@ jobs:
           Copy-Item "apps\bridge\install-windows-lan-bridge.ps1" -Destination $stageDir
           Copy-Item "apps\bridge\uninstall-windows-lan-bridge.ps1" -Destination $stageDir
           Copy-Item "apps\bridge\README.txt" -Destination $stageDir
+          if (Test-Path "apps\bridge\dist\assets") {
+            Copy-Item "apps\bridge\dist\assets" -Destination (Join-Path $stageDir "assets") -Recurse -Force
+          }
 
           $zipPath = "VoidLink-Bridge-Windows-x64.zip"
           if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
