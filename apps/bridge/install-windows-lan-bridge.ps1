@@ -28,7 +28,8 @@ param(
   [string]$InstallDir = "$env:ProgramFiles\VoidLink-Bridge",
   [string]$DataDir = "$env:ProgramData\VoidLink-Bridge",
   [string]$BridgeToken = "",
-  [switch]$UseNode
+  [switch]$UseNode,
+  [switch]$OpenDashboard
 )
 
 $ErrorActionPreference = "Stop"
@@ -144,8 +145,30 @@ if ($UseStandaloneExe) {
 } else {
   $TargetMjs = Join-Path $InstallDir "vibepollo-lan-bridge.mjs"
   Copy-FileIfDistinct -Source $SourceMjs -Destination $TargetMjs
+  $SourceDeployerDir = Join-Path $ScriptDir "deployer"
+  if (Test-Path $SourceDeployerDir) {
+    $TargetDeployerDir = Join-Path $InstallDir "deployer"
+    New-Item -ItemType Directory -Path $TargetDeployerDir -Force | Out-Null
+    Get-ChildItem -Path $SourceDeployerDir -Filter "*.mjs" -File | ForEach-Object {
+      Copy-FileIfDistinct -Source $_.FullName -Destination (Join-Path $TargetDeployerDir $_.Name)
+    }
+  }
   $ChildExecutable = $NodePath
   $ChildArguments = "`"$TargetMjs`""
+}
+
+# Copy bundled offline VoidLinkTizen.wgt asset (when present in distribution folder)
+$SourceAssetsDir = Join-Path $ScriptDir "assets"
+$SourceWgt = Join-Path $SourceAssetsDir "VoidLinkTizen.wgt"
+if (Test-Path $SourceWgt) {
+  $TargetAssetsDir = Join-Path $InstallDir "assets"
+  New-Item -ItemType Directory -Path $TargetAssetsDir -Force | Out-Null
+  foreach ($assetFile in @("VoidLinkTizen.wgt", "VoidLinkTizen.wgt.sha256", "VoidLinkTizen.wgt.json")) {
+    $assetSrc = Join-Path $SourceAssetsDir $assetFile
+    if (Test-Path $assetSrc) {
+      Copy-FileIfDistinct -Source $assetSrc -Destination (Join-Path $TargetAssetsDir $assetFile)
+    }
+  }
 }
 
 # Copy uninstall helper into InstallDir for convenience (skipping self-copy)
@@ -446,16 +469,18 @@ for ($attempt = 1; $attempt -le 10; $attempt++) {
   Start-Sleep -Seconds 1
   try {
     $ping = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/vibepollo-bridge/ping" -TimeoutSec 3
-    if ($ping.vibepollo -eq $true) { break }
+    if ($ping.bridge -eq "ok" -or $ping.vibepollo -eq $true) { break }
   } catch {
     $ping = $null
   }
 }
 
-if ($ping -and $ping.vibepollo -eq $true) {
+$AdminDashboardUrl = "http://127.0.0.1:$Port/admin"
+if ($ping -and ($ping.bridge -eq "ok" -or $ping.vibepollo -eq $true)) {
   Write-Host "`nSUCCESS: VoidLink Vibepollo Bridge is running and healthy!" -ForegroundColor Green
   Write-Host "  Hostname : $($ping.hostname)"
   Write-Host "  Host Mode: $(if ($InstalledAsService) { 'Windows Service (services.msc -> ' + $ServiceName + ')' } else { 'SYSTEM Scheduled Task' })"
+  Write-Host "  Admin UI : $AdminDashboardUrl  (Local PC only — TV Deployer & Certificate Wizard)"
   Write-Host "  Logs     : $LogFilePath"
   $lanIps = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } |
@@ -465,7 +490,14 @@ if ($ping -and $ping.vibepollo -eq $true) {
     Write-Host "  TV URL   : http://${ip}:$Port  ($tag)"
     Write-Host "  Pair URL : http://${ip}:$Port/pair"
   }
-  Write-Host "`nTip: On your Samsung TV, open VoidLink -> Add Host -> Scan LAN to pair via QR code or 4-digit PIN." -ForegroundColor Cyan
+  Write-Host "`nTip: Open $AdminDashboardUrl on this PC to deploy & auto-pair VoidLink to your Samsung TV." -ForegroundColor Cyan
+  if ($OpenDashboard) {
+    try {
+      Start-Process $AdminDashboardUrl
+    } catch {
+      Write-Warning "Could not launch browser automatically. Open $AdminDashboardUrl manually."
+    }
+  }
 } else {
   Write-Warning "Service installed, but http://127.0.0.1:$Port/vibepollo-bridge/ping did not respond within 10s. Inspect $LogFilePath or services.msc -> $ServiceName."
 }

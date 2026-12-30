@@ -14,6 +14,8 @@ export const ADMIN_CERTS_OAUTH_URL_PATH = "/vibepollo-bridge/admin/certs/oauth-u
 export const ADMIN_CERTS_OAUTH_ISSUE_PATH = "/vibepollo-bridge/admin/certs/oauth-issue";
 export const ADMIN_CERTS_IMPORT_PATH = "/vibepollo-bridge/admin/certs/import";
 export const ADMIN_DEPLOY_PATH = "/vibepollo-bridge/admin/deploy";
+export const ADMIN_WGT_CHECK_UPDATE_PATH = "/vibepollo-bridge/admin/wgt/check-update";
+export const ADMIN_WGT_APPLY_UPDATE_PATH = "/vibepollo-bridge/admin/wgt/apply-update";
 export const ADMIN_CSRF_HEADER = "x-voidlink-csrf";
 
 /** @param {string} str */
@@ -387,8 +389,13 @@ export function renderAdminDashboardPage(options) {
           </div>
           <div class="stat-row">
             <span class="stat-label">VoidLinkTizen.wgt Payload</span>
-            <span id="wgt-pill" class="pill"><span class="dot"></span>Checking&hellip;</span>
+            <div class="row" style="gap: 8px;">
+              <span id="wgt-pill" class="pill"><span class="dot"></span>Checking&hellip;</span>
+              <button id="check-wgt-update-btn" class="btn btn-sm" type="button">Check Update</button>
+              <button id="apply-wgt-update-btn" class="btn btn-primary btn-sm hidden" type="button">Download &amp; Verify</button>
+            </div>
           </div>
+          <div id="wgt-update-notice" class="notice"></div>
           <div class="stat-row">
             <span class="stat-label">Samsung Certificates</span>
             <span id="cert-pill" class="pill"><span class="dot"></span>Checking&hellip;</span>
@@ -560,6 +567,9 @@ export function renderAdminDashboardPage(options) {
       var els = {
         vibepolloPill: document.getElementById("vibepollo-pill"),
         wgtPill: document.getElementById("wgt-pill"),
+        checkWgtBtn: document.getElementById("check-wgt-update-btn"),
+        applyWgtBtn: document.getElementById("apply-wgt-update-btn"),
+        wgtUpdateNotice: document.getElementById("wgt-update-notice"),
         certPill: document.getElementById("cert-pill"),
         tokenPill: document.getElementById("token-pill"),
         lanIpSelect: document.getElementById("lan-ip-select"),
@@ -978,6 +988,66 @@ export function renderAdminDashboardPage(options) {
       });
 
       document.getElementById("refresh-status-btn").addEventListener("click", refreshStatus);
+
+      if (els.checkWgtBtn) {
+        els.checkWgtBtn.addEventListener("click", function () {
+          els.checkWgtBtn.disabled = true;
+          els.applyWgtBtn.classList.add("hidden");
+          showNotice(els.wgtUpdateNotice, "warn", "Checking GitHub Releases for newer VoidLinkTizen.wgt…");
+          fetch(${JSON.stringify(ADMIN_WGT_CHECK_UPDATE_PATH)}, {
+            method: "POST",
+            headers: adminHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({}),
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (!d || !d.ok) {
+                showNotice(els.wgtUpdateNotice, "err", (d && d.error) || "Update check failed.");
+                return;
+              }
+              if (d.updateAvailable) {
+                showNotice(els.wgtUpdateNotice, "ok", "Update available: v" + d.latestVersion + " (current: " + (d.currentVersion ? "v" + d.currentVersion : "none") + ").");
+                els.applyWgtBtn.classList.remove("hidden");
+              } else {
+                showNotice(els.wgtUpdateNotice, "ok", "VoidLinkTizen.wgt is up to date (latest: v" + d.latestVersion + ").");
+              }
+            })
+            .catch(function (err) {
+              showNotice(els.wgtUpdateNotice, "err", String((err && err.message) || err));
+            })
+            .finally(function () {
+              els.checkWgtBtn.disabled = false;
+            });
+        });
+      }
+
+      if (els.applyWgtBtn) {
+        els.applyWgtBtn.addEventListener("click", function () {
+          els.applyWgtBtn.disabled = true;
+          showNotice(els.wgtUpdateNotice, "warn", "Downloading VoidLinkTizen.wgt & verifying SHA-256 checksum…");
+          fetch(${JSON.stringify(ADMIN_WGT_APPLY_UPDATE_PATH)}, {
+            method: "POST",
+            headers: adminHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({}),
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d && d.ok) {
+                showNotice(els.wgtUpdateNotice, "ok", "Updated VoidLinkTizen.wgt to v" + d.version + " (SHA-256 verified: " + String(d.sha256 || "").slice(0, 12) + "…).");
+                els.applyWgtBtn.classList.add("hidden");
+                refreshStatus();
+              } else {
+                showNotice(els.wgtUpdateNotice, "err", (d && d.error) || "Verified download failed.");
+              }
+            })
+            .catch(function (err) {
+              showNotice(els.wgtUpdateNotice, "err", String((err && err.message) || err));
+            })
+            .finally(function () {
+              els.applyWgtBtn.disabled = false;
+            });
+        });
+      }
 
       els.scanBtn.addEventListener("click", function () {
         els.scanBtn.disabled = true;
