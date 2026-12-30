@@ -200,4 +200,20 @@ describe("@voidlink/tizen Vibepollo transport readiness gate, capability caching
       globalThis.fetch = prevFetch;
     }
   });
+
+  it("renders neutral muted > 60 Mbps helper copy in index.html & styles.css without warning yellow", () => {
+    const expectedCopy =
+      "Bitrates above 60 Mbps require strong Wi-Fi or Gigabit Ethernet; lower bitrate if you notice stutter.";
+    const html = fs.readFileSync(path.join(appDir, "index.html"), "utf8");
+    const css = fs.readFileSync(path.join(appDir, "src/voidlink-ui/styles.css"), "utf8");
+
+    assert.ok(html.includes(expectedCopy), "index.html must contain the updated neutral > 60 Mbps helper copy");
+    assert.equal(html.includes("USB Gigabit Ethernet adapter"), false, "Hardware-specific USB adapter copy must be removed");
+    assert.match(
+      css,
+      /\.setting-inline-hint\s*\{[^}]*color:\s*var\(--text-secondary\)/,
+      ".setting-inline-hint must use muted secondary helper color"
+    );
+    assert.equal(css.includes("#f3c46b"), false, "Loud warning yellow must not style .setting-inline-hint");
+  });
 });

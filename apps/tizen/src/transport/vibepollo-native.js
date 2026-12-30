@@ -16,6 +16,7 @@ import {
   BRIDGE_PING_PATH,
   getHostReadinessError,
   guardTizenResolutionFps,
+  isTizenWebViewEnvironment,
   normalizeVibepolloCapabilities,
   resolveEffectiveStreamCodec,
 } from "@voidlink/core";
@@ -181,7 +182,10 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     typeof opts.getLocalVideoCapabilities === "function"
       ? opts.getLocalVideoCapabilities
       : null;
-  const isTizenWebView = Boolean(opts.isTizenWebView);
+  const isTizenWebView =
+    opts.isTizenWebView !== undefined
+      ? Boolean(opts.isTizenWebView)
+      : isTizenWebViewEnvironment();
   const coverCache = opts.coverCache || createCoverCache();
   const profileStore = opts.profileStore || null;
 
@@ -348,7 +352,9 @@ export function createVibepolloNativeTransport(hostProfile, options) {
   }
 
   function normalizeCapabilities(rawCaps) {
-    return normalizeVibepolloCapabilities(rawCaps);
+    return normalizeVibepolloCapabilities(rawCaps, {
+      isTizenWebView: isTizenWebView,
+    });
   }
 
   function getCapabilities() {

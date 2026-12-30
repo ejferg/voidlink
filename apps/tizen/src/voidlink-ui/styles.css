@@ -382,13 +382,13 @@ html.is-tizen .app-card[data-focused="true"] {
   color: var(--text-secondary);
 }
 
-/* Inline 10-foot capability & NIC hints under Settings controls */
+/* Inline 10-foot capability & bitrate helper captions under Settings controls */
 .setting-inline-hint {
   display: block;
   margin: 4px 0 0 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.38;
-  color: #f3c46b;
+  color: var(--text-secondary);
 }
 
 .setting-inline-hint[hidden] {
