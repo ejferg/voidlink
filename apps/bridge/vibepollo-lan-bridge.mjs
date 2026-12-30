@@ -38,6 +38,37 @@ import os from "node:os";
 import path from "node:path";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
+import {
+  ADMIN_CERTS_IMPORT_PATH,
+  ADMIN_CERTS_OAUTH_ISSUE_PATH,
+  ADMIN_CERTS_OAUTH_URL_PATH,
+  ADMIN_CSRF_HEADER,
+  ADMIN_DASHBOARD_PATH,
+  ADMIN_DEPLOY_PATH,
+  ADMIN_STATUS_PATH,
+  ADMIN_TVS_PROBE_PATH,
+  ADMIN_TVS_SCAN_PATH,
+  buildSamsungOAuthStartUrl,
+  createCertStore,
+  deployWgtToSamsungTv,
+  discoverSamsungTvs,
+  isPrivateOrLoopbackIpv4,
+  probeSamsungTv,
+  renderAdminDashboardPage,
+  resolveUnsignedWgtInfo,
+} from "./deployer/index.mjs";
+
+export {
+  ADMIN_CERTS_IMPORT_PATH,
+  ADMIN_CERTS_OAUTH_ISSUE_PATH,
+  ADMIN_CERTS_OAUTH_URL_PATH,
+  ADMIN_CSRF_HEADER,
+  ADMIN_DASHBOARD_PATH,
+  ADMIN_DEPLOY_PATH,
+  ADMIN_STATUS_PATH,
+  ADMIN_TVS_PROBE_PATH,
+  ADMIN_TVS_SCAN_PATH,
+};
 
 // ---------------------------------------------------------------------------
 // Protocol Constants (mirrors @voidlink/core)
@@ -55,6 +86,7 @@ export const PAIR_PIN_LENGTH = 4;
 export const PAIR_MAX_PIN_ATTEMPTS = 5;
 
 const MAX_JSON_BODY_BYTES = 16 * 1024;
+const MAX_ADMIN_JSON_BODY_BYTES = 512 * 1024;
 const MAX_ACTIVE_PAIR_SESSIONS = 32;
 
 /**
@@ -926,17 +958,80 @@ export function renderMobilePairPage(params) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Strict raw-socket loopback check (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`).
+ * Never trusts proxy headers like `X-Forwarded-For`.
+ * @param {string} rawIp
+ * @returns {boolean}
+ */
+export function isStrictLoopbackSocketIp(rawIp) {
+  if (typeof rawIp !== "string") return false;
+  const s = rawIp.trim().toLowerCase();
+  return s === "127.0.0.1" || s === "::1" || s === "::ffff:127.0.0.1";
+}
+
+/**
+ * Validates that a `Host` header points strictly to a local loopback name/IP
+ * (protects admin routes against DNS rebinding attacks).
+ * @param {string | undefined} hostHeader
+ * @returns {boolean}
+ */
+export function isLoopbackHostHeader(hostHeader) {
+  if (!hostHeader || typeof hostHeader !== "string") return true;
+  const trimmed = hostHeader.trim().toLowerCase();
+  if (!trimmed) return true;
+  if (trimmed.startsWith("[")) {
+    return /^\[::1\](?::\d{1,5})?$/.test(trimmed);
+  }
+  const hostname = trimmed.split(":")[0];
+  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1";
+}
+
+/**
+ * Validates that an `Origin` header (when present on browser mutations) is strictly loopback.
+ * @param {string | undefined} originHeader
+ * @returns {boolean}
+ */
+export function isLoopbackOriginHeader(originHeader) {
+  if (!originHeader || typeof originHeader !== "string") return true;
+  try {
+    const u = new URL(originHeader.trim());
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    const h = u.hostname.toLowerCase();
+    return h === "127.0.0.1" || h === "localhost" || h === "[::1]" || h === "::1";
+  } catch (_err) {
+    return false;
+  }
+}
+
+/**
+ * Constant-time CSRF token check.
+ * @param {string} provided
+ * @param {string} expected
+ * @returns {boolean}
+ */
+function timingSafeTokenEquals(provided, expected) {
+  if (typeof provided !== "string" || typeof expected !== "string" || !provided || !expected) {
+    return false;
+  }
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
  * @param {http.IncomingMessage} req
+ * @param {number} [maxBytes]
  * @returns {Promise<Record<string, unknown>>}
  */
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     /** @type {Buffer[]} */
     const chunks = [];
     let total = 0;
     req.on("data", (/** @type {Buffer} */ chunk) => {
       total += chunk.length;
-      if (total > MAX_JSON_BODY_BYTES) {
+      if (total > maxBytes) {
         reject(new Error("Request body too large"));
         req.destroy();
         return;
@@ -971,6 +1066,13 @@ function readJsonBody(req) {
  * @property {number} [pairMaxAttempts]
  * @property {number} [pingProbeTimeoutMs]
  * @property {() => number} [now]
+ * @property {string} [certStoreDir]
+ * @property {string} [wgtPath]
+ * @property {(opts?: any) => Promise<any[]>} [discoverTvsFn]
+ * @property {(ip: string, opts?: any) => Promise<any>} [probeTvFn]
+ * @property {(opts: { host: string, port: number }) => any} [sdbSocketFactory]
+ * @property {typeof https.request} [samsungHttpsRequest]
+ * @property {import("./deployer/wgt-signer.mjs").Pkcs12Adapter} [p12Adapter]
  */
 
 /**
@@ -1058,6 +1160,10 @@ export function createBridgeServer(options) {
     opts.tokenFilePath ||
     process.env.BRIDGE_TOKEN_FILE ||
     path.join(runtimeDir, "bridge-token.json");
+  const certStore = createCertStore({ storeDir: opts.certStoreDir });
+  const adminCsrfToken = crypto.randomBytes(32).toString("base64url");
+  /** @type {Array<{ tvIp: string, duid: string, deployedAt: string, autoPaired: boolean }>} */
+  const deployedTvs = [];
 
   const upstreamUrl = new URL(upstreamRaw);
   const isUpstreamHttps = upstreamUrl.protocol === "https:";
@@ -1108,6 +1214,469 @@ export function createBridgeServer(options) {
       "Cache-Control": "no-store",
     });
     res.end(JSON.stringify(payload));
+  }
+
+  /**
+   * Sends a strict-loopback admin JSON response (NEVER attaches wildcard CORS).
+   * @param {http.ServerResponse} res
+   * @param {number} statusCode
+   * @param {unknown} payload
+   */
+  function sendAdminJson(res, statusCode, payload) {
+    res.writeHead(statusCode, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+    });
+    res.end(JSON.stringify(payload));
+  }
+
+  /**
+   * Enforces strict raw-socket loopback + Host/Origin validation + per-boot CSRF
+   * on mutating admin routes. Returns `true` when allowed, or writes `403` and returns `false`.
+   * @param {http.IncomingMessage} req
+   * @param {http.ServerResponse} res
+   * @returns {boolean}
+   */
+  function enforceStrictLoopbackAdmin(req, res) {
+    const rawRemoteIp = (req.socket && req.socket.remoteAddress) || "";
+    if (!isStrictLoopbackSocketIp(rawRemoteIp)) {
+      sendAdminJson(res, 403, {
+        ok: false,
+        error: "Forbidden: Admin Dashboard and deployer endpoints are restricted strictly to local loopback (127.0.0.1 / ::1).",
+        errorCode: "FORBIDDEN_ADMIN",
+      });
+      return false;
+    }
+    const hostHdr = typeof req.headers.host === "string" ? req.headers.host : undefined;
+    if (!isLoopbackHostHeader(hostHdr)) {
+      sendAdminJson(res, 403, {
+        ok: false,
+        error: "Forbidden: invalid Host header for loopback admin route.",
+        errorCode: "FORBIDDEN_ADMIN",
+      });
+      return false;
+    }
+    const method = String(req.method || "GET").toUpperCase();
+    if (method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE") {
+      const originHdr = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
+      if (!isLoopbackOriginHeader(originHdr)) {
+        sendAdminJson(res, 403, {
+          ok: false,
+          error: "Forbidden: cross-origin request rejected on loopback admin route.",
+          errorCode: "FORBIDDEN_ADMIN",
+        });
+        return false;
+      }
+      const rawCsrf = req.headers[ADMIN_CSRF_HEADER];
+      const providedCsrf = Array.isArray(rawCsrf) ? rawCsrf[0] : String(rawCsrf || "");
+      if (!timingSafeTokenEquals(providedCsrf, adminCsrfToken)) {
+        sendAdminJson(res, 403, {
+          ok: false,
+          error: "Forbidden: missing or invalid X-VoidLink-CSRF token.",
+          errorCode: "INVALID_CSRF",
+        });
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * @param {http.ServerResponse} res
+   */
+  function serveAdminDashboardHtml(res) {
+    const html = renderAdminDashboardPage({
+      hostName,
+      listenPort,
+      csrfToken: adminCsrfToken,
+    });
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Frame-Options": "DENY",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy":
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none';",
+    });
+    res.end(html);
+  }
+
+  /**
+   * @param {http.IncomingMessage} _clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminStatus(_clientReq, clientRes) {
+    const vibepollo = await probeUpstreamVibepollo().catch((err) => ({
+      reachable: false,
+      port: upstreamPort,
+      reason: formatUpstreamError(err),
+    }));
+    const wgt = resolveUnsignedWgtInfo({
+      runtimeDir,
+      overridePath: opts.wgtPath,
+    });
+    const certificates = certStore.getStatus();
+    const hostLanIps = listLanIpv4s();
+    const hasSavedHostToken = Boolean(loadSavedHostToken(tokenFilePath));
+
+    sendAdminJson(clientRes, 200, {
+      ok: true,
+      hostname: hostName,
+      port: listenPort,
+      vibepollo,
+      hostLanIps,
+      wgt: {
+        available: wgt.available,
+        version: wgt.version,
+        pkgId: wgt.pkgId,
+        byteLength: wgt.byteLength,
+        ...(wgt.reason ? { reason: wgt.reason } : {}),
+      },
+      certificates,
+      hasSavedHostToken,
+      deployedTvs,
+    });
+  }
+
+  /**
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminTvsScan(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body = {};
+    try {
+      body = await readJsonBody(clientReq, MAX_JSON_BODY_BYTES);
+    } catch (_err) {}
+    const hostLanIps = listLanIpv4s().map((x) => x.address);
+    const discoverFn = opts.discoverTvsFn || discoverSamsungTvs;
+    const tvs = await discoverFn({
+      explicitIps: Array.isArray(body.explicitIps) ? body.explicitIps : undefined,
+      hostLanIps,
+    });
+    sendAdminJson(clientRes, 200, { ok: true, hostLanIps, tvs });
+  }
+
+  /**
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminTvsProbe(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body;
+    try {
+      body = await readJsonBody(clientReq, MAX_JSON_BODY_BYTES);
+    } catch (err) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid JSON",
+      });
+      return;
+    }
+    const ip = typeof body.ip === "string" ? body.ip.trim() : "";
+    if (!isPrivateOrLoopbackIpv4(ip)) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: "Invalid TV IPv4 address (only RFC1918 LAN, Tailscale, or loopback IPs are allowed).",
+      });
+      return;
+    }
+    const hostLanIps = listLanIpv4s().map((x) => x.address);
+    const probeFn = opts.probeTvFn || probeSamsungTv;
+    const tv = await probeFn(ip, { hostLanIps });
+    if (!tv) {
+      sendAdminJson(clientRes, 404, {
+        ok: false,
+        error: `No Samsung TV responded on ${ip}:8001/api/v2/. Confirm the TV is powered on and on the same network.`,
+      });
+      return;
+    }
+    sendAdminJson(clientRes, 200, { ok: true, tv });
+  }
+
+  /**
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminCertsOAuthIssue(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body;
+    try {
+      body = await readJsonBody(clientReq, MAX_ADMIN_JSON_BODY_BYTES);
+    } catch (err) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid JSON",
+      });
+      return;
+    }
+    try {
+      const status = await certStore.issueWithSamsungOAuth({
+        accessToken: typeof body.accessToken === "string" ? body.accessToken : "",
+        userId: typeof body.userId === "string" ? body.userId : "",
+        email: typeof body.email === "string" ? body.email : undefined,
+        authorName: typeof body.authorName === "string" ? body.authorName : undefined,
+        duids: Array.isArray(body.duids) ? /** @type {string[]} */ (body.duids) : [],
+        httpsRequest: opts.samsungHttpsRequest,
+      });
+      sendAdminJson(clientRes, 200, { ok: true, status });
+    } catch (err) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Samsung certificate issuance failed.",
+      });
+    }
+  }
+
+  /**
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminCertsImport(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body;
+    try {
+      body = await readJsonBody(clientReq, MAX_ADMIN_JSON_BODY_BYTES);
+    } catch (err) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid JSON",
+      });
+      return;
+    }
+    try {
+      const mode = typeof body.mode === "string" ? body.mode.trim().toLowerCase() : "pem";
+      const knownDuids = Array.isArray(body.knownDuids)
+        ? /** @type {string[]} */ (body.knownDuids)
+        : [];
+      const preserveExistingAuthor = body.preserveExistingAuthor !== false;
+      let status;
+      if (mode === "p12") {
+        const distB64 = typeof body.distributorP12Base64 === "string" ? body.distributorP12Base64.trim() : "";
+        if (!distB64) {
+          throw new Error("Distributor .p12 file is required.");
+        }
+        const authorB64 = typeof body.authorP12Base64 === "string" ? body.authorP12Base64.trim() : "";
+        status = await certStore.importPkcs12Credentials({
+          authorP12: authorB64 ? Buffer.from(authorB64, "base64") : undefined,
+          authorPassword: typeof body.authorPassword === "string" ? body.authorPassword : "",
+          distributorP12: Buffer.from(distB64, "base64"),
+          distributorPassword:
+            typeof body.distributorPassword === "string" ? body.distributorPassword : "",
+          knownDuids,
+          preserveExistingAuthor,
+          p12Adapter: opts.p12Adapter,
+        });
+      } else {
+        status = certStore.importPemCredentials({
+          authorKeyPem: typeof body.authorKeyPem === "string" ? body.authorKeyPem : undefined,
+          authorCertPem: typeof body.authorCertPem === "string" ? body.authorCertPem : undefined,
+          distributorKeyPem:
+            typeof body.distributorKeyPem === "string" ? body.distributorKeyPem : "",
+          distributorCertPem:
+            typeof body.distributorCertPem === "string" ? body.distributorCertPem : "",
+          knownDuids,
+          preserveExistingAuthor,
+        });
+      }
+      sendAdminJson(clientRes, 200, { ok: true, status });
+    } catch (err) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Certificate import failed.",
+      });
+    }
+  }
+
+  /**
+   * Streams real-time SSE (`text/event-stream`) deploy progress for a Samsung TV.
+   * Never logs or emits API tokens, Vibepollo passwords, or private keys!
+   *
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminDeploy(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body;
+    try {
+      body = await readJsonBody(clientReq, MAX_JSON_BODY_BYTES);
+    } catch (err) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid JSON",
+      });
+      return;
+    }
+
+    const tvIp = typeof body.tvIp === "string" ? body.tvIp.trim() : "";
+    if (!isPrivateOrLoopbackIpv4(tvIp)) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: "Invalid tvIp: only RFC1918 LAN, Tailscale, or loopback IPs are allowed.",
+      });
+      return;
+    }
+
+    const wgtInfo = resolveUnsignedWgtInfo({ runtimeDir, overridePath: opts.wgtPath });
+    if (!wgtInfo.available || !wgtInfo.path) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: wgtInfo.reason || "Unsigned VoidLinkTizen.wgt not found.",
+      });
+      return;
+    }
+
+    const autoPair = body.autoPair !== false;
+    const lanAddrs = listLanIpv4s();
+    const requestedLanIp = typeof body.lanIp === "string" ? body.lanIp.trim() : "";
+    const effectiveLanIp =
+      requestedLanIp && isPrivateOrLoopbackIpv4(requestedLanIp)
+        ? requestedLanIp
+        : lanAddrs.length > 0
+          ? lanAddrs[0].address
+          : "127.0.0.1";
+
+    /** @type {import("@voidlink/core").BootstrapHostPayload | null} */
+    let bootstrapHost = null;
+    if (autoPair) {
+      let resolvedToken = loadSavedHostToken(tokenFilePath);
+      const authMode = typeof body.authMode === "string" ? body.authMode.trim() : "";
+
+      if (authMode === "token" && typeof body.apiToken === "string" && body.apiToken.trim()) {
+        const candidate = body.apiToken.trim();
+        const check = await validateTokenAgainstVibepollo(candidate);
+        if (!check.ok) {
+          sendAdminJson(clientRes, 401, {
+            ok: false,
+            error: check.error || "Vibepollo rejected the supplied API token.",
+          });
+          return;
+        }
+        resolvedToken = candidate;
+      } else if (
+        authMode === "credentials" &&
+        typeof body.username === "string" &&
+        typeof body.password === "string"
+      ) {
+        const minted = await mintScopedTokenWithCredentials(
+          body.username.trim(),
+          body.password
+        );
+        if (!minted.ok || !minted.token) {
+          sendAdminJson(clientRes, minted.unreachable ? 502 : 401, {
+            ok: false,
+            error: minted.error || "Could not mint Vibepollo API token.",
+          });
+          return;
+        }
+        resolvedToken = minted.token;
+      } else if (!resolvedToken && typeof body.apiToken === "string" && body.apiToken.trim()) {
+        const candidate = body.apiToken.trim();
+        const check = await validateTokenAgainstVibepollo(candidate);
+        if (!check.ok) {
+          sendAdminJson(clientRes, 401, {
+            ok: false,
+            error: check.error || "Vibepollo rejected the supplied API token.",
+          });
+          return;
+        }
+        resolvedToken = candidate;
+      }
+
+      if (!resolvedToken) {
+        sendAdminJson(clientRes, 400, {
+          ok: false,
+          error:
+            "Auto-Pair requires a saved host token (bridge-token.json), Vibepollo admin credentials, or a scoped API token.",
+        });
+        return;
+      }
+
+      const bridgeBaseUrl = `http://${effectiveLanIp}:${listenPort}`;
+      bootstrapHost = {
+        version: 1,
+        id: `vp:${bridgeBaseUrl.toLowerCase()}`,
+        name:
+          (typeof body.hostName === "string" && body.hostName.trim()) || hostName || "Vibepollo PC",
+        backend: "vibepollo_native",
+        baseUrl: bridgeBaseUrl,
+        apiToken: resolvedToken,
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    // Begin SSE (`text/event-stream`) live progress stream
+    clientRes.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-store",
+      Connection: "keep-alive",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+    });
+
+    /** @param {unknown} ev */
+    const writeSse = (ev) => {
+      try {
+        clientRes.write(`event: progress\ndata: ${JSON.stringify(ev)}\n\n`);
+      } catch (_err) {}
+    };
+
+    try {
+      const unsignedWgt = fs.readFileSync(wgtInfo.path);
+      const result = await deployWgtToSamsungTv({
+        tvIp,
+        sdbPort: typeof body.sdbPort === "number" ? body.sdbPort : undefined,
+        unsignedWgt,
+        pkgId: (typeof body.pkgId === "string" && body.pkgId.trim()) || wgtInfo.pkgId,
+        bootstrapHost,
+        socketFactory: opts.sdbSocketFactory,
+        resolveCredentialsForDuid: async (duid) => {
+          const lookup = certStore.getCredentialsForDuid(duid);
+          if (!lookup.ok || !lookup.author || !lookup.distributor) {
+            /** @type {Error & { code?: string, duid?: string, nextDuids?: string[] }} */
+            const certErr = new Error(
+              lookup.status === "needs_distributor_duid_update"
+                ? `TV DUID ${duid} is not yet in your Distributor certificate. Re-issue your Distributor certificate to cover [${(lookup.nextDuids || [duid]).join(", ")}] — your Author certificate will stay untouched.`
+                : lookup.status === "certificate_expired"
+                  ? "Samsung signing certificate has expired. Re-issue or import an updated certificate in the Certificate Wizard."
+                  : "Samsung signing certificates are not configured yet. Complete the Certificate Wizard first."
+            );
+            certErr.code =
+              lookup.status === "needs_distributor_duid_update"
+                ? "NEEDS_DISTRIBUTOR_DUID_UPDATE"
+                : lookup.status === "certificate_expired"
+                  ? "CERTIFICATE_EXPIRED"
+                  : "MISSING_CERTIFICATES";
+            certErr.duid = duid;
+            certErr.nextDuids = lookup.nextDuids;
+            throw certErr;
+          }
+          return {
+            author: lookup.author,
+            distributor: lookup.distributor,
+          };
+        },
+        onProgress: (ev) => {
+          writeSse(ev);
+        },
+      });
+
+      const existingIdx = deployedTvs.findIndex((t) => t.tvIp === tvIp);
+      const record = {
+        tvIp,
+        duid: result.duid,
+        deployedAt: new Date().toISOString(),
+        autoPaired: result.injectedBootstrap,
+      };
+      if (existingIdx >= 0) deployedTvs[existingIdx] = record;
+      else deployedTvs.push(record);
+    } catch (_err) {
+      // `deployWgtToSamsungTv` already emits the enriched `error` event (including `duid`/`nextDuids`) via `onProgress`.
+    } finally {
+      clientRes.end();
+    }
   }
 
   /**
@@ -1567,6 +2136,93 @@ export function createBridgeServer(options) {
     const reqUrl = new URL(clientReq.url || "/", "http://127.0.0.1");
     const reqPath = reqUrl.pathname;
 
+    // -----------------------------------------------------------------------
+    // Strict Loopback Admin Dashboard & Deployer API (127.0.0.1 / ::1 ONLY)
+    // -----------------------------------------------------------------------
+    const acceptHeader = String(clientReq.headers.accept || "").toLowerCase();
+    const isRootBrowserRequest =
+      reqPath === "/" && clientReq.method === "GET" && acceptHeader.includes("text/html");
+    const isAdminRoute =
+      reqPath === "/admin" ||
+      reqPath === ADMIN_DASHBOARD_PATH ||
+      reqPath.startsWith(`${ADMIN_DASHBOARD_PATH}/`) ||
+      reqPath.startsWith("/admin/") ||
+      isRootBrowserRequest;
+
+    if (isAdminRoute) {
+      if (!enforceStrictLoopbackAdmin(clientReq, clientRes)) {
+        return;
+      }
+
+      if (
+        (reqPath === "/" || reqPath === "/admin" || reqPath === ADMIN_DASHBOARD_PATH) &&
+        clientReq.method === "GET"
+      ) {
+        serveAdminDashboardHtml(clientRes);
+        return;
+      }
+      if (reqPath === ADMIN_STATUS_PATH && clientReq.method === "GET") {
+        handleAdminStatus(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "Failed to gather admin status." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_TVS_SCAN_PATH && clientReq.method === "POST") {
+        handleAdminTvsScan(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "Samsung TV LAN scan failed." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_TVS_PROBE_PATH && clientReq.method === "POST") {
+        handleAdminTvsProbe(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "Samsung TV probe failed." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_CERTS_OAUTH_URL_PATH && clientReq.method === "GET") {
+        const stateToken = crypto.randomBytes(16).toString("hex");
+        sendAdminJson(clientRes, 200, {
+          ok: true,
+          state: stateToken,
+          url: buildSamsungOAuthStartUrl({ state: stateToken }),
+        });
+        return;
+      }
+      if (reqPath === ADMIN_CERTS_OAUTH_ISSUE_PATH && clientReq.method === "POST") {
+        handleAdminCertsOAuthIssue(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "Certificate issuance failed." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_CERTS_IMPORT_PATH && clientReq.method === "POST") {
+        handleAdminCertsImport(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "Certificate import failed." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_DEPLOY_PATH && clientReq.method === "POST") {
+        handleAdminDeploy(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "TV deployment failed." });
+          }
+        });
+        return;
+      }
+
+      sendAdminJson(clientRes, 404, { ok: false, error: "Admin endpoint not found." });
+      return;
+    }
+
     // Unauthenticated LAN discovery & split Bridge-vs-Vibepollo watchdog ping endpoint.
     if (reqPath === BRIDGE_PING_PATH && clientReq.method === "GET") {
       probeUpstreamVibepollo()
@@ -1770,6 +2426,8 @@ export function createBridgeServer(options) {
   return {
     server,
     pairingStore,
+    certStore,
+    adminCsrfToken,
     listenHost,
     listenPort,
     upstreamUrl,
@@ -1831,6 +2489,7 @@ if (isDirectCliEntrypoint()) {
         console.log(`    http://${address}:${listenPort}  (${name})`);
       }
     }
+    console.log(`  Admin UI : http://127.0.0.1:${listenPort}${ADMIN_DASHBOARD_PATH}`);
     console.log(`  Ping     : http://127.0.0.1:${listenPort}${BRIDGE_PING_PATH}`);
     console.log(`  Pair Page: http://127.0.0.1:${listenPort}${PAIR_PAGE_PATH}`);
   });

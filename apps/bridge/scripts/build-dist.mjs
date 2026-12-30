@@ -24,6 +24,9 @@ const filesToCopy = [
   "deployer/tv-discovery.mjs",
   "deployer/sdb-client.mjs",
   "deployer/wgt-signer.mjs",
+  "deployer/cert-store.mjs",
+  "deployer/wgt-resolver.mjs",
+  "deployer/admin-dashboard.mjs",
 ];
 
 mkdirSync(distDir, { recursive: true });

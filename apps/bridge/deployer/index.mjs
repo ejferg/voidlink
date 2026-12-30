@@ -55,14 +55,59 @@ import {
   writeZipEntries,
 } from "./wgt-signer.mjs";
 
+import {
+  AUTHOR_CERT_FILENAME,
+  AUTHOR_KEY_FILENAME,
+  CERT_METADATA_FILENAME,
+  DISTRIBUTOR_CERT_FILENAME,
+  DISTRIBUTOR_KEY_FILENAME,
+  buildPkcs10CsrPem,
+  buildSamsungOAuthStartUrl,
+  createCertStore,
+  extractDuidsFromX509,
+  extractPkcs12ViaOsNative,
+  lockdownPathPermissions,
+  normalizeDuidList,
+  requestSamsungVdCertificate,
+  resolveCertStoreDir,
+  validatePemKeyCertPair,
+  verifyPkcs10CsrPem,
+} from "./cert-store.mjs";
+import { inspectWgtMetadata, resolveUnsignedWgtInfo } from "./wgt-resolver.mjs";
+import {
+  ADMIN_CERTS_IMPORT_PATH,
+  ADMIN_CERTS_OAUTH_ISSUE_PATH,
+  ADMIN_CERTS_OAUTH_URL_PATH,
+  ADMIN_CSRF_HEADER,
+  ADMIN_DASHBOARD_PATH,
+  ADMIN_DEPLOY_PATH,
+  ADMIN_STATUS_PATH,
+  ADMIN_TVS_PROBE_PATH,
+  ADMIN_TVS_SCAN_PATH,
+  renderAdminDashboardPage,
+} from "./admin-dashboard.mjs";
 /** @typedef {import("@voidlink/core").BootstrapHostPayload} BootstrapHostPayload */
 /** @typedef {import("@voidlink/core").DiscoveredSamsungTv} DiscoveredSamsungTv */
 /** @typedef {import("@voidlink/core").SdbDeployProgressEvent} SdbDeployProgressEvent */
 /** @typedef {import("./wgt-signer.mjs").SignerCredentialInput} SignerCredentialInput */
 
 export {
+  ADMIN_CERTS_IMPORT_PATH,
+  ADMIN_CERTS_OAUTH_ISSUE_PATH,
+  ADMIN_CERTS_OAUTH_URL_PATH,
+  ADMIN_CSRF_HEADER,
+  ADMIN_DASHBOARD_PATH,
+  ADMIN_DEPLOY_PATH,
+  ADMIN_STATUS_PATH,
+  ADMIN_TVS_PROBE_PATH,
+  ADMIN_TVS_SCAN_PATH,
+  AUTHOR_CERT_FILENAME,
+  AUTHOR_KEY_FILENAME,
   AUTHOR_SIGNATURE_FILENAME,
   BOOTSTRAP_HOST_FILENAME,
+  CERT_METADATA_FILENAME,
+  DISTRIBUTOR_CERT_FILENAME,
+  DISTRIBUTOR_KEY_FILENAME,
   DISTRIBUTOR_SIGNATURE_FILENAME,
   SAMSUNG_TV_HTTP_PORT,
   SAMSUNG_TV_SDB_PORT,
@@ -78,18 +123,26 @@ export {
   SDB_HEADER_BYTES,
   SDB_PROTOCOL_VERSION,
   SDB_SYNC_MAX_CHUNK,
+  buildPkcs10CsrPem,
+  buildSamsungOAuthStartUrl,
   buildW3cWidgetSignatureXml,
   computeSdbChecksum,
   crc32,
+  createCertStore,
   createSdbClient,
   diagnoseSamsungTv,
   discoverSamsungTvs,
   discoverSsdpSamsungIps,
   encodeSdbPacket,
+  extractDuidsFromX509,
   extractPemCertBodies,
   extractPkcs12Credentials,
+  extractPkcs12ViaOsNative,
   getLocalLanIpv4Addresses,
+  inspectWgtMetadata,
   isPrivateOrLoopbackIpv4,
+  lockdownPathPermissions,
+  normalizeDuidList,
   parseSamsungDuidOutput,
   parseTizenInstallOutput,
   probeSamsungTv,
@@ -97,8 +150,14 @@ export {
   probeSdbPort,
   readZipEntries,
   registerPkcs12Adapter,
+  renderAdminDashboardPage,
+  requestSamsungVdCertificate,
+  resolveCertStoreDir,
+  resolveUnsignedWgtInfo,
   signWgtBuffer,
   tryDecodeSdbPacket,
+  validatePemKeyCertPair,
+  verifyPkcs10CsrPem,
   verifyWgtSignatures,
   writeZipEntries,
 };
@@ -204,14 +263,20 @@ export async function deployWgtToSamsungTv(options) {
       injectedBootstrap,
     };
   } catch (err) {
-    const anyErr = /** @type {Error & { code?: string }} */ (err);
-    emit({
-      phase: "error",
-      percent: 0,
-      message: anyErr && anyErr.message ? anyErr.message : String(err),
-      tvIp: options.tvIp,
-      errorCode: anyErr && anyErr.code ? String(anyErr.code) : "DEPLOY_FAILED",
-    });
+    const anyErr = /** @type {Error & { code?: string, duid?: string, nextDuids?: string[] }} */ (err);
+    emit(
+      Object.assign(
+        {
+          phase: /** @type {const} */ ("error"),
+          percent: 0,
+          message: anyErr && anyErr.message ? anyErr.message : String(err),
+          tvIp: options.tvIp,
+          errorCode: anyErr && anyErr.code ? String(anyErr.code) : "DEPLOY_FAILED",
+        },
+        anyErr && anyErr.duid ? { duid: anyErr.duid } : {},
+        anyErr && Array.isArray(anyErr.nextDuids) ? { nextDuids: anyErr.nextDuids } : {}
+      )
+    );
     throw err;
   } finally {
     client.close();
