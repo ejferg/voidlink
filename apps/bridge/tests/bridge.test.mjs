@@ -190,9 +190,11 @@ describe("@voidlink/bridge security & upstream TLS policy", () => {
     assert.ok(installPs.includes("Stop-LingeringBridgeProcesses"), "Installer must release handles on upgrade");
     assert.ok(installPs.includes("[switch]$OpenDashboard"), "Installer must expose optional -OpenDashboard switch");
     assert.ok(installPs.includes("VoidLinkTizen.wgt"), "Installer must copy bundled offline VoidLinkTizen.wgt");
+    assert.equal(/[^\x00-\x7F]/.test(installPs), false, "install-windows-lan-bridge.ps1 must stay pure ASCII for Windows PowerShell 5.1");
 
     const uninstallPs = fs.readFileSync(path.join(appDir, "uninstall-windows-lan-bridge.ps1"), "utf8");
     assert.ok(uninstallPs.includes("[switch]$KeepFiles"), "Uninstaller must expose -KeepFiles for Inno Setup");
+    assert.equal(/[^\x00-\x7F]/.test(uninstallPs), false, "uninstall-windows-lan-bridge.ps1 must stay pure ASCII for Windows PowerShell 5.1");
   });
 });
 

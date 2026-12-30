@@ -480,7 +480,7 @@ if ($ping -and ($ping.bridge -eq "ok" -or $ping.vibepollo -eq $true)) {
   Write-Host "`nSUCCESS: VoidLink Vibepollo Bridge is running and healthy!" -ForegroundColor Green
   Write-Host "  Hostname : $($ping.hostname)"
   Write-Host "  Host Mode: $(if ($InstalledAsService) { 'Windows Service (services.msc -> ' + $ServiceName + ')' } else { 'SYSTEM Scheduled Task' })"
-  Write-Host "  Admin UI : $AdminDashboardUrl  (Local PC only — TV Deployer & Certificate Wizard)"
+  Write-Host "  Admin UI : $AdminDashboardUrl  (Local PC only - TV Deployer & Certificate Wizard)"
   Write-Host "  Logs     : $LogFilePath"
   $lanIps = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } |

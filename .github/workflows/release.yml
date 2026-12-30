@@ -314,12 +314,28 @@ jobs:
           Write-Host "==> Loopback Admin Dashboard & Status OK (wgt v$($adminStatus.wgt.version), source=$($adminStatus.wgt.source))"
 
           # 3c. Security Smoke: Assert real non-loopback LAN IPv4 gets 403 on /admin* while /ping stays 200 OK
-          $runnerLanIp = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-            Where-Object {
-              $_.IPAddress -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)' -and
-              $_.PrefixOrigin -ne 'WellKnown'
-            } |
-            Select-Object -ExpandProperty IPAddress -First 1
+          $defaultIfIdx = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+            Sort-Object RouteMetric, InterfaceMetric |
+            Select-Object -ExpandProperty InterfaceIndex -First 1
+
+          $runnerLanIp = $null
+          if ($defaultIfIdx) {
+            $runnerLanIp = Get-NetIPAddress -InterfaceIndex $defaultIfIdx -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.IPAddress -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)' -and
+                $_.AddressState -eq 'Preferred'
+              } |
+              Select-Object -ExpandProperty IPAddress -First 1
+          }
+          if (-not $runnerLanIp) {
+            $runnerLanIp = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.IPAddress -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)' -and
+                $_.PrefixOrigin -ne 'WellKnown' -and
+                $_.AddressState -eq 'Preferred'
+              } |
+              Select-Object -ExpandProperty IPAddress -First 1
+          }
 
           if (-not $runnerLanIp) {
             throw "Could not determine runner non-loopback RFC1918 IPv4 address for security smoke test!"
