@@ -14,6 +14,7 @@
  */
 
 import {
+  HIGH_BITRATE_NIC_HINT,
   HIGH_BITRATE_NIC_THRESHOLD_KBPS,
   findNearestBitrateIndex,
   getBitrateStepsKbps,
@@ -106,6 +107,7 @@ export function createVoidLinkToolbox(options) {
         bitrateVal.textContent = String(curMbps) + " Mbps";
       }
       if (bitrateNicHint) {
+        bitrateNicHint.textContent = HIGH_BITRATE_NIC_HINT;
         bitrateNicHint.hidden = effectiveKbps <= HIGH_BITRATE_NIC_THRESHOLD_KBPS;
       }
     }
@@ -154,6 +156,7 @@ export function createVoidLinkToolbox(options) {
         draftConfig.bitrateKbps = kbps;
         if (bitrateVal) bitrateVal.textContent = String(mbps) + " Mbps";
         if (bitrateNicHint) {
+          bitrateNicHint.textContent = HIGH_BITRATE_NIC_HINT;
           bitrateNicHint.hidden = kbps <= HIGH_BITRATE_NIC_THRESHOLD_KBPS;
         }
         updateSliderFill(bitrateSlider);

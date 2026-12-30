@@ -181,7 +181,18 @@ export function createVibepolloNativeTransport(hostProfile, options) {
     typeof opts.getLocalVideoCapabilities === "function"
       ? opts.getLocalVideoCapabilities
       : null;
-  const isTizenWebView = Boolean(opts.isTizenWebView);
+  const isTizenWebView =
+    opts.isTizenWebView !== undefined
+      ? Boolean(opts.isTizenWebView)
+      : Boolean(
+          (typeof window !== "undefined" && "tizen" in window) ||
+            (typeof navigator !== "undefined" &&
+              /Tizen/i.test(String(navigator.userAgent || ""))) ||
+            (typeof document !== "undefined" &&
+              document.documentElement &&
+              document.documentElement.classList &&
+              document.documentElement.classList.contains("is-tizen"))
+        );
   const coverCache = opts.coverCache || createCoverCache();
   const profileStore = opts.profileStore || null;
 
@@ -348,7 +359,9 @@ export function createVibepolloNativeTransport(hostProfile, options) {
   }
 
   function normalizeCapabilities(rawCaps) {
-    return normalizeVibepolloCapabilities(rawCaps);
+    return normalizeVibepolloCapabilities(rawCaps, {
+      isTizenWebView: isTizenWebView,
+    });
   }
 
   function getCapabilities() {
@@ -758,7 +771,7 @@ export function createVibepolloNativeTransport(hostProfile, options) {
         : 2;
 
     // Intersect host capabilities.codecs with local WebRTC receiver capabilities
-    // and enforce Tizen WebView HDR & 4K60 decoder guardrails.
+    // and enforce Tizen WebView H.264 default, HDR & <=1080p 120fps decoder guardrails.
     const probedLocal = getLocalVideoCapabilities ? getLocalVideoCapabilities() : null;
     const syncLocal = getSupportedWebRtcVideoCodecs();
     const mergedLocalCodecs = {

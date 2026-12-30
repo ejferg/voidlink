@@ -1108,7 +1108,7 @@ function createApp() {
       }
     }
 
-    // 2. Experimental 120 FPS availability & Tizen 4K60 hardware decoder guard
+    // 2. Experimental 120 FPS availability & Tizen <=1080p hardware decoder guard
     const dims = parseResolution(prefs.resolution);
     const maxHostFps = getMaxHostFpsForResolution(hostCaps, dims.width, dims.height);
     const fpsGuard = guardTizenResolutionFps(dims.width, dims.height, prefs.fps, {
@@ -2534,6 +2534,9 @@ function createApp() {
       for (let i = 0; i < btns.length; i += 1) {
         (function (btn) {
           btn.addEventListener("click", function () {
+            if (btn.disabled || btn.getAttribute("aria-disabled") === "true") {
+              return;
+            }
             const val = btn.getAttribute("data-value");
             if (key === "resolution") {
               const normalized = normalizeResolutionValue(val);

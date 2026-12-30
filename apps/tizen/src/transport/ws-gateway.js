@@ -33,6 +33,7 @@ function randomPin() {
 
 export function createWsGatewayTransport(hostProfile, options) {
   const opts = options || {};
+  const isTizenWebView = Boolean(opts.isTizenWebView);
   const log = typeof opts.log === "function" ? opts.log : function () {};
   const profileStore = opts.profileStore || null;
   const onCredentialsUpdated =
@@ -126,7 +127,7 @@ export function createWsGatewayTransport(hostProfile, options) {
           frameRates: protocolVersion === 1 ? [60] : frameRates,
           codecs: protocolVersion === 1 ? codecs.filter(function (c) { return c !== "av1"; }) : codecs,
           hdrCodecs: protocolVersion === 1 ? hdrCodecs.filter(function (c) { return c !== "av1"; }) : hdrCodecs,
-          defaultCodec: m.defaultCodec || "hevc",
+          defaultCodec: isTizenWebView ? "h264" : m.defaultCodec || "hevc",
           defaultBitrateKbps: m.defaultBitrateKbps || 20000,
           hdrSupported: Boolean(m.hdrSupported && hdrCodecs.length > 0),
         };
@@ -502,8 +503,9 @@ export function createWsGatewayTransport(hostProfile, options) {
 
     // Clamp parameters cleanly for Gateway v1 (tsoas) strict validator.
     const fps = isV1 ? 60 : Number(streamConfig.fps) || 60;
+    const defaultCodec = isTizenWebView ? "h264" : "hevc";
     const codec =
-      isV1 && streamConfig.codec === "av1" ? "hevc" : streamConfig.codec || "hevc";
+      isV1 && streamConfig.codec === "av1" ? defaultCodec : streamConfig.codec || defaultCodec;
     const bitrateKbps = isV1
       ? Math.min(50000, Number(streamConfig.bitrateKbps) || 20000)
       : Math.min(100000, Number(streamConfig.bitrateKbps) || 20000);
