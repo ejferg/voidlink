@@ -1,6 +1,6 @@
-# VoidLink
+# VoidLink (Tizen)
 
-An open-source, **GPL-3.0** low-latency **4K 60fps WebRTC** PC game streaming ecosystem for **Samsung Tizen 6.5–10 Smart TVs** (2022–2026+ models), designed around a **Samsung One UI Tizen 2026 × VoidLink TV** 10-foot interface and built to connect directly to an unmodified Windows [`Nonary/Vibepollo`](https://github.com/Nonary/Vibepollo) host over LAN (with Tailscale dev-proxy and optional WS `8000` Gateway compatibility).
+An open-source, **GPL-3.0** low-latency **4K 60fps WebRTC** PC game streaming ecosystem for **Samsung Tizen 6.5–10 Smart TVs** (2022–2026+ models), designed around a **Samsung One UI Tizen 2026 × VoidLink TV** 10-foot interface and built to connect directly to a Windows [`Nonary/Vibepollo`](https://github.com/Nonary/Vibepollo) host over LAN (with Tailscale dev-proxy and optional WS `8000` Gateway compatibility).
 
 ---
 
@@ -11,6 +11,28 @@ An open-source, **GPL-3.0** low-latency **4K 60fps WebRTC** PC game streaming ec
    - *Firewall note:* Make sure your PC's Windows network profile is set to **Private** so TCP `47991` (LAN Bridge) and WebRTC UDP media ports are reachable from your TV.
 2. **Samsung Tizen TV:** Download unsigned **`VoidLinkTizen.wgt`** from [GitHub Releases](https://github.com/ejferg/voidlink/releases/latest) and sideload it onto your TV using **Apps2Samsung**, **TizenBrew**, **Tizen Studio Device Manager**, or `./scripts/deploy-tvs.sh`.
 3. **Pair & Stream:** Open **VoidLink** on your TV → **+ Add Host → Scan LAN** → select your PC → scan the on-screen **QR code** with your phone (or open the 4-digit PIN URL) → tap **Approve TV** and launch your game at 4K 60fps.
+
+---
+
+## Why WebRTC, Vibepollo, and VoidLink Bridge?
+
+If you are coming from traditional **Moonlight + Sunshine / Apollo**, here is why VoidLink's architecture works the way it does on modern Samsung Smart TVs:
+
+1. **Why WebRTC on Samsung Tizen?**
+   Samsung Smart TVs run consumer `.wgt` apps inside a sandboxed **Tizen Chromium WebView**—not native C/C++ binaries. Samsung deprecated legacy NaCl (Native Client) plugins on modern Tizen TVs (2022+ / Tizen 6.5–10), meaning standard web apps cannot open the raw RTSP and custom encrypted UDP sockets used by NVIDIA GameStream / Moonlight. **WebRTC is the only low-latency, UDP-based media transport natively unlocked in Tizen's hardware H.264/HEVC video decoder** capable of smooth 4K 60fps gameplay without extra transcoding middleware.
+2. **Why Vibepollo (instead of Stock Apollo or Sunshine)?**
+   Stock **Sunshine** and stock **Apollo** (`ClassicOldSong/Apollo`) only speak the legacy GameStream/Moonlight protocol—they do not include a built-in WebRTC server. **[Vibepollo](https://github.com/Nonary/Vibepollo)** is a fork of Apollo that retains all of Apollo's virtual display driver and per-client resolution features while embedding a **native `libwebrtc` streaming engine** (`/api/webrtc/sessions`) directly inside the host binary on `:47990`. Zero external media-transcoding proxy is needed.
+3. **Why VoidLink Bridge (`:47991`)?**
+   Vibepollo serves its `:47990` API over a self-signed HTTPS certificate, and Tizen WebViews (`file://` origin) silently block self-signed TLS handshakes with no prompt to trust the certificate. **VoidLink Bridge** runs as a tiny Windows Service on `TCP 47991` to provide instant HTTP **Scan LAN** discovery (`/vibepollo-bridge/ping`), couch-friendly **QR code phone pairing**, and local signaling forwarding to `https://127.0.0.1:47990`. Once a stream launches, **4K60 WebRTC video, audio, and gamepad data flow directly over UDP between Vibepollo and your TV with no added latency.**
+
+### Host Compatibility Matrix
+
+| Host Software | Native Support via VoidLink Bridge (`:47991`) | Notes |
+| :--- | :--- | :--- |
+| **[Nonary / Vibepollo](https://github.com/Nonary/Vibepollo)** | **Supported (Recommended)** | Full native `libwebrtc` 4K60 streaming, Apollo virtual display support, QR pairing, cover art, and session conflict recovery. |
+| **[Nonary / Vibeshine](https://github.com/Nonary/vibeshine)** | **Compatible** *(verify endpoint parity)* | Shares Nonary's native `/api/webrtc/sessions` + scoped Bearer token API without Apollo's virtual-display fork patches. |
+| **Stock Apollo** (`ClassicOldSong/Apollo`) | **Not Directly Supported** | Lacks `/api/webrtc/*` endpoints. Drop-in upgrade to **Vibepollo** (keeps Apollo's virtual display features), or use an external WS `:8000` Moonlight-WebRTC gateway (legacy fallback without QR pairing or native Bridge features). |
+| **Stock Sunshine** (`LizardByte/Sunshine`) | **Not Directly Supported** | Lacks `/api/webrtc/*` endpoints. Migrate to **Vibepollo** (or use an external WS `:8000` Moonlight-WebRTC gateway). |
 
 ---
 
