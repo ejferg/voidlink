@@ -1,4 +1,5 @@
 import { BACKENDS, createHostStore, normalizeHostProfile } from "./host-store.js";
+import { applyBootstrapHost, loadBootstrapHostFromUrl } from "./bootstrap-host.js";
 import { createCoverCache } from "./cover-cache.js";
 import { createVibepolloNativeTransport } from "./vibepollo-native.js";
 import { createWsGatewayTransport } from "./ws-gateway.js";
@@ -10,12 +11,14 @@ import {
 
 export {
   BACKENDS,
+  applyBootstrapHost,
   buildCandidateSubnets,
   createCoverCache,
   createHostStore,
   createVibepolloNativeTransport,
   createWsGatewayTransport,
   extractSubnetFromString,
+  loadBootstrapHostFromUrl,
   normalizeHostProfile,
   scanLanForVibepolloBridge,
 };

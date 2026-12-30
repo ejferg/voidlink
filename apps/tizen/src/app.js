@@ -24,6 +24,7 @@ import {
   createCoverCache,
   createHostStore,
   createTransport,
+  loadBootstrapHostFromUrl,
   scanLanForVibepolloBridge,
 } from "./transport/index.js";
 import {
@@ -2754,6 +2755,17 @@ function createApp() {
   applyDynamicCapabilitiesToSettings();
   syncSettingsUi();
   setView("hosts", false);
+
+  // Non-destructive pre-pair hook: silently checks for `./bootstrap-host.json`
+  // embedded in bridge-signed .wgt packages without blocking initial render.
+  loadBootstrapHostFromUrl(hostStore)
+    .then(function (result) {
+      if (result && result.applied && currentView === "hosts") {
+        renderHosts();
+        focusInitialForView("hosts");
+      }
+    })
+    .catch(function () {});
 }
 
 if (document.readyState === "loading") {
