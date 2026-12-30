@@ -37,6 +37,11 @@
       "types": "./src/pairing.ts",
       "import": "./src/pairing.ts",
       "default": "./src/pairing.ts"
+    },
+    "./deployer": {
+      "types": "./src/deployer.ts",
+      "import": "./src/deployer.ts",
+      "default": "./src/deployer.ts"
     }
   },
   "scripts": {

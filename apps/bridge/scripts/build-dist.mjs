@@ -20,9 +20,14 @@ const filesToCopy = [
   "install-windows-lan-bridge.ps1",
   "uninstall-windows-lan-bridge.ps1",
   "README.txt",
+  "deployer/index.mjs",
+  "deployer/tv-discovery.mjs",
+  "deployer/sdb-client.mjs",
+  "deployer/wgt-signer.mjs",
 ];
 
 mkdirSync(distDir, { recursive: true });
+mkdirSync(resolve(distDir, "deployer"), { recursive: true });
 
 for (const name of filesToCopy) {
   const src = resolve(appDir, name);

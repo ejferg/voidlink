@@ -3,6 +3,9 @@
  * (used by TypeScript verification and RFC 8628 pairing routes).
  */
 export {
+  BOOTSTRAP_HOST_BACKEND,
+  BOOTSTRAP_HOST_FILENAME,
+  BOOTSTRAP_HOST_VERSION,
   BRIDGE_PING_PATH,
   DEFAULT_BRIDGE_PORT,
   PAIR_APPROVE_PATH,
@@ -13,7 +16,14 @@ export {
   PAIR_POLL_PATH,
   PAIR_START_PATH,
   PAIR_TTL_SECONDS,
+  SAMSUNG_TV_HTTP_PORT,
+  SAMSUNG_TV_SDB_PORT,
+  SAMSUNG_TV_WGT_FALLBACK_TMP_PATH,
+  SAMSUNG_TV_WGT_TMP_PATH,
   buildPairUrls,
+  createBootstrapHostPayload,
+  createDeployProgressEvent,
+  diagnoseSamsungTv,
   getSubnet24Prefix,
   isAllowedBridgeClientIp,
   isLoopbackIp,
@@ -21,10 +31,13 @@ export {
   isTailscaleCgnatIpv4,
   normalizeIpv4Address,
   normalizePairPin,
+  validateBootstrapHostPayload,
 } from "@voidlink/core";
 
 export type {
+  BootstrapHostPayload,
   BridgePingResponse,
+  DiscoveredSamsungTv,
   PairApproveCredentialsRequest,
   PairApproveErrorCode,
   PairApproveRequest,
@@ -37,4 +50,8 @@ export type {
   PairStartRequest,
   PairStartResponse,
   PairUrls,
+  SamsungDeveloperModeState,
+  SamsungTvDiagnosticInput,
+  SdbDeployPhase,
+  SdbDeployProgressEvent,
 } from "@voidlink/core";
