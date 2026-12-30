@@ -8,7 +8,7 @@ Designed specifically for the 10-foot living-room experience, it supports Samsun
 
 ## Key Features
 
-* **4K 60fps Low-Latency WebRTC Playback:** Tuned specifically for Samsung Tizen's Chromium hardware decoder with aggressive jitter-buffer / playout pacing for frame-tight fighting games and beat-'em-ups.
+* **4K 60fps Low-Latency WebRTC Playback:** Tuned specifically for Samsung Tizen's Chromium hardware decoder with aggressive jitter-buffer / playout pacing for frame-tight game play.
 * **Automatic Samsung Game Mode:** Declares `http://samsung.com/tv/metadata/use.game.mode` in `config.xml` so compatible Samsung TVs automatically bypass heavy picture post-processing (~150–200 ms latency savings) the moment VoidLink opens.
 * **Fast Dual-Stack LAN Discovery:** Uses Samsung's `network.public` gateway/IP inspection alongside throttled outbound socket pooling so **Scan LAN** discovers VoidLink Bridge (`:47991`) in under a second without exhausting Tizen's WebView connection queue.
 * **Couch-Friendly QR Code Pairing:** Pair your TV by scanning an on-screen QR code with your phone and tapping **Approve**—no typing IP addresses or rushing back to your PC desk to enter a 4-digit PIN.
