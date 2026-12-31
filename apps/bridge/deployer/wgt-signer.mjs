@@ -17,7 +17,10 @@ export const DISTRIBUTOR_SIGNATURE_FILENAME = "signature1.xml";
 
 const XMLDSIG_NS = "http://www.w3.org/2000/09/xmldsig#";
 const XMLDSIG_PROPERTIES_NS = "http://www.w3.org/2009/xmldsig-properties";
+const EXC_C14N_URI = "http://www.w3.org/2001/10/xml-exc-c14n#";
 const C14N11_URI = "http://www.w3.org/2006/12/xml-c14n11";
+const RSA_SHA512_URI = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512";
+const SHA512_URI = "http://www.w3.org/2001/04/xmlenc#sha512";
 const RSA_SHA256_URI = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
 const SHA256_URI = "http://www.w3.org/2001/04/xmlenc#sha256";
 const WIDGET_PROFILE_URI = "http://www.w3.org/ns/widgets-digsig#profile";
@@ -355,7 +358,7 @@ function validateBootstrapHostStrict(raw) {
 }
 
 // ---------------------------------------------------------------------------
-// W3C XML-DSig (Tizen Widget Signing: RSA-SHA256 + C14N 1.1 + SHA-256)
+// W3C XML-DSig (Tizen Widget Signing: RSA-SHA512 + Exclusive C14N + SHA-512)
 // ---------------------------------------------------------------------------
 
 /** @param {string} str */
@@ -369,17 +372,32 @@ function xmlEscapeAttr(str) {
     .replace(/\r/g, "&#xD;");
 }
 
-/** @param {string} posixPath */
+/**
+ * Percent-encodes a relative POSIX widget entry path for `<Reference URI="...">`
+ * using `encodeURIComponent` so `/` becomes `%2F` (matching Samsung Tizen's signer).
+ * @param {string} posixPath
+ */
 function encodeWidgetReferenceUri(posixPath) {
-  return posixPath
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
+  return encodeURIComponent(posixPath);
 }
 
-/** @param {Buffer | string} input */
-function sha256Base64(input) {
-  return crypto.createHash("sha256").update(input).digest("base64");
+/**
+ * Wraps Base64 text at `lineLength` characters per line using `\n`.
+ * @param {string} b64
+ * @param {number} [lineLength]
+ */
+function wrapBase64(b64, lineLength = 76) {
+  const clean = String(b64 || "").replace(/\s+/g, "");
+  const chunks = clean.match(new RegExp(`.{1,${lineLength}}`, "g"));
+  return chunks ? chunks.join("\n") : "";
+}
+
+/**
+ * @param {Buffer | string} input
+ * @param {"sha512" | "sha256"} [algorithm]
+ */
+function hashBase64(input, algorithm = "sha512") {
+  return crypto.createHash(algorithm).update(input).digest("base64");
 }
 
 /**
@@ -432,9 +450,14 @@ async function resolveCredentialSet(cred) {
 
 /**
  * Generates a Tizen-compliant W3C XML-DSig document (`author-signature.xml` or `signature1.xml`)
- * using strict C14N 1.1 canonicalization (`http://www.w3.org/2006/12/xml-c14n11`),
- * SHA-256 digests over every referenced file + `#prop` SignatureProperties, and
- * RSA-SHA256 signing over the canonical `<SignedInfo>`.
+ * matching Samsung Tizen's exact wire format:
+ *  - No `<?xml ...?>` prolog
+ *  - Exclusive C14N (`http://www.w3.org/2001/10/xml-exc-c14n#`) on `<CanonicalizationMethod>`
+ *  - `rsa-sha512` (`http://www.w3.org/2001/04/xmldsig-more#rsa-sha512`) on `<SignatureMethod>`
+ *  - `sha512` (`http://www.w3.org/2001/04/xmlenc#sha512`) on all `<DigestMethod>` tags
+ *  - C14N 1.1 (`http://www.w3.org/2006/12/xml-c14n11`) only on the `#prop` `<Transform>`
+ *  - `%2F`-encoded relative paths via `encodeURIComponent`
+ *  - 76-char line-wrapped Base64 on `<DigestValue>`, `<SignatureValue>`, and `<X509Certificate>`
  *
  * @param {{
  *   role: "author" | "distributor",
@@ -448,29 +471,27 @@ export function buildW3cWidgetSignatureXml(params) {
   const isAuthor = params.role === "author";
   const signatureId = isAuthor ? "AuthorSignature" : "DistributorSignature";
   const roleUri = isAuthor ? ROLE_AUTHOR_URI : ROLE_DISTRIBUTOR_URI;
-  const identifier =
-    params.identifier ||
-    `voidlink-${params.role}-${crypto.randomBytes(8).toString("hex")}`;
+  const identifier = params.identifier ? xmlEscapeAttr(params.identifier) : "";
 
   const certBodies = extractPemCertBodies(params.credentials.certs);
 
-  // 1. Canonical `<Object Id="prop">` (attributes sorted: xmlns first, then Id; expanded closing tags)
+  // 1. Canonical `<Object Id="prop">` with `xmlns:dsp` hoisted onto `<SignatureProperties>`
   const propInner =
-    `<SignatureProperties>` +
+    `<SignatureProperties xmlns:dsp="${XMLDSIG_PROPERTIES_NS}">` +
     `<SignatureProperty Id="profile" Target="#${signatureId}">` +
-    `<dsp:Profile xmlns:dsp="${XMLDSIG_PROPERTIES_NS}" URI="${WIDGET_PROFILE_URI}"></dsp:Profile>` +
+    `<dsp:Profile URI="${WIDGET_PROFILE_URI}"></dsp:Profile>` +
     `</SignatureProperty>` +
     `<SignatureProperty Id="role" Target="#${signatureId}">` +
-    `<dsp:Role xmlns:dsp="${XMLDSIG_PROPERTIES_NS}" URI="${roleUri}"></dsp:Role>` +
+    `<dsp:Role URI="${roleUri}"></dsp:Role>` +
     `</SignatureProperty>` +
     `<SignatureProperty Id="identifier" Target="#${signatureId}">` +
-    `<dsp:Identifier xmlns:dsp="${XMLDSIG_PROPERTIES_NS}">${xmlEscapeAttr(identifier)}</dsp:Identifier>` +
+    `<dsp:Identifier>${identifier}</dsp:Identifier>` +
     `</SignatureProperty>` +
     `</SignatureProperties>`;
 
   const canonicalObjectXml =
     `<Object xmlns="${XMLDSIG_NS}" Id="prop">${propInner}</Object>`;
-  const propDigest = sha256Base64(Buffer.from(canonicalObjectXml, "utf8"));
+  const propDigest = wrapBase64(hashBase64(Buffer.from(canonicalObjectXml, "utf8"), "sha512"));
 
   // 2. Build `<Reference>` elements sorted deterministically by entry path + `#prop`
   const sortedEntries = [...params.entries].sort((a, b) => a.name.localeCompare(b.name));
@@ -478,46 +499,46 @@ export function buildW3cWidgetSignatureXml(params) {
   const refXmlParts = [];
   for (const entry of sortedEntries) {
     const uri = encodeWidgetReferenceUri(entry.name);
-    const digest = sha256Base64(entry.data);
+    const digest = wrapBase64(hashBase64(entry.data, "sha512"));
     refXmlParts.push(
-      `<Reference URI="${xmlEscapeAttr(uri)}">` +
-        `<DigestMethod Algorithm="${SHA256_URI}"></DigestMethod>` +
-        `<DigestValue>${digest}</DigestValue>` +
+      `<Reference URI="${xmlEscapeAttr(uri)}">\n` +
+        `<DigestMethod Algorithm="${SHA512_URI}"></DigestMethod>\n` +
+        `<DigestValue>${digest}</DigestValue>\n` +
         `</Reference>`
     );
   }
   refXmlParts.push(
-    `<Reference URI="#prop">` +
-      `<Transforms><Transform Algorithm="${C14N11_URI}"></Transform></Transforms>` +
-      `<DigestMethod Algorithm="${SHA256_URI}"></DigestMethod>` +
-      `<DigestValue>${propDigest}</DigestValue>` +
+    `<Reference URI="#prop">\n` +
+      `<Transforms>\n<Transform Algorithm="${C14N11_URI}"></Transform>\n</Transforms>\n` +
+      `<DigestMethod Algorithm="${SHA512_URI}"></DigestMethod>\n` +
+      `<DigestValue>${propDigest}</DigestValue>\n` +
       `</Reference>`
   );
 
-  // 3. Canonical `<SignedInfo>` (inherits `xmlns="http://www.w3.org/2000/09/xmldsig#"`)
+  // 3. Canonical `<SignedInfo>` preserving exact `\n` newlines (Exclusive C14N)
   const signedInfoInner =
-    `<CanonicalizationMethod Algorithm="${C14N11_URI}"></CanonicalizationMethod>` +
-    `<SignatureMethod Algorithm="${RSA_SHA256_URI}"></SignatureMethod>` +
-    refXmlParts.join("");
+    `\n<CanonicalizationMethod Algorithm="${EXC_C14N_URI}"></CanonicalizationMethod>\n` +
+    `<SignatureMethod Algorithm="${RSA_SHA512_URI}"></SignatureMethod>\n` +
+    refXmlParts.join("\n") +
+    `\n`;
   const canonicalSignedInfoXml =
     `<SignedInfo xmlns="${XMLDSIG_NS}">${signedInfoInner}</SignedInfo>`;
 
-  // 4. Compute RSA-SHA256 signature over canonical `<SignedInfo>` UTF-8 bytes
-  const signer = crypto.createSign("RSA-SHA256");
+  // 4. Compute RSA-SHA512 signature over canonical `<SignedInfo>` UTF-8 bytes
+  const signer = crypto.createSign("RSA-SHA512");
   signer.update(Buffer.from(canonicalSignedInfoXml, "utf8"));
   signer.end();
-  const signatureValue = signer.sign(params.credentials.key, "base64");
+  const signatureValue = wrapBase64(signer.sign(params.credentials.key, "base64"));
 
   const x509Xml = certBodies
-    .map((body) => `<X509Certificate>${body}</X509Certificate>`)
-    .join("");
+    .map((body) => `<X509Certificate>\n${wrapBase64(body)}\n</X509Certificate>`)
+    .join("\n");
 
   return (
-    `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<Signature xmlns="${XMLDSIG_NS}" Id="${signatureId}">\n` +
     `<SignedInfo>${signedInfoInner}</SignedInfo>\n` +
-    `<SignatureValue>${signatureValue}</SignatureValue>\n` +
-    `<KeyInfo><X509Data>${x509Xml}</X509Data></KeyInfo>\n` +
+    `<SignatureValue>\n${signatureValue}\n</SignatureValue>\n` +
+    `<KeyInfo>\n<X509Data>\n${x509Xml}\n</X509Data>\n</KeyInfo>\n` +
     `<Object Id="prop">${propInner}</Object>\n` +
     `</Signature>\n`
   );
@@ -619,9 +640,9 @@ export async function signWgtBuffer(unsignedWgtBuffer, options) {
 /**
  * Cryptographically verifies a signed `.wgt` Buffer:
  *  - Verifies ZIP integrity & root layout (`config.xml`, `index.html`, `icon.png`)
- *  - Verifies `author-signature.xml` file SHA-256 digests, `#prop` digest, and RSA-SHA256 signature
+ *  - Verifies `author-signature.xml` file SHA-512 (or SHA-256) digests, `#prop` digest, and RSA signature
  *  - Verifies `signature1.xml` includes `author-signature.xml`, all content file digests,
- *    `#prop` digest, and RSA-SHA256 signature
+ *    `#prop` digest, and RSA signature
  *
  * @param {Buffer} signedWgtBuffer
  * @returns {{
@@ -671,20 +692,52 @@ export function verifyWgtSignatures(signedWgtBuffer) {
     const signedInfoInner = signedInfoMatch[1];
     const sigValB64 = sigValMatch[1].replace(/\s+/g, "");
     const leafCertB64 = certMatch[1].replace(/\s+/g, "");
-    const canonicalObj = `<Object xmlns="${XMLDSIG_NS}" Id="prop">${objMatch[1]}</Object>`;
-    const expectedPropDigest = sha256Base64(Buffer.from(canonicalObj, "utf8"));
 
-    // Parse all `<Reference URI="...">...<DigestValue>...</DigestValue></Reference>`
-    /** @type {Map<string, string>} */
-    const refDigests = new Map();
-    const refRe =
-      /<Reference URI="([^"]+)">[\s\S]*?<DigestValue>([^<]+)<\/DigestValue><\/Reference>/g;
-    let m;
-    while ((m = refRe.exec(signedInfoInner)) !== null) {
-      refDigests.set(m[1], m[2].trim());
+    const sigMethodMatch = signedInfoInner.match(/<SignatureMethod\s+Algorithm="([^"]+)"/);
+    const sigMethodUri = sigMethodMatch ? sigMethodMatch[1] : "";
+    const verifyAlg =
+      sigMethodUri === RSA_SHA512_URI
+        ? "RSA-SHA512"
+        : sigMethodUri === RSA_SHA256_URI
+          ? "RSA-SHA256"
+          : null;
+    if (!verifyAlg) {
+      errors.push(`${sigFileName}: unsupported SignatureMethod "${sigMethodUri}"`);
+      return false;
     }
 
-    if (refDigests.get("#prop") !== expectedPropDigest) {
+    // Parse all `<Reference URI="...">...<DigestMethod Algorithm="..."/>...<DigestValue>...</DigestValue></Reference>`
+    /** @type {Map<string, { digest: string, hashAlg: "sha512" | "sha256" | null }>} */
+    const refDigests = new Map();
+    const refRe =
+      /<Reference URI="([^"]+)">([\s\S]*?)<\/Reference>/g;
+    let m;
+    while ((m = refRe.exec(signedInfoInner)) !== null) {
+      const refUri = m[1];
+      const refBody = m[2];
+      const dmMatch = refBody.match(/<DigestMethod\s+Algorithm="([^"]+)"/);
+      const dvMatch = refBody.match(/<DigestValue>([\s\S]*?)<\/DigestValue>/);
+      if (!dmMatch || !dvMatch) continue;
+      const hashAlg =
+        dmMatch[1] === SHA512_URI
+          ? "sha512"
+          : dmMatch[1] === SHA256_URI
+            ? "sha256"
+            : null;
+      refDigests.set(refUri, {
+        digest: dvMatch[1].replace(/\s+/g, ""),
+        hashAlg,
+      });
+    }
+
+    const propRef = refDigests.get("#prop");
+    if (!propRef || !propRef.hashAlg) {
+      errors.push(`${sigFileName}: missing or unsupported #prop Reference`);
+      return false;
+    }
+    const canonicalObj = `<Object xmlns="${XMLDSIG_NS}" Id="prop">${objMatch[1]}</Object>`;
+    const expectedPropDigest = hashBase64(Buffer.from(canonicalObj, "utf8"), propRef.hashAlg);
+    if (propRef.digest !== expectedPropDigest) {
       errors.push(`${sigFileName}: #prop digest mismatch`);
       return false;
     }
@@ -693,13 +746,13 @@ export function verifyWgtSignatures(signedWgtBuffer) {
       const encodedUri = encodeWidgetReferenceUri(fileName);
       const recorded = refDigests.get(encodedUri);
       const fileData = byName.get(fileName);
-      if (!recorded || !fileData) {
+      if (!recorded || !recorded.hashAlg || !fileData) {
         errors.push(`${sigFileName}: missing Reference for "${fileName}"`);
         return false;
       }
-      const actualDigest = sha256Base64(fileData);
-      if (recorded !== actualDigest) {
-        errors.push(`${sigFileName}: SHA-256 digest mismatch for "${fileName}"`);
+      const actualDigest = hashBase64(fileData, recorded.hashAlg);
+      if (recorded.digest !== actualDigest) {
+        errors.push(`${sigFileName}: ${recorded.hashAlg.toUpperCase()} digest mismatch for "${fileName}"`);
         return false;
       }
     }
@@ -710,12 +763,12 @@ export function verifyWgtSignatures(signedWgtBuffer) {
       "\n-----END CERTIFICATE-----\n";
     const x509 = new crypto.X509Certificate(pemCert);
     const canonicalSignedInfo = `<SignedInfo xmlns="${XMLDSIG_NS}">${signedInfoInner}</SignedInfo>`;
-    const verifier = crypto.createVerify("RSA-SHA256");
+    const verifier = crypto.createVerify(verifyAlg);
     verifier.update(Buffer.from(canonicalSignedInfo, "utf8"));
     verifier.end();
     const ok = verifier.verify(x509.publicKey, Buffer.from(sigValB64, "base64"));
     if (!ok) {
-      errors.push(`${sigFileName}: RSA-SHA256 signature verification failed`);
+      errors.push(`${sigFileName}: ${verifyAlg} signature verification failed`);
       return false;
     }
     return true;

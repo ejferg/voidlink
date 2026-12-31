@@ -29,10 +29,14 @@ import {
   SDB_CMD_WRTE,
   SDB_PROTOCOL_VERSION,
   buildPkcs10CsrPem,
+  buildWin32Pkcs12ExtractScript,
   createCertStore,
+  encodeRsaParamsToPkcs8Pem,
   encodeSdbPacket,
+  parseWin32Pkcs12Output,
   readZipEntries,
   tryDecodeSdbPacket,
+  validatePemKeyCertPair,
   verifyPkcs10CsrPem,
   verifyWgtSignatures,
   writeZipEntries,
@@ -627,6 +631,62 @@ describe("@voidlink/bridge PKCS#10 CSR & Multi-TV Samsung Certificate Store", ()
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it("supports Windows PowerShell 5.1 (.NET Framework 4.x) .p12 RSA parameter export to PKCS#8 PEM & leaf-first cert sorting", () => {
+    const psScript = buildWin32Pkcs12ExtractScript();
+    // Must stay 100% pure ASCII for Windows PowerShell 5.1 ANSI parser compatibility
+    assert.equal(/[^\x09\x0a\x0d\x20-\x7e]/.test(psScript), false, "PowerShell script must be pure ASCII");
+    assert.equal(psScript.includes("EphemeralKeySet"), false, "Must drop EphemeralKeySet for CSP export compatibility");
+    assert.ok(psScript.includes("ExportParameters($true)"), "Must fall back to ExportParameters($true) on .NET 4.x");
+    assert.ok(psScript.includes("$c.Reset()"), "Must reset X509Certificate2 objects in finally block");
+    assert.ok(psScript.includes("$leafCerts") && psScript.includes("$caCerts"), "Must sort leaf certs ahead of CA certs");
+
+    // Cryptographic round-trip of .NET RSAParameters -> ASN.1 DER PKCS#8 PRIVATE KEY PEM
+    const pair = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const leaf = generateTestSelfSignedCertForKey("WinPS51 Leaf", pair);
+    const ca = generateTestSelfSignedCertForKey("WinPS51 CA");
+    const jwk = pair.privateKey.export({ format: "jwk" });
+    const b64UrlToStd = (v) => Buffer.from(v, "base64url").toString("base64");
+
+    const rsaParams = {
+      modulus: b64UrlToStd(jwk.n),
+      exponent: b64UrlToStd(jwk.e),
+      d: b64UrlToStd(jwk.d),
+      p: b64UrlToStd(jwk.p),
+      q: b64UrlToStd(jwk.q),
+      dp: b64UrlToStd(jwk.dp),
+      dq: b64UrlToStd(jwk.dq),
+      inverseQ: b64UrlToStd(jwk.qi),
+    };
+
+    const pkcs8Pem = encodeRsaParamsToPkcs8Pem(rsaParams);
+    assert.ok(pkcs8Pem.startsWith("-----BEGIN PRIVATE KEY-----\n"));
+
+    const parsed = parseWin32Pkcs12Output(
+      JSON.stringify({
+        key: "",
+        rsaParams,
+        certs: [leaf.certs, ca.certs],
+      })
+    );
+    assert.equal(parsed.certs.length, 2);
+    assert.equal(parsed.certs[0], leaf.certs);
+
+    // Must validate cleanly against the leaf cert and sign/verify identically to the original keypair
+    const validated = validatePemKeyCertPair(parsed.key, parsed.certs, "p12");
+    assert.match(validated.summary.subject, /WinPS51 Leaf/);
+
+    const payload = Buffer.from("voidlink-win-ps51-rsa-pkcs8-roundtrip", "utf8");
+    const signer = crypto.createSign("RSA-SHA512");
+    signer.update(payload);
+    signer.end();
+    const sig = signer.sign(parsed.key);
+
+    const verifier = crypto.createVerify("RSA-SHA512");
+    verifier.update(payload);
+    verifier.end();
+    assert.equal(verifier.verify(pair.publicKey, sig), true);
   });
 });
 

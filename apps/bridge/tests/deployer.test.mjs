@@ -209,7 +209,7 @@ describe("@voidlink/bridge WGT ZIP injector & W3C XML-DSig signer", () => {
     assert.equal(verification.distributorVerified, true);
     assert.equal(verification.hasBootstrapHost, true);
 
-    // Verify bootstrap-host.json content normalized and signature1.xml signs author-signature.xml
+    // Verify bootstrap-host.json content normalized and signature XMLs match Samsung Tizen format
     const entries = readZipEntries(signedWgt);
     const byName = new Map(entries.map((e) => [e.name, e.data]));
     const bootstrapJson = JSON.parse(byName.get(BOOTSTRAP_HOST_FILENAME).toString("utf8"));
@@ -217,7 +217,61 @@ describe("@voidlink/bridge WGT ZIP injector & W3C XML-DSig signer", () => {
     assert.equal(bootstrapJson.apiToken, "tok_test_prepair_secret");
     assert.equal(bootstrapJson.backend, "vibepollo_native");
 
+    const authorXml = byName.get(AUTHOR_SIGNATURE_FILENAME).toString("utf8");
     const sig1Xml = byName.get(DISTRIBUTOR_SIGNATURE_FILENAME).toString("utf8");
+
+    // 1. No <?xml ...?> prolog; starts directly with <Signature xmlns="..." Id="...">
+    assert.equal(authorXml.startsWith('<?xml'), false);
+    assert.ok(
+      authorXml.startsWith('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#" Id="AuthorSignature">\n')
+    );
+    assert.ok(
+      sig1Xml.startsWith('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#" Id="DistributorSignature">\n')
+    );
+
+    // 2. Exclusive C14N on CanonicalizationMethod, RSA-SHA512, SHA-512 digests, C14N11 only on #prop
+    assert.ok(authorXml.includes('<CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></CanonicalizationMethod>'));
+    assert.ok(authorXml.includes('<SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha512"></SignatureMethod>'));
+    assert.ok(authorXml.includes('<DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha512"></DigestMethod>'));
+    assert.equal(authorXml.includes("xmlenc#sha256"), false);
+    assert.equal(authorXml.includes("xmldsig-more#rsa-sha256"), false);
+    const c14n11Matches = authorXml.match(/http:\/\/www\.w3\.org\/2006\/12\/xml-c14n11/g) || [];
+    assert.equal(c14n11Matches.length, 1, "C14N 1.1 should appear ONLY on the #prop Transform");
+
+    // 3. Percent-encoded `/` -> `%2F` on relative POSIX paths
+    assert.ok(authorXml.includes('URI="assets%2Fapp.js"'));
+    assert.equal(authorXml.includes('URI="assets/app.js"'), false);
+
+    // 4. 76-char wrapped Base64 on DigestValue (inline), SignatureValue (\n...\n), X509Certificate (\n...\n)
+    const firstDigestMatch = authorXml.match(/<DigestValue>([\s\S]*?)<\/DigestValue>/);
+    assert.ok(firstDigestMatch);
+    assert.equal(firstDigestMatch[1].startsWith("\n"), false);
+    assert.equal(firstDigestMatch[1].endsWith("\n"), false);
+    const digestLines = firstDigestMatch[1].split("\n");
+    assert.equal(digestLines.length, 2, "SHA-512 Base64 (88 chars) should wrap into 76 + 12 chars");
+    assert.equal(digestLines[0].length, 76);
+
+    const sigValMatch = authorXml.match(/<SignatureValue>\n([\s\S]*?)\n<\/SignatureValue>/);
+    assert.ok(sigValMatch, "SignatureValue must have leading and trailing newlines");
+    assert.ok(sigValMatch[1].split("\n").every((line) => line.length <= 76));
+
+    const certBlockMatch = authorXml.match(
+      /<KeyInfo>\n<X509Data>\n<X509Certificate>\n([\s\S]*?)\n<\/X509Certificate>\n<\/X509Data>\n<\/KeyInfo>/
+    );
+    assert.ok(certBlockMatch, "X509Certificate must have leading/trailing newlines inside KeyInfo/X509Data");
+    assert.ok(certBlockMatch[1].split("\n").every((line) => line.length <= 76));
+
+    // 5. <Object Id="prop"> with hoisted xmlns:dsp on <SignatureProperties> & empty <dsp:Identifier></dsp:Identifier>
+    assert.ok(
+      authorXml.includes(
+        '<Object Id="prop"><SignatureProperties xmlns:dsp="http://www.w3.org/2009/xmldsig-properties">' +
+          '<SignatureProperty Id="profile" Target="#AuthorSignature"><dsp:Profile URI="http://www.w3.org/ns/widgets-digsig#profile"></dsp:Profile></SignatureProperty>' +
+          '<SignatureProperty Id="role" Target="#AuthorSignature"><dsp:Role URI="http://www.w3.org/ns/widgets-digsig#role-author"></dsp:Role></SignatureProperty>' +
+          '<SignatureProperty Id="identifier" Target="#AuthorSignature"><dsp:Identifier></dsp:Identifier></SignatureProperty>' +
+          "</SignatureProperties></Object>"
+      )
+    );
+
     assert.ok(sig1Xml.includes('URI="author-signature.xml"'));
     assert.ok(sig1Xml.includes('URI="bootstrap-host.json"'));
     assert.ok(sig1Xml.includes("http://www.w3.org/ns/widgets-digsig#role-distributor"));
@@ -632,18 +686,139 @@ describe("@voidlink/bridge Pure-Node SDB client & full deploy pipeline", () => {
     assert.ok(mock.receivedFiles.has("/tmp/VoidLinkTizen.wgt"));
   });
 
-  it("parses Samsung certificate mismatch errors (-11 / 118) and rejects non-local hosts", async () => {
+  it("uses 0 vd_appinstall first on modern retail Samsung TVs and falls back on empty stdout", async () => {
+    const author = generateTestSelfSignedRsaCert("VD Author");
+    const distributor = generateTestSelfSignedRsaCert("VD Distributor");
+    const unsignedWgt = makeSampleUnsignedWgt();
+
+    // 1. Primary path: modern TV supports `0 vd_appinstall`
+    const mockModern = createMockSdbSocketFactory({
+      onShell: (cmd) => {
+        if (cmd === "0 getduid") return ["MODERNTVDUID01\n"];
+        if (cmd.startsWith("0 vd_appinstall")) {
+          return [
+            "installing[20]\n",
+            "installing[65]\n",
+            "installing[100]\n",
+            "install completed\n",
+          ];
+        }
+        return [""];
+      },
+    });
+
+    const modernEvents = [];
+    const modernRes = await deployWgtToSamsungTv({
+      tvIp: "10.0.0.55",
+      unsignedWgt,
+      socketFactory: mockModern.socketFactory,
+      author,
+      distributor,
+      onProgress: (ev) => modernEvents.push(ev),
+    });
+    assert.equal(modernRes.duid, "MODERNTVDUID01");
+    assert.ok(mockModern.commandsSeen.some((c) => c.startsWith("0 vd_appinstall")));
+    assert.equal(
+      mockModern.commandsSeen.some((c) => c.startsWith("0 was_install")),
+      false,
+      "Should not call was_install when vd_appinstall succeeds"
+    );
+    const modernInstallPcts = modernEvents
+      .filter((e) => e.phase === "installing")
+      .map((e) => e.percent);
+    assert.ok(modernInstallPcts.includes(20));
+    assert.ok(modernInstallPcts.includes(65));
+    assert.ok(modernInstallPcts.includes(100));
+
+    // 2. Empty stdout fallback: vd_appinstall -> was_install -> pkgcmd
+    const mockPkgcmd = createMockSdbSocketFactory({
+      onShell: (cmd) => {
+        if (cmd === "0 getduid") return ["LEGACYTVID002\n"];
+        if (cmd.startsWith("pkgcmd")) {
+          return [
+            "__return_cb req_id[1] pkg_type[wgt] key[install_percent] val[100]\n",
+            "__return_cb req_id[1] pkg_type[wgt] key[end] val[ok]\n",
+          ];
+        }
+        return [""];
+      },
+    });
+
+    const pkgRes = await deployWgtToSamsungTv({
+      tvIp: "10.0.0.55",
+      unsignedWgt,
+      socketFactory: mockPkgcmd.socketFactory,
+      author,
+      distributor,
+    });
+    assert.equal(pkgRes.duid, "LEGACYTVID002");
+    assert.ok(mockPkgcmd.commandsSeen.some((c) => c.startsWith("0 vd_appinstall")));
+    assert.ok(mockPkgcmd.commandsSeen.some((c) => c.startsWith("0 was_install")));
+    assert.ok(mockPkgcmd.commandsSeen.some((c) => c.startsWith("pkgcmd")));
+
+    // 3. All install commands return empty stdout -> real diagnostic error (NEVER "Installing on TV…")
+    const mockSilent = createMockSdbSocketFactory({
+      onShell: (cmd) => (cmd === "0 getduid" ? ["SILENTTVDUID03\n"] : [""]),
+    });
+
+    await assert.rejects(
+      () =>
+        deployWgtToSamsungTv({
+          tvIp: "10.0.0.55",
+          unsignedWgt,
+          socketFactory: mockSilent.socketFactory,
+          author,
+          distributor,
+        }),
+      (err) => {
+        assert.equal(err.code, "INSTALL_INCOMPLETE");
+        assert.equal(err.message.includes("Installing on TV"), false);
+        assert.match(err.message, /vd_appinstall.*was_install.*pkgcmd/i);
+        return true;
+      }
+    );
+  });
+
+  it("parses vd_appinstall and was_install errors (-11 / -12 / 118) and rejects non-local hosts", async () => {
+    const vdProgress = parseTizenInstallOutput("installing[42]\n");
+    assert.equal(vdProgress.percent, 42);
+    assert.equal(vdProgress.finished, false);
+    assert.equal(vdProgress.ok, false);
+
+    const vdOk = parseTizenInstallOutput("installing[100]\ninstall completed\n");
+    assert.equal(vdOk.percent, 100);
+    assert.equal(vdOk.finished, true);
+    assert.equal(vdOk.ok, true);
+
+    const vdErr11 = parseTizenInstallOutput(
+      "install failed[118, -11], reason: Author certificate not match\n"
+    );
+    assert.equal(vdErr11.finished, true);
+    assert.equal(vdErr11.ok, false);
+    assert.equal(vdErr11.errorCode, "-11");
+    assert.match(vdErr11.message, /Author certificate not match/i);
+    assert.match(vdErr11.message, /Delete the existing VoidLink app/i);
+
+    const vdErr12 = parseTizenInstallOutput(
+      "install failed[118, -12], reason: Invalid format of certificate in signature.:<-2>\n"
+    );
+    assert.equal(vdErr12.finished, true);
+    assert.equal(vdErr12.ok, false);
+    assert.equal(vdErr12.errorCode, "-12");
+    assert.match(vdErr12.message, /Invalid format of certificate in signature/i);
+
     const certErr = parseTizenInstallOutput(
       "__return_cb req_id[1] pkg_type[wgt] key[error] val[-11]\n" +
         "__return_cb req_id[1] key[end] val[fail]\n"
     );
     assert.equal(certErr.ok, false);
     assert.equal(certErr.errorCode, "-11");
-    assert.match(certErr.message, /certificate mismatch.*DUID/i);
+    assert.match(certErr.message, /Delete the existing VoidLink app/i);
 
     const err118 = parseTizenInstallOutput("processing result : General error [118] failed");
     assert.equal(err118.ok, false);
     assert.equal(err118.errorCode, "118");
+    assert.match(err118.message, /certificate mismatch.*DUID/i);
 
     const client = createSdbClient({ host: "8.8.8.8" });
     await assert.rejects(() => client.connect(), (err) => err.code === "FORBIDDEN_NETWORK");

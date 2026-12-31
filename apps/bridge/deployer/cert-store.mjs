@@ -184,6 +184,73 @@ function derIntSmall(num) {
   return derTag(0x02, Buffer.from([num & 0xff]));
 }
 
+/**
+ * Encodes an unsigned big-endian integer buffer as a positive ASN.1 DER INTEGER.
+ * @param {Buffer} buf
+ */
+function derUnsignedInt(buf) {
+  let start = 0;
+  while (start < buf.length - 1 && buf[start] === 0x00) {
+    start += 1;
+  }
+  let trimmed = buf.subarray(start);
+  if (trimmed.length === 0) {
+    trimmed = Buffer.from([0x00]);
+  } else if (trimmed[0] & 0x80) {
+    trimmed = Buffer.concat([Buffer.from([0x00]), trimmed]);
+  }
+  return derTag(0x02, trimmed);
+}
+
+/**
+ * ASN.1 DER-encodes .NET `RSAParameters` (`Modulus`, `Exponent`, `D`, `P`, `Q`,
+ * `DP`, `DQ`, `InverseQ`) into a standard PKCS#8 `PRIVATE KEY` PEM string.
+ *
+ * @param {{
+ *   modulus: string | Buffer,
+ *   exponent: string | Buffer,
+ *   d: string | Buffer,
+ *   p: string | Buffer,
+ *   q: string | Buffer,
+ *   dp: string | Buffer,
+ *   dq: string | Buffer,
+ *   inverseQ: string | Buffer,
+ * }} rsaParams
+ * @returns {string}
+ */
+export function encodeRsaParamsToPkcs8Pem(rsaParams) {
+  /** @param {string | Buffer} val @param {string} label */
+  const toBytes = (val, label) => {
+    if (Buffer.isBuffer(val) && val.length > 0) return val;
+    if (typeof val === "string" && val.trim()) {
+      return Buffer.from(val.replace(/\s+/g, ""), "base64");
+    }
+    throw new Error(`Missing RSA parameter "${label}" while encoding PKCS#8 private key.`);
+  };
+
+  const pkcs1Der = derSeq(
+    derIntSmall(0),
+    derUnsignedInt(toBytes(rsaParams.modulus, "modulus")),
+    derUnsignedInt(toBytes(rsaParams.exponent, "exponent")),
+    derUnsignedInt(toBytes(rsaParams.d, "d")),
+    derUnsignedInt(toBytes(rsaParams.p, "p")),
+    derUnsignedInt(toBytes(rsaParams.q, "q")),
+    derUnsignedInt(toBytes(rsaParams.dp, "dp")),
+    derUnsignedInt(toBytes(rsaParams.dq, "dq")),
+    derUnsignedInt(toBytes(rsaParams.inverseQ, "inverseQ"))
+  );
+
+  // AlgorithmIdentifier: rsaEncryption (1.2.840.113549.1.1.1) + NULL
+  const algId = derSeq(derOid("1.2.840.113549.1.1.1"), derTag(0x05, Buffer.alloc(0)));
+  const pkcs8Der = derSeq(derIntSmall(0), algId, derOctetString(pkcs1Der));
+  const b64 = pkcs8Der.toString("base64");
+  return (
+    "-----BEGIN PRIVATE KEY-----\n" +
+    (b64.match(/.{1,64}/g) || [b64]).join("\n") +
+    "\n-----END PRIVATE KEY-----\n"
+  );
+}
+
 /** @param {string} oidStr */
 function derOid(oidStr) {
   const parts = oidStr.split(".").map(Number);
@@ -695,8 +762,118 @@ export function requestSamsungVdCertificate(params) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Builds the pure-ASCII Windows PowerShell 5.1+ (.NET Framework 4.x & .NET Core)
+ * script used to extract an RSA private key and leaf-first X.509 certificate chain
+ * from a PKCS#12 `.p12` file without leaking the password on the command line.
+ *
+ * - Drops `EphemeralKeySet` if unsupported by legacy CSP export (uses `Exportable`
+ *   and calls `$c.Reset()` on every certificate in a `finally` block).
+ * - Sorts leaf certificates (`$c.HasPrivateKey`) ahead of CA certificates.
+ * - Uses `ExportPkcs8PrivateKey()` when available (.NET Core / PowerShell 7+),
+ *   falling back to `([System.Security.Cryptography.RSA]$c.PrivateKey).ExportParameters($true)`
+ *   on Windows PowerShell 5.1 (.NET Framework 4.x).
+ *
+ * @returns {string}
+ */
+export function buildWin32Pkcs12ExtractScript() {
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    "$p12Path = $env:VL_P12_PATH",
+    "$pw = $env:VL_P12_PW",
+    "$flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable",
+    "$col = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection",
+    "try {",
+    "  $col.Import($p12Path, $pw, $flags)",
+    "  $keyPem = ''",
+    "  $rsaParams = $null",
+    "  $leafCerts = New-Object System.Collections.Generic.List[string]",
+    "  $caCerts = New-Object System.Collections.Generic.List[string]",
+    "  foreach ($c in $col) {",
+    "    $b64 = [Convert]::ToBase64String($c.RawData, [Base64FormattingOptions]::InsertLineBreaks)",
+    "    $pem = \"-----BEGIN CERTIFICATE-----`n$b64`n-----END CERTIFICATE-----\"",
+    "    if ($c.HasPrivateKey) {",
+    "      $leafCerts.Add($pem)",
+    "      if (-not $keyPem -and $null -eq $rsaParams) {",
+    "        $rsa = $null",
+    "        try {",
+    "          $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($c)",
+    "        } catch {}",
+    "        if ($null -eq $rsa) {",
+    "          $rsa = [System.Security.Cryptography.RSA]$c.PrivateKey",
+    "        }",
+    "        if ($null -ne $rsa) {",
+    "          if ($null -ne $rsa.PSObject.Methods['ExportPkcs8PrivateKey']) {",
+    "            $pkDer = $rsa.ExportPkcs8PrivateKey()",
+    "            $pkB64 = [Convert]::ToBase64String($pkDer, [Base64FormattingOptions]::InsertLineBreaks)",
+    "            $keyPem = \"-----BEGIN PRIVATE KEY-----`n$pkB64`n-----END PRIVATE KEY-----\"",
+    "          } else {",
+    "            try {",
+    "              $p = $rsa.ExportParameters($true)",
+    "            } catch {",
+    "              $p = ([System.Security.Cryptography.RSA]$c.PrivateKey).ExportParameters($true)",
+    "            }",
+    "            $rsaParams = @{",
+    "              modulus = [Convert]::ToBase64String($p.Modulus)",
+    "              exponent = [Convert]::ToBase64String($p.Exponent)",
+    "              d = [Convert]::ToBase64String($p.D)",
+    "              p = [Convert]::ToBase64String($p.P)",
+    "              q = [Convert]::ToBase64String($p.Q)",
+    "              dp = [Convert]::ToBase64String($p.DP)",
+    "              dq = [Convert]::ToBase64String($p.DQ)",
+    "              inverseQ = [Convert]::ToBase64String($p.InverseQ)",
+    "            }",
+    "          }",
+    "        }",
+    "      }",
+    "    } else {",
+    "      $caCerts.Add($pem)",
+    "    }",
+    "  }",
+    "  $certs = New-Object System.Collections.Generic.List[string]",
+    "  foreach ($lc in $leafCerts) { $certs.Add($lc) }",
+    "  foreach ($cc in $caCerts) { $certs.Add($cc) }",
+    "  @{ key = $keyPem; rsaParams = $rsaParams; certs = @($certs.ToArray()) } | ConvertTo-Json -Depth 4 -Compress",
+    "} finally {",
+    "  foreach ($c in $col) {",
+    "    try { $c.Reset() } catch {}",
+    "  }",
+    "}",
+  ].join("\n");
+}
+
+/**
+ * Parses JSON output from `buildWin32Pkcs12ExtractScript()`, converting fallback
+ * `.NET Framework 4.x` `rsaParams` into a PKCS#8 `PRIVATE KEY` PEM when present.
+ *
+ * @param {string} rawJson
+ * @returns {PemCredentialSet}
+ */
+export function parseWin32Pkcs12Output(rawJson) {
+  const parsed = JSON.parse(String(rawJson || "").trim());
+  /** @type {string[]} */
+  const certs = Array.isArray(parsed && parsed.certs)
+    ? parsed.certs.filter(
+        (/** @type {unknown} */ c) => typeof c === "string" && c.trim().length > 0
+      )
+    : parsed && typeof parsed.certs === "string" && parsed.certs.trim()
+      ? [parsed.certs]
+      : [];
+
+  let keyPem = parsed && typeof parsed.key === "string" ? parsed.key.trim() : "";
+  if (!keyPem && parsed && parsed.rsaParams && typeof parsed.rsaParams === "object") {
+    keyPem = encodeRsaParamsToPkcs8Pem(parsed.rsaParams);
+  }
+
+  if (!keyPem || certs.length === 0) {
+    throw new Error("Could not extract RSA private key and X.509 certificate from .p12 bundle.");
+  }
+  return { key: keyPem, certs };
+}
+
+/**
  * Extracts PEM `{ key, certs }` from a PKCS#12 `.p12` buffer using Windows
- * `X509Certificate2` (handles legacy RC2-encrypted Tizen Studio `.p12` files)
+ * `X509Certificate2` (handles legacy RC2-encrypted Tizen Studio `.p12` files
+ * on both Windows PowerShell 5.1 / .NET Framework 4.x and .NET Core)
  * or `openssl pkcs12` on macOS/Linux. Passes the password strictly via environment
  * variable / stdin — never on the command line or in logs.
  *
@@ -711,30 +888,7 @@ export function extractPkcs12ViaOsNative(p12Buffer, password) {
     fs.writeFileSync(p12Path, p12Buffer, { mode: 0o600 });
 
     if (process.platform === "win32") {
-      const psScript = [
-        "$ErrorActionPreference = 'Stop'",
-        "$p12Path = $env:VL_P12_PATH",
-        "$pw = $env:VL_P12_PW",
-        "$flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable -bor [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet",
-        "$col = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection",
-        "$col.Import($p12Path, $pw, $flags)",
-        "$keyPem = ''",
-        "$certs = New-Object System.Collections.Generic.List[string]",
-        "foreach ($c in $col) {",
-        "  $b64 = [Convert]::ToBase64String($c.RawData, [Base64FormattingOptions]::InsertLineBreaks)",
-        "  $certs.Add(\"-----BEGIN CERTIFICATE-----`n$b64`n-----END CERTIFICATE-----\")",
-        "  if ($c.HasPrivateKey -and -not $keyPem) {",
-        "    $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($c)",
-        "    if ($rsa) {",
-        "      $pkDer = $rsa.ExportPkcs8PrivateKey()",
-        "      $pkB64 = [Convert]::ToBase64String($pkDer, [Base64FormattingOptions]::InsertLineBreaks)",
-        "      $keyPem = \"-----BEGIN PRIVATE KEY-----`n$pkB64`n-----END PRIVATE KEY-----\"",
-        "    }",
-        "  }",
-        "}",
-        "@{ key = $keyPem; certs = $certs } | ConvertTo-Json -Depth 4 -Compress",
-      ].join("\n");
-
+      const psScript = buildWin32Pkcs12ExtractScript();
       const out = execFileSync(
         "powershell.exe",
         ["-NoProfile", "-NonInteractive", "-Command", psScript],
@@ -745,11 +899,7 @@ export function extractPkcs12ViaOsNative(p12Buffer, password) {
           timeout: 15000,
         }
       );
-      const parsed = JSON.parse(out.trim());
-      if (!parsed || !parsed.key || !Array.isArray(parsed.certs) || parsed.certs.length === 0) {
-        throw new Error("Could not extract RSA private key and X.509 certificate from .p12 bundle.");
-      }
-      return { key: parsed.key, certs: parsed.certs };
+      return parseWin32Pkcs12Output(out);
     }
 
     // macOS / Linux fallback via `openssl pkcs12` (passing password via env var `VL_P12_PW`)

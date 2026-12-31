@@ -153,7 +153,7 @@ export function parseSamsungDuidOutput(rawStdout) {
 }
 
 /**
- * Parses live Tizen `was_install` / `pkgcmd` progress and final status lines.
+ * Parses live Tizen `vd_appinstall`, `was_install`, and `pkgcmd` progress and final status lines.
  *
  * @param {string} stdout
  * @returns {{
@@ -168,6 +168,16 @@ export function parseTizenInstallOutput(stdout) {
   const text = String(stdout || "");
   let percent = null;
 
+  // 1. Modern retail Samsung TV `0 vd_appinstall` progress: `installing[25]`
+  const vdPctMatches = text.matchAll(/installing\[(\d{1,3})\]/gi);
+  for (const m of vdPctMatches) {
+    const n = Number(m[1]);
+    if (Number.isFinite(n)) {
+      percent = Math.min(100, Math.max(0, n));
+    }
+  }
+
+  // 2. Classic `0 was_install` / `pkgcmd` progress: `key[install_percent] val[25]`
   const pctMatches = text.matchAll(/key\[install_percent\]\s*val\[(\d{1,3})\]/gi);
   for (const m of pctMatches) {
     const n = Number(m[1]);
@@ -187,8 +197,28 @@ export function parseTizenInstallOutput(stdout) {
 
   /** @type {string | null} */
   let errorCode = null;
+  /** @type {string | null} */
+  let rawErrorCodes = null;
+  /** @type {string | null} */
+  let failureReason = null;
+
+  // Parse `vd_appinstall` failure: `install failed[118, -11], reason: Author certificate not match`
+  const vdFailMatch = text.match(/install\s+failed\[([^\]]+)\](?:,\s*reason:\s*([^\r\n]+))?/i);
+  if (vdFailMatch) {
+    rawErrorCodes = vdFailMatch[1].trim();
+    const parts = rawErrorCodes
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const subcode = parts.find((p) => /^-\d+$/.test(p));
+    errorCode = subcode || parts[parts.length - 1] || rawErrorCodes;
+    if (vdFailMatch[2]) {
+      failureReason = vdFailMatch[2].trim();
+    }
+  }
+
   const keyErrMatch = text.match(/key\[error\]\s*val\[([^\]]+)\]/i);
-  if (keyErrMatch) {
+  if (!errorCode && keyErrMatch) {
     errorCode = keyErrMatch[1].trim();
   }
   const bracketErrMatch = text.match(/\[(-?\d{1,4})\]\s*failed/i);
@@ -200,12 +230,15 @@ export function parseTizenInstallOutput(stdout) {
     errorCode = code118Match[1].trim();
   }
 
-  const endOk = /key\[end\]\s*val\[ok\]/i.test(text);
-  const endFail = /key\[end\]\s*val\[fail\]/i.test(text);
+  const endOk = /install\s+completed/i.test(text) || /key\[end\]\s*val\[ok\]/i.test(text);
+  const endFail = Boolean(vdFailMatch) || /key\[end\]\s*val\[fail\]/i.test(text);
   const hasCertError =
     errorCode === "118" ||
     errorCode === "-11" ||
-    /CERT_INVALID|AUTHOR_CERT_NOT_MATCH|DISTRIBUTOR_CERT|SIGNATURE_INVALID/i.test(text);
+    errorCode === "-12" ||
+    /CERT_INVALID|AUTHOR_CERT_NOT_MATCH|Author certificate not match|DISTRIBUTOR_CERT|SIGNATURE_INVALID|Invalid format of certificate/i.test(
+      text
+    );
 
   if (endOk && !endFail && !errorCode) {
     return {
@@ -219,16 +252,34 @@ export function parseTizenInstallOutput(stdout) {
 
   if (endFail || errorCode || hasCertError) {
     const code = errorCode || (hasCertError ? "118" : "INSTALL_FAILED");
-    let message = `Samsung TV package installation failed (code ${code}).`;
-    if (code === "118" || code === "-11" || /CERT|DUID/i.test(text)) {
+    const displayCode = rawErrorCodes || code;
+    const reasonSuffix = failureReason ? ` (${failureReason})` : "";
+
+    let message = failureReason
+      ? `Samsung TV package installation failed (code ${displayCode}): ${failureReason}`
+      : `Samsung TV package installation failed (code ${displayCode}).`;
+
+    if (
+      code === "-11" ||
+      /Author certificate not match|AUTHOR_CERT_NOT_MATCH/i.test(text)
+    ) {
       message =
-        `Samsung certificate mismatch (error ${code}): ensure the distributor certificate ` +
-        "was generated for this TV's DUID and signed with a matching author certificate.";
-    } else if (code === "-12" || /SIGNATURE/i.test(text)) {
+        `Author certificate mismatch (error ${displayCode})${reasonSuffix}: ` +
+        "an existing VoidLink app on this TV was signed with a different author certificate. " +
+        "Delete the existing VoidLink app on your Samsung TV once and retry installation.";
+    } else if (
+      code === "-12" ||
+      /SIGNATURE|Invalid format of certificate/i.test(text)
+    ) {
       message =
-        `Widget signature verification failed (error ${code}): re-sign VoidLinkTizen.wgt ` +
-        "with a valid Author + Distributor certificate pair.";
+        `Widget signature verification failed (error ${displayCode})${reasonSuffix}: ` +
+        "re-sign VoidLinkTizen.wgt with a valid Author + Distributor certificate pair.";
+    } else if (code === "118" || /CERT|DUID/i.test(text)) {
+      message =
+        `Samsung certificate mismatch (error ${displayCode})${reasonSuffix}: ` +
+        "ensure the distributor certificate was generated for this TV's DUID and signed with a matching author certificate.";
     }
+
     return {
       percent,
       finished: true,
@@ -962,8 +1013,9 @@ export function createSdbClient(options) {
   }
 
   /**
-   * Installs an uploaded `.wgt` on the Samsung TV via `0 was_install` (with
-   * automatic fallback to `pkgcmd -i -t wgt -p <path> -q`) and emits live progress.
+   * Installs an uploaded `.wgt` on the Samsung TV via `0 vd_appinstall` (modern retail
+   * Samsung TVs), with automatic fallback to `0 was_install` and `pkgcmd -i -t wgt -p <path> -q`
+   * whenever stdout is empty or the command is unavailable. Emits live progress events.
    *
    * @param {string} remoteWgtPath
    * @param {{
@@ -981,10 +1033,11 @@ export function createSdbClient(options) {
 
     emit(makeProgress("installing", 0, "Installing VoidLink on Samsung TV…", { tvIp: host }));
 
-    const primaryCmd = pkgId
-      ? `0 was_install ${pkgId} ${remoteWgtPath}`
-      : `0 was_install ${remoteWgtPath}`;
-    const fallbackCmd = `pkgcmd -i -t wgt -p ${remoteWgtPath} -q`;
+    const installCommands = [
+      `0 vd_appinstall ${pkgId || "VoidLink"} ${remoteWgtPath}`,
+      pkgId ? `0 was_install ${pkgId} ${remoteWgtPath}` : `0 was_install ${remoteWgtPath}`,
+      `pkgcmd -i -t wgt -p ${remoteWgtPath} -q`,
+    ];
 
     /** @param {string} cmd */
     const runInstallCmd = async (cmd) => {
@@ -1009,19 +1062,35 @@ export function createSdbClient(options) {
       return output;
     };
 
-    let rawOutput = await runInstallCmd(primaryCmd);
-    let parsed = parseTizenInstallOutput(rawOutput);
+    let rawOutput = "";
+    let parsed = parseTizenInstallOutput("");
+    let lastNonEmptyOutput = "";
 
-    if (
-      !parsed.ok &&
-      !parsed.finished &&
-      /not found|unknown command|invalid command/i.test(rawOutput)
-    ) {
-      rawOutput = await runInstallCmd(fallbackCmd);
+    for (let i = 0; i < installCommands.length; i += 1) {
+      rawOutput = await runInstallCmd(installCommands[i]);
+      if (rawOutput.trim()) {
+        lastNonEmptyOutput = rawOutput;
+      }
       parsed = parseTizenInstallOutput(rawOutput);
+
+      if (parsed.ok) {
+        return { ok: true, remotePath: remoteWgtPath, rawOutput };
+      }
+
+      if (parsed.finished) {
+        // Definitive TV installer error (e.g. -11 / -12 / 118) — do not retry fallback commands.
+        break;
+      }
+
+      const shouldFallback =
+        rawOutput.trim() === "" ||
+        /not found|unknown command|invalid command/i.test(rawOutput);
+      if (!shouldFallback) {
+        break;
+      }
     }
 
-    if (!parsed.ok) {
+    if (parsed.finished) {
       throw makeSdbError(
         parsed.errorCode || "INSTALL_FAILED",
         parsed.message,
@@ -1029,7 +1098,13 @@ export function createSdbClient(options) {
       );
     }
 
-    return { ok: true, remotePath: remoteWgtPath, rawOutput };
+    const diagOutput = (rawOutput.trim() || lastNonEmptyOutput.trim()).slice(0, 240);
+    const diagMessage = diagOutput
+      ? `Samsung TV installer exited without reporting completion. Output: ${diagOutput}`
+      : "Samsung TV did not respond to vd_appinstall, was_install, or pkgcmd. Verify Developer Mode is enabled, the TV was cold-rebooted, and the debugging connection is authorized.";
+    throw makeSdbError("INSTALL_INCOMPLETE", diagMessage, {
+      rawOutput: rawOutput || lastNonEmptyOutput,
+    });
   }
 
   function close() {
