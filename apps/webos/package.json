@@ -1,0 +1,23 @@
+{
+  "name": "@voidlink/webos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VoidLink-webOS low-latency WebRTC game streaming client for LG webOS 6–26 Smart TVs and Smart Monitors",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "vite build",
+    "build:ipk": "node scripts/package-ipk.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@voidlink/client-ui": "workspace:*",
+    "@voidlink/core": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}

@@ -1175,7 +1175,9 @@ export function mountVoidLinkApp(platformAdapter, mountOptions) {
       hdrCapabilitySub.textContent = hdrAllowed
         ? "10-bit PQ HDR output supported by host & TV"
         : IS_TIZEN_TV
-          ? "10-bit PQ HDR disabled (requires host & Tizen WebView 10-bit confirmation)"
+          ? adapter.isTizenWebView()
+            ? "10-bit PQ HDR disabled (requires host & Tizen WebView 10-bit confirmation)"
+            : "10-bit PQ HDR disabled (requires host & TV WebView 10-bit confirmation)"
           : "10-bit PQ HDR unavailable for " + String(prefs.codec || "h264").toUpperCase();
     }
 
