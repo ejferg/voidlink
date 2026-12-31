@@ -68,7 +68,7 @@ function makeJsonResponse(status, data) {
   };
 }
 
-describe("@voidlink/tizen Vibepollo transport readiness gate, capability caching & watchdog", () => {
+describe("@voidlink/client-ui Vibepollo transport readiness gate, capability caching & watchdog", () => {
   it("caches capabilities in connect() and rejects cleanly when availability.state !== 'ready'", async () => {
     const mod = await importVibepolloNativeTransport();
     const prevFetch = globalThis.fetch;

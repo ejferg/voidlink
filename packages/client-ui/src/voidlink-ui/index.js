@@ -6,3 +6,4 @@ export { createRadialMenu, selectRadialSectorFromVector } from "./radial-menu.js
 export { createGamepadVisualOverlay } from "./gamepad-overlay.js";
 export { encodeQrMatrix, renderQrSvg } from "./qr-svg.js";
 export { createQrPairModal } from "./qr-pair-modal.js";
+export { renderAppShellMarkup, ensureAppShellMounted } from "./shell-markup.js";

@@ -65,6 +65,7 @@ export function isTizenBackEvent(event) {
   if (!event) return false;
   return (
     event.keyCode === TIZEN_BACK_KEYCODE ||
+    event.keyCode === 461 ||
     event.key === "Escape" ||
     event.key === "XF86Back" ||
     event.key === "GoBack" ||
@@ -78,6 +79,12 @@ export function createRemoteCollisionGuard(options) {
     typeof opts.suppressionWindowMs === "number" ? opts.suppressionWindowMs : 350;
   const isStreaming =
     typeof opts.isStreaming === "function" ? opts.isStreaming : function () { return false; };
+  const isBackEvent =
+    typeof opts.isBackKeyEvent === "function" ? opts.isBackKeyEvent : isTizenBackEvent;
+  const registerKeysFn =
+    typeof opts.registerHardwareKeys === "function"
+      ? opts.registerHardwareKeys
+      : registerTizenRemoteKeys;
   const isTextInputFocused = function () {
     const active = document.activeElement;
     if (!active) return false;
@@ -107,7 +114,7 @@ export function createRemoteCollisionGuard(options) {
 
   function shouldSuppressKeyEvent(event) {
     if (!event) return false;
-    if (isTizenBackEvent(event)) {
+    if (isBackEvent(event)) {
       return false;
     }
     if (isTextInputFocused()) {
@@ -146,7 +153,7 @@ export function createRemoteCollisionGuard(options) {
     install: function () {
       if (installed || typeof window === "undefined") return;
       installed = true;
-      registerTizenRemoteKeys();
+      registerKeysFn();
       window.addEventListener("keydown", onKeyCapture, true);
       window.addEventListener("keyup", onKeyCapture, true);
     },

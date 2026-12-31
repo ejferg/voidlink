@@ -184,15 +184,18 @@ export function createVibepolloNativeTransport(hostProfile, options) {
   const isTizenWebView =
     opts.isTizenWebView !== undefined
       ? Boolean(opts.isTizenWebView)
-      : Boolean(
-          (typeof window !== "undefined" && "tizen" in window) ||
-            (typeof navigator !== "undefined" &&
-              /Tizen/i.test(String(navigator.userAgent || ""))) ||
-            (typeof document !== "undefined" &&
-              document.documentElement &&
-              document.documentElement.classList &&
-              document.documentElement.classList.contains("is-tizen"))
-        );
+      : opts.isTvWebView !== undefined
+        ? Boolean(opts.isTvWebView)
+        : Boolean(
+            (typeof window !== "undefined" && "tizen" in window) ||
+              (typeof navigator !== "undefined" &&
+                /Tizen/i.test(String(navigator.userAgent || ""))) ||
+              (typeof document !== "undefined" &&
+                document.documentElement &&
+                document.documentElement.classList &&
+                (document.documentElement.classList.contains("is-tizen") ||
+                  document.documentElement.classList.contains("is-tv")))
+          );
   const coverCache = opts.coverCache || createCoverCache();
   const profileStore = opts.profileStore || null;
 

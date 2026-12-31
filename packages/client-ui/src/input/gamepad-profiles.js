@@ -217,7 +217,12 @@ export function applyDeadzoneRange(value, innerDeadzone, outerDeadzone) {
   return value < 0 ? -scaled : scaled;
 }
 
-export function createGamepadProfileStore(storage) {
+export function createGamepadProfileStore(storage, options) {
+  const opts = options || {};
+  const storageKey =
+    typeof opts.storageKey === "string" && opts.storageKey.trim()
+      ? opts.storageKey.trim()
+      : STORAGE_KEY;
   const backing = storage || (typeof window !== "undefined" ? window.localStorage : null);
   let profilesById = {};
   let version = 1;
@@ -225,7 +230,7 @@ export function createGamepadProfileStore(storage) {
   function load() {
     profilesById = {};
     try {
-      const raw = backing ? backing.getItem(STORAGE_KEY) : null;
+      const raw = backing ? backing.getItem(storageKey) : null;
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
@@ -241,7 +246,7 @@ export function createGamepadProfileStore(storage) {
     version += 1;
     try {
       if (backing) {
-        backing.setItem(STORAGE_KEY, JSON.stringify(profilesById));
+        backing.setItem(storageKey, JSON.stringify(profilesById));
       }
     } catch (_err) {}
   }

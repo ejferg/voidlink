@@ -1,12 +1,13 @@
 /**
- * VoidLink-Tizen — Main Application Controller
- * Samsung One UI Tizen 2026 × VoidLink TV Hybrid UI
+ * VoidLink Shared 10-Foot Client — Main Application Controller
+ * One UI TV × VoidLink Hybrid UI (Samsung Tizen, LG webOS, Web)
  *
  * Primary Transport: Native Nonary/Vibepollo WebRTC (:47990 / LAN :47991 / Vite Proxy)
  * Secondary Transport: Moonlight WS 8000 (tsoas v1 / OpenstreamCo Direct v2)
- * Strictly Chrome 85–compatible for Samsung Tizen 6.5–10 TVs.
+ * Strictly Chrome 79/80+ compatible for Smart TV WebViews.
  */
 
+import "./crypto/gateway-auth.js";
 import {
   HIGH_BITRATE_NIC_HINT,
   HIGH_BITRATE_NIC_THRESHOLD_KBPS,
@@ -32,6 +33,7 @@ import {
   probeLocalVideoCapabilities,
 } from "./webrtc/index.js";
 import {
+  clearGamepadFocusClass,
   clonePreset,
   createGamepadProfileStore,
   createRemoteCollisionGuard,
@@ -46,39 +48,38 @@ import {
   createRadialMenu,
   createRemapperModal,
   createVoidLinkToolbox,
+  ensureAppShellMounted,
   updatePickerTriggerLabel,
 } from "./voidlink-ui/index.js";
 import { hydrateDataIcons, renderIcon } from "./ui/icons.js";
 import { createSettingsNavigator } from "./ui/settings-nav.js";
-import { detectTizenMode } from "./ui/tizen-env.js";
+import { createDefaultPlatformAdapter } from "./platform/index.js";
 
-const PREFS_STORAGE_KEY = "voidlink_tizen_settings_v1";
 const LEGACY_PREFS_KEYS = ["voidlink.tizen.prefs.v2", "voidlink.tizen.prefs.v1"];
-const BACK_KEY_CODES = [10009, 27, 461];
 
-const IS_TIZEN_TV = detectTizenMode();
-
-const DEFAULT_PREFS = {
-  resolution: "1920x1080",
-  fps: 60,
-  codec: IS_TIZEN_TV ? "h264" : "hevc",
-  hdr: false,
-  bitrateKbps: 30000,
-  bitrateManual: false,
-  videoPacingMode: "latency",
-  queueLimitMs: 30,
-  hudMode: "off", // "off" | "compact" | "detailed"
-  radialMenuDelayMs: 500, // 300..1200ms
-  stickDeadzonePct: 5, // 0..25%
-  stickMouseSpeed: 15, // 5..40
-  stickMouseCurve: "balanced", // "linear" | "balanced" | "precision"
-  multiController: true,
-  emulatedController: "xbox360", // "xbox360" | "dualshock4"
-  streamVolume: 100, // 0..100%
-  audioChannels: 2, // 2 | 6 | 8
-  showGamepadOverlay: false,
-  playAudioOnPc: false,
-};
+function buildDefaultPrefs(defaultCodec) {
+  return {
+    resolution: "1920x1080",
+    fps: 60,
+    codec: defaultCodec || "h264",
+    hdr: false,
+    bitrateKbps: 30000,
+    bitrateManual: false,
+    videoPacingMode: "latency",
+    queueLimitMs: 30,
+    hudMode: "off", // "off" | "compact" | "detailed"
+    radialMenuDelayMs: 500, // 300..1200ms
+    stickDeadzonePct: 5, // 0..25%
+    stickMouseSpeed: 15, // 5..40
+    stickMouseCurve: "balanced", // "linear" | "balanced" | "precision"
+    multiController: true,
+    emulatedController: "xbox360", // "xbox360" | "dualshock4"
+    streamVolume: 100, // 0..100%
+    audioChannels: 2, // 2 | 6 | 8
+    showGamepadOverlay: false,
+    playAudioOnPc: false,
+  };
+}
 
 const HOST_BACKEND_OPTIONS = [
   { value: BACKENDS.VIBEPOLLO_NATIVE, label: "Vibepollo Native WebRTC (:47990 / LAN :47991)" },
@@ -146,33 +147,44 @@ function firstConnectedGamepad() {
   return null;
 }
 
-function registerTizenKeys() {
-  try {
-    if (
-      typeof tizen !== "undefined" &&
-      tizen.tvinputdevice &&
-      typeof tizen.tvinputdevice.registerKeyBatch === "function"
-    ) {
-      tizen.tvinputdevice.registerKeyBatch(["Back", "Return", "Info", "MediaPlayPause", "MediaStop"]);
-    }
-  } catch (_err) {}
-}
+export function mountVoidLinkApp(platformAdapter, mountOptions) {
+  const adapter = createDefaultPlatformAdapter(platformAdapter || {});
+  const mountOpts = mountOptions || {};
 
-function getStorage() {
-  if (typeof window !== "undefined" && window.MoonlightStorage) {
-    return window.MoonlightStorage;
-  }
-  return typeof window !== "undefined" ? window.localStorage : null;
-}
+  adapter.applyEnvironmentClasses();
+  ensureAppShellMounted(adapter, mountOpts.rootEl || null);
 
-function createApp() {
-  registerTizenKeys();
+  const IS_TV_MODE = Boolean(adapter.isTvMode());
+  const IS_TIZEN_TV = Boolean(adapter.isTizenWebView() || IS_TV_MODE);
+  const PREFS_STORAGE_KEY = adapter.storageKeys.prefs;
+  const DEFAULT_PREFS = buildDefaultPrefs(adapter.getDefaultCodec());
+
+  adapter.registerHardwareKeys();
   hydrateDataIcons(document);
 
-  const storage = getStorage();
-  const hostStore = createHostStore(storage);
-  const coverCache = createCoverCache();
-  const profileStore = createGamepadProfileStore(storage);
+  const storage = adapter.getStorage();
+  const hostStore = createHostStore(storage, {
+    storageKey: adapter.storageKeys.hosts,
+  });
+  const coverCache = createCoverCache({
+    dbName: adapter.storageKeys.coverCacheDb,
+  });
+  const profileStore = createGamepadProfileStore(storage, {
+    storageKey: adapter.storageKeys.gamepadProfiles,
+  });
+
+  // Subscribe to TV pointer visibility toggles (e.g., LG Magic Remote cursorStateChange)
+  // so pointer mode and D-pad focus rings never fight.
+  if (typeof adapter.onCursorStateChange === "function") {
+    adapter.onCursorStateChange(function (cursorVisible) {
+      if (typeof document !== "undefined" && document.documentElement) {
+        document.documentElement.classList.toggle("is-pointer-active", Boolean(cursorVisible));
+      }
+      if (cursorVisible) {
+        clearGamepadFocusClass();
+      }
+    });
+  }
 
   // DOM References
   const videoEl = document.getElementById("video");
@@ -455,6 +467,7 @@ function createApp() {
 
   const qrPairModal = createQrPairModal({
     rootEl: bridgePairModalEl,
+    platform: adapter,
     isTizen: IS_TIZEN_TV,
     onApproved: function (result) {
       const displayName =
@@ -521,17 +534,8 @@ function createApp() {
 
   function confirmExitApp() {
     try {
-      if (
-        typeof window !== "undefined" &&
-        window.tizen &&
-        window.tizen.application &&
-        typeof window.tizen.application.getCurrentApplication === "function"
-      ) {
-        const currentApp = window.tizen.application.getCurrentApplication();
-        if (currentApp && typeof currentApp.exit === "function") {
-          currentApp.exit();
-          return;
-        }
+      if (adapter.exitApp()) {
+        return;
       }
     } catch (_err) {}
 
@@ -547,6 +551,12 @@ function createApp() {
   const remoteGuard = createRemoteCollisionGuard({
     isStreaming: function () {
       return isStreaming && !isOverlayOpen();
+    },
+    isBackKeyEvent: function (ev) {
+      return adapter.isBackKeyEvent(ev);
+    },
+    registerHardwareKeys: function () {
+      // Hardware keys are already registered by adapter.registerHardwareKeys() at boot.
     },
   });
   remoteGuard.install();
@@ -744,7 +754,7 @@ function createApp() {
     if (isStreaming || isLaunching || isOverlayOpen()) return;
     radialMenu.open({
       mode: "hub",
-      appTitle: activeHost ? activeHost.name : "VoidLink-Tizen",
+      appTitle: activeHost ? activeHost.name : adapter.appName,
     });
   }
 
@@ -1621,6 +1631,14 @@ function createApp() {
       const found = await scanLanForVibepolloBridge({
         typedHint: hostUrlInput ? hostUrlInput.value : "",
         port: 47991,
+        storage: storage,
+        savedHostsKey: adapter.storageKeys.hosts,
+        detectPlatformSubnetSync: function () {
+          return adapter.detectLocalSubnetSync();
+        },
+        detectPlatformSubnetAsync: function (timeoutMs) {
+          return adapter.detectLocalSubnetAsync(timeoutMs);
+        },
         onProgress: function (msg) {
           if (myGen !== lanScanGeneration || !hostScanStatus) return;
           hostScanStatus.textContent = msg;
@@ -1890,7 +1908,9 @@ function createApp() {
     const transport = createTransport(hydratedHost, {
       coverCache: coverCache,
       profileStore: profileStore,
+      clientName: adapter.appName,
       isTizenWebView: IS_TIZEN_TV,
+      isTvWebView: IS_TV_MODE,
       getLocalVideoCapabilities: function () {
         return probedLocalCapabilities;
       },
@@ -1918,7 +1938,7 @@ function createApp() {
         }
       },
       log: function (msg) {
-        console.log("[VoidLink-Tizen]", msg);
+        console.log(adapter.logPrefix, msg);
       },
     });
     activeTransport = transport;
@@ -2703,9 +2723,7 @@ function createApp() {
         active.tagName === "TEXTAREA");
 
     const isBackKey =
-      BACK_KEY_CODES.indexOf(ev.keyCode) !== -1 ||
-      ev.key === "Escape" ||
-      ev.key === "XF86Back" ||
+      adapter.isBackKeyEvent(ev) ||
       (!isTyping && (ev.key === "Backspace" || ev.keyCode === 8));
 
     if (isBackKey) {
@@ -2757,7 +2775,7 @@ function createApp() {
   setView("hosts", false);
 
   // Non-destructive pre-pair hook: silently checks for `./bootstrap-host.json`
-  // embedded in bridge-signed .wgt packages without blocking initial render.
+  // embedded in bridge-signed TV packages without blocking initial render.
   loadBootstrapHostFromUrl(hostStore)
     .then(function (result) {
       if (result && result.applied && currentView === "hosts") {
@@ -2766,10 +2784,11 @@ function createApp() {
       }
     })
     .catch(function () {});
-}
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", createApp);
-} else {
-  createApp();
+  return {
+    adapter: adapter,
+    hostStore: hostStore,
+    profileStore: profileStore,
+    coverCache: coverCache,
+  };
 }
