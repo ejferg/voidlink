@@ -56,7 +56,23 @@ function detectDeviceName(isTizen) {
 
 export function createQrPairModal(options) {
   const rootEl = options.rootEl;
-  const isTizen = Boolean(options.isTizen);
+  const platform = options.platform || null;
+  const isTizen = Boolean(
+    options.isTizen !== undefined
+      ? options.isTizen
+      : platform && typeof platform.isTizenWebView === "function" && platform.isTizenWebView()
+  );
+  const clientPlatform =
+    (platform && platform.id) || (isTizen ? "tizen" : "web");
+  const resolveDeviceName = function () {
+    if (platform && typeof platform.getDeviceName === "function") {
+      try {
+        const name = platform.getDeviceName();
+        if (name && String(name).trim()) return String(name).trim();
+      } catch (_err) {}
+    }
+    return detectDeviceName(isTizen);
+  };
   const onApproved = typeof options.onApproved === "function" ? options.onApproved : function () {};
   const onManualFallback =
     typeof options.onManualFallback === "function" ? options.onManualFallback : function () {};
@@ -294,8 +310,8 @@ export function createQrPairModal(options) {
       const res = await fetchJsonWithTimeout(
         currentBaseUrl + PAIR_START_PATH,
         {
-          deviceName: detectDeviceName(isTizen),
-          clientPlatform: isTizen ? "tizen" : "web",
+          deviceName: resolveDeviceName(),
+          clientPlatform: clientPlatform,
         },
         6000
       );

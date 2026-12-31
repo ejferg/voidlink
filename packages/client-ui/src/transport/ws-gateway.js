@@ -33,7 +33,13 @@ function randomPin() {
 
 export function createWsGatewayTransport(hostProfile, options) {
   const opts = options || {};
-  const isTizenWebView = Boolean(opts.isTizenWebView);
+  const isTizenWebView = Boolean(
+    opts.isTizenWebView !== undefined ? opts.isTizenWebView : opts.isTvWebView
+  );
+  const clientName =
+    typeof opts.clientName === "string" && opts.clientName.trim()
+      ? opts.clientName.trim()
+      : "VoidLink-Tizen";
   const log = typeof opts.log === "function" ? opts.log : function () {};
   const profileStore = opts.profileStore || null;
   const onCredentialsUpdated =
@@ -321,7 +327,7 @@ export function createWsGatewayTransport(hostProfile, options) {
         sendWs({
           type: "request-pairing",
           pin: pin,
-          clientName: "VoidLink-Tizen",
+          clientName: clientName,
         });
       }
       return;

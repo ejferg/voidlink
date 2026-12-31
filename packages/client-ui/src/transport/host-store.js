@@ -112,14 +112,19 @@ export function normalizeHostProfile(candidate) {
   return profile;
 }
 
-export function createHostStore(storage) {
+export function createHostStore(storage, options) {
+  const opts = options || {};
+  const primaryKey =
+    typeof opts.storageKey === "string" && opts.storageKey.trim()
+      ? opts.storageKey.trim()
+      : HOSTS_STORAGE_KEY;
   const backing = storage || (typeof window !== "undefined" ? window.localStorage : null);
   let hosts = [];
 
   function save() {
     try {
       if (backing) {
-        backing.setItem(HOSTS_STORAGE_KEY, JSON.stringify(hosts));
+        backing.setItem(primaryKey, JSON.stringify(hosts));
       }
     } catch (_err) {
       // Non-fatal if TV storage is temporarily read-only.
@@ -165,7 +170,7 @@ export function createHostStore(storage) {
     hosts = [];
     let migrated = false;
 
-    const primaryList = readArrayFromKey(HOSTS_STORAGE_KEY);
+    const primaryList = readArrayFromKey(primaryKey);
     if (primaryList) {
       for (let i = 0; i < primaryList.length; i += 1) {
         const norm = normalizeHostProfile(primaryList[i]);

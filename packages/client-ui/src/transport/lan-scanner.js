@@ -167,8 +167,12 @@ export function detectTizenSystemInfoSubnet(timeoutMs) {
  * Extracts unique RFC1918 `/24` subnet prefixes from any previously saved hosts
  * in `voidlink_tizen_hosts_v1`.
  */
-export function detectSavedHostSubnets(storageOverride) {
+export function detectSavedHostSubnets(storageOverride, storageKeyOverride) {
   const result = [];
+  const key =
+    typeof storageKeyOverride === "string" && storageKeyOverride.trim()
+      ? storageKeyOverride.trim()
+      : SAVED_HOSTS_KEY;
   try {
     const store =
       storageOverride ||
@@ -178,7 +182,7 @@ export function detectSavedHostSubnets(storageOverride) {
     if (!store || typeof store.getItem !== "function") {
       return result;
     }
-    const raw = store.getItem(SAVED_HOSTS_KEY);
+    const raw = store.getItem(key);
     if (!raw) return result;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return result;
@@ -368,6 +372,17 @@ async function runBoundedProbe(ips, port, timeoutMs, concurrency, isCancelled, o
   return found;
 }
 
+function normalizePlatformSubnet(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const fromFull = extractSubnetFromString(s);
+  if (fromFull) return fromFull;
+  if (/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(s) && isRfc1918PrivateIpv4(s + ".1")) {
+    return s;
+  }
+  return "";
+}
+
 /**
  * Scans LAN subnets concurrently for a running VoidLink Vibepollo Bridge.
  * Returns the first discovered bridge `{ ip, hostname, port, baseUrl }` or `null`.
@@ -385,32 +400,50 @@ export async function scanLanForVibepolloBridge(options) {
   const isCancelled =
     typeof opts.isCancelled === "function" ? opts.isCancelled : function () { return false; };
 
-  let tizenSubnet = detectTizenWebApisSubnet();
-  if (!tizenSubnet && !opts.skipSystemInfoDetect) {
-    tizenSubnet = await detectTizenSystemInfoSubnet(400);
+  const detectSyncFn =
+    typeof opts.detectPlatformSubnetSync === "function"
+      ? opts.detectPlatformSubnetSync
+      : detectTizenWebApisSubnet;
+  const detectAsyncFn =
+    typeof opts.detectPlatformSubnetAsync === "function"
+      ? opts.detectPlatformSubnetAsync
+      : detectTizenSystemInfoSubnet;
+
+  let platformSubnet = "";
+  try {
+    platformSubnet = normalizePlatformSubnet(detectSyncFn());
+  } catch (_err) {
+    platformSubnet = "";
+  }
+  if (!platformSubnet && !opts.skipSystemInfoDetect) {
+    try {
+      platformSubnet = normalizePlatformSubnet(await detectAsyncFn(400));
+    } catch (_err) {
+      platformSubnet = "";
+    }
   }
   if (isCancelled()) return null;
 
-  const savedSubnets = detectSavedHostSubnets();
+  const savedSubnets = detectSavedHostSubnets(opts.storage, opts.savedHostsKey);
   const hostSubnet =
     typeof window !== "undefined" && window.location && window.location.hostname
       ? extractSubnetFromString(window.location.hostname)
       : "";
   const webrtcSubnet =
-    tizenSubnet || hostSubnet || opts.skipWebRtcDetect
+    platformSubnet || hostSubnet || opts.skipWebRtcDetect
       ? ""
       : await detectLocalSubnetViaWebRtc();
   if (isCancelled()) return null;
 
   // IMPORTANT: Do NOT include stale `typedHint` (or saved hosts) in `hasVerifiedLocalSubnet`!
-  // If we lack a verified local subnet from Tizen/hostname/WebRTC, we MUST interleave
+  // If we lack a verified local subnet from platform/hostname/WebRTC, we MUST interleave
   // priority octets across all candidate subnets FIRST so a stale `192.168.1.100` in the
   // input field never exhausts Chromium's TCP SYN queue before `10.0.0.40` is probed.
-  const hasVerifiedLocalSubnet = Boolean(tizenSubnet || hostSubnet || webrtcSubnet);
+  const hasVerifiedLocalSubnet = Boolean(platformSubnet || hostSubnet || webrtcSubnet);
   const subnets =
     Array.isArray(opts.subnets) && opts.subnets.length > 0
       ? opts.subnets
-      : buildCandidateSubnets(opts.typedHint || "", webrtcSubnet, tizenSubnet, savedSubnets);
+      : buildCandidateSubnets(opts.typedHint || "", webrtcSubnet, platformSubnet, savedSubnets);
 
   const alreadyProbed = {};
 

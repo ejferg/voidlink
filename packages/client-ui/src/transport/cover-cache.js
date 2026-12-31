@@ -12,14 +12,15 @@ const DB_VERSION = 1;
 const STORE_NAME = "covers";
 const MAX_DB_ENTRIES = 120;
 
-function openCoverDb() {
+function openCoverDb(dbName) {
+  const name = typeof dbName === "string" && dbName.trim() ? dbName.trim() : DB_NAME;
   return new Promise(function (resolve) {
     if (typeof indexedDB === "undefined") {
       resolve(null);
       return;
     }
     try {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      const req = indexedDB.open(name, DB_VERSION);
       req.onupgradeneeded = function () {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) {
@@ -94,14 +95,17 @@ function idbPut(db, key, blob) {
   });
 }
 
-export function createCoverCache() {
+export function createCoverCache(options) {
+  const opts = options || {};
+  const dbName =
+    typeof opts.dbName === "string" && opts.dbName.trim() ? opts.dbName.trim() : DB_NAME;
   const memoryUrls = new Map(); // cacheKey -> blob: URL
   const inFlight = new Map(); // cacheKey -> Promise<string | null>
   let dbPromise = null;
 
   function getDb() {
     if (!dbPromise) {
-      dbPromise = openCoverDb();
+      dbPromise = openCoverDb(dbName);
     }
     return dbPromise;
   }

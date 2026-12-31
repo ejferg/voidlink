@@ -46,7 +46,7 @@ function createMemoryStorage(initial = {}) {
   };
 }
 
-describe("@voidlink/tizen bootstrap-host.json non-destructive pre-pair hook", () => {
+describe("@voidlink/client-ui bootstrap-host.json non-destructive pre-pair hook", () => {
   it("silently ignores 404, missing file, network error, and invalid JSON", async () => {
     const { createHostStore, loadBootstrapHostFromUrl } = await importBootstrapModules();
     const storage = createMemoryStorage();

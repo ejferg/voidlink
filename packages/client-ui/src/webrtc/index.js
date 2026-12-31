@@ -4,6 +4,7 @@ export {
   createPeerConnectionInstance,
   declinePlayoutDelay,
   enforceHevcMainTier,
+  ensureH264LevelForResolution,
   getSupportedWebRtcVideoCodecs,
   getVideoRtpCapabilities,
   hasPlayoutDelayExtension,

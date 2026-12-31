@@ -114,14 +114,17 @@ select:focus,
   z-index: 3;
 }
 
-/* Samsung Tizen Hardware Compositor Fast-Path (zero heavy shadows or slow transitions) */
+/* Smart TV Hardware Compositor Fast-Path (Tizen `html.is-tizen` + webOS/TV `html.is-tv`; zero heavy shadows or slow transitions) */
 html.is-tizen,
-html.is-tizen body {
+html.is-tizen body,
+html.is-tv,
+html.is-tv body {
   background-image: none;
   background-color: var(--bg-canvas);
 }
 
-html.is-tizen * {
+html.is-tizen *,
+html.is-tv * {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -134,7 +137,16 @@ html.is-tizen .oneui-slider,
 html.is-tizen .oneui-slider::-webkit-slider-thumb,
 html.is-tizen .app-card,
 html.is-tizen .settings-category,
-html.is-tizen .setting-card {
+html.is-tizen .setting-card,
+html.is-tv .focusable,
+html.is-tv .oneui-seg-btn,
+html.is-tv .oneui-switch,
+html.is-tv .oneui-switch-thumb,
+html.is-tv .oneui-slider,
+html.is-tv .oneui-slider::-webkit-slider-thumb,
+html.is-tv .app-card,
+html.is-tv .settings-category,
+html.is-tv .setting-card {
   transition: transform 80ms ease-out, opacity 80ms ease-out, background-color 80ms ease-out, border-color 80ms ease-out;
 }
 
@@ -147,14 +159,28 @@ html.is-tizen .qd-panel,
 html.is-tizen .oneui-hint-capsule,
 html.is-tizen .launching-panel,
 html.is-tizen .radial-center-hub,
-html.is-tizen .toast {
+html.is-tizen .toast,
+html.is-tv .gateway-card,
+html.is-tv .app-card,
+html.is-tv .modal-panel,
+html.is-tv .pc-toolbox-panel,
+html.is-tv .picker-popover-panel,
+html.is-tv .qd-panel,
+html.is-tv .oneui-hint-capsule,
+html.is-tv .launching-panel,
+html.is-tv .radial-center-hub,
+html.is-tv .toast {
   box-shadow: none;
 }
 
 html.is-tizen .app-card:focus,
 html.is-tizen .app-card.gamepad-focus,
 html.is-tizen .app-card.is-focused,
-html.is-tizen .app-card[data-focused="true"] {
+html.is-tizen .app-card[data-focused="true"],
+html.is-tv .app-card:focus,
+html.is-tv .app-card.gamepad-focus,
+html.is-tv .app-card.is-focused,
+html.is-tv .app-card[data-focused="true"] {
   transform: scale(1.03);
   border-color: #ffffff;
   background: #1f2533;

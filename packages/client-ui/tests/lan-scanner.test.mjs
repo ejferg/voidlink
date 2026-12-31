@@ -25,7 +25,7 @@ async function importLanScannerWithCore() {
   return import(dataUrl);
 }
 
-describe("@voidlink/tizen Scan LAN dual-stack IPv4 detection & socket-safe sweep", () => {
+describe("@voidlink/client-ui Scan LAN dual-stack IPv4 detection & socket-safe sweep", () => {
   it("extracts 10.0.0 from getGateway() when getIp() returns IPv6 fe80::1 or 0.0.0.0", async () => {
     const scanner = await importLanScannerWithCore();
     const prevWindow = globalThis.window;
@@ -174,40 +174,49 @@ describe("@voidlink/tizen Scan LAN dual-stack IPv4 detection & socket-safe sweep
     }
   });
 
-  it("preserves $WEBAPIS/webapis/webapis.js in dist/index.html and Samsung + system privileges in config.xml", () => {
-    const srcHtml = fs.readFileSync(path.join(appDir, "index.html"), "utf8");
-    assert.ok(
-      srcHtml.includes('<script type="text/javascript" src="$WEBAPIS/webapis/webapis.js"></script>'),
-      "apps/tizen/index.html must include $WEBAPIS script tag"
-    );
+  it("uses custom PlatformAdapter detectPlatformSubnetSync / detectPlatformSubnetAsync hooks", async () => {
+    const scanner = await importLanScannerWithCore();
+    const prevWindow = globalThis.window;
+    const prevFetch = globalThis.fetch;
+    const probedUrls = [];
 
-    const srcConfig = fs.readFileSync(path.join(appDir, "tizen/config.xml"), "utf8");
-    assert.ok(
-      srcConfig.includes('<tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>'),
-      "apps/tizen/tizen/config.xml must declare Samsung network.public privilege"
-    );
-    assert.ok(
-      srcConfig.includes('<tizen:privilege name="http://tizen.org/privilege/system"/>'),
-      "apps/tizen/tizen/config.xml must declare http://tizen.org/privilege/system privilege"
-    );
+    try {
+      globalThis.window = { location: { hostname: "localhost" } };
+      globalThis.fetch = async (url) => {
+        probedUrls.push(String(url));
+        if (url === "http://172.16.5.25:47991/vibepollo-bridge/ping") {
+          return {
+            ok: true,
+            json: async () => ({ vibepollo: true, hostname: "WEBOS-HOST", port: 47991 }),
+          };
+        }
+        throw new Error("ECONNREFUSED");
+      };
 
-    const distHtmlPath = path.join(appDir, "dist/index.html");
-    const distConfigPath = path.join(appDir, "dist/config.xml");
-    if (fs.existsSync(distHtmlPath) && fs.existsSync(distConfigPath)) {
-      const distHtml = fs.readFileSync(distHtmlPath, "utf8");
-      const distConfig = fs.readFileSync(distConfigPath, "utf8");
+      const found = await scanner.scanLanForVibepolloBridge({
+        detectPlatformSubnetSync: () => "",
+        detectPlatformSubnetAsync: async () => "172.16.5",
+        skipWebRtcDetect: true,
+        breatherMs: 0,
+      });
+
+      assert.deepEqual(found, {
+        ip: "172.16.5.25",
+        hostname: "WEBOS-HOST",
+        port: 47991,
+        baseUrl: "http://172.16.5.25:47991",
+      });
       assert.ok(
-        distHtml.includes('src="$WEBAPIS/webapis/webapis.js"'),
-        'dist/index.html must literally preserve src="$WEBAPIS/webapis/webapis.js"'
+        probedUrls.every((u) => u.startsWith("http://172.16.5.")),
+        "Expected scan to stay on verified platform subnet 172.16.5.x first"
       );
-      assert.ok(
-        distConfig.includes("http://developer.samsung.com/privilege/network.public"),
-        "dist/config.xml must contain Samsung network.public privilege"
-      );
-      assert.ok(
-        distConfig.includes("http://tizen.org/privilege/system"),
-        "dist/config.xml must contain http://tizen.org/privilege/system privilege"
-      );
+    } finally {
+      if (prevWindow === undefined) {
+        delete globalThis.window;
+      } else {
+        globalThis.window = prevWindow;
+      }
+      globalThis.fetch = prevFetch;
     }
   });
 });
