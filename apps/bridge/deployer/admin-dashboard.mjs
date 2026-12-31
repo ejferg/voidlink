@@ -220,6 +220,14 @@ export function renderAdminDashboardPage(options) {
     }
     textarea { min-height: 76px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; resize: vertical; }
     input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    .field-highlight {
+      border-color: var(--amber) !important;
+      box-shadow: 0 0 0 3px rgba(255,184,77,0.24);
+    }
+    .creds-box-highlight {
+      border-color: rgba(255,184,77,0.55) !important;
+      box-shadow: 0 0 0 2px rgba(255,184,77,0.18);
+    }
     .field { margin-bottom: 12px; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .row > .grow { flex: 1; min-width: 160px; }
@@ -324,6 +332,10 @@ export function renderAdminDashboardPage(options) {
       background: #0c1018;
       border: 1px solid var(--border);
     }
+    .progress-wrap.is-error {
+      background: var(--red-bg);
+      border-color: rgba(255,92,108,0.38);
+    }
     .progress-bar-track {
       height: 7px;
       border-radius: 999px;
@@ -338,7 +350,8 @@ export function renderAdminDashboardPage(options) {
     }
     .progress-bar-fill.ok { background: var(--green); }
     .progress-bar-fill.err { background: var(--red); }
-    .progress-msg { font-size: 12px; color: #dbe4f7; }
+    .progress-msg { font-size: 12px; color: #dbe4f7; line-height: 1.45; }
+    .progress-wrap.is-error .progress-msg { color: #ffb3ba; }
     .notice {
       padding: 10px 12px;
       border-radius: 11px;
@@ -744,8 +757,8 @@ export function renderAdminDashboardPage(options) {
               '<button type="button" class="btn btn-primary grow" id="deploy-btn-' + safeId + '"' + (tv.sdbPortOpen ? '' : ' disabled') + '>Install / Update VoidLink</button>' +
             '</div>' +
             '<div id="prog-' + safeId + '" class="progress-wrap hidden">' +
-              '<div class="progress-bar-track"><div id="prog-bar-' + safeId + '" class="progress-bar-fill"></div></div>' +
-              '<div id="prog-msg-' + safeId + '" class="progress-msg">Starting&hellip;</div>' +
+              '<div id="prog-track-' + safeId + '" class="progress-bar-track"><div id="prog-bar-' + safeId + '" class="progress-bar-fill"></div></div>' +
+              '<div id="prog-msg-' + safeId + '" class="progress-msg" role="alert">Starting&hellip;</div>' +
               '<button type="button" id="duid-fix-' + safeId + '" class="btn btn-sm hidden">Add TV DUID to Distributor Cert</button>' +
             '</div>';
 
@@ -758,10 +771,53 @@ export function renderAdminDashboardPage(options) {
         });
       }
 
+      function clearAutoPairCredentialHighlight() {
+        if (els.autoPairCredsBox) els.autoPairCredsBox.classList.remove("creds-box-highlight");
+        if (els.vpUser) els.vpUser.classList.remove("field-highlight");
+        if (els.vpPass) els.vpPass.classList.remove("field-highlight");
+        if (els.vpToken) els.vpToken.classList.remove("field-highlight");
+      }
+
+      function highlightAutoPairCredentials(targetInput) {
+        if (els.autoPairCredsBox) {
+          els.autoPairCredsBox.classList.remove("hidden");
+          els.autoPairCredsBox.classList.add("creds-box-highlight");
+        }
+        var focusEl = targetInput || els.vpUser;
+        if (focusEl) {
+          focusEl.classList.add("field-highlight");
+          if (typeof focusEl.scrollIntoView === "function") {
+            focusEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+          if (typeof focusEl.focus === "function") {
+            focusEl.focus();
+          }
+        }
+      }
+
+      function isAutoPairCredentialError(errCode, msg) {
+        if (errCode === "AUTO_PAIR_CREDENTIALS_REQUIRED") return true;
+        return /auto-pair|bridge-token\\.json|vibepollo admin credentials|scoped api token/i.test(String(msg || ""));
+      }
+
+      function showDeployCardError(progBox, progTrack, progBar, progMsg, deployBtn, msg, errCode) {
+        progBox.classList.remove("hidden");
+        progBox.classList.add("is-error");
+        if (progTrack) progTrack.classList.add("hidden");
+        progBar.className = "progress-bar-fill err";
+        progBar.style.width = "0%";
+        progMsg.textContent = msg || "Deploy failed";
+        deployBtn.disabled = false;
+        if (isAutoPairCredentialError(errCode, msg)) {
+          highlightAutoPairCredentials(els.vpUser);
+        }
+      }
+
       function startDeploy(tv, safeId) {
         var autoPairEl = document.getElementById("autopair-" + safeId);
         var deployBtn = document.getElementById("deploy-btn-" + safeId);
         var progBox = document.getElementById("prog-" + safeId);
+        var progTrack = document.getElementById("prog-track-" + safeId);
         var progBar = document.getElementById("prog-bar-" + safeId);
         var progMsg = document.getElementById("prog-msg-" + safeId);
         var duidFixBtn = document.getElementById("duid-fix-" + safeId);
@@ -771,19 +827,46 @@ export function renderAdminDashboardPage(options) {
           lanIp: els.lanIpSelect.value || state.selectedLanIp,
           autoPair: Boolean(autoPairEl && autoPairEl.checked),
         };
+        var needsHostCreds = Boolean(body.autoPair && state.status && !state.status.hasSavedHostToken);
+        var pastedToken = els.vpToken ? els.vpToken.value.trim() : "";
+        var enteredUser = els.vpUser ? els.vpUser.value.trim() : "";
+        var enteredPass = els.vpPass ? els.vpPass.value : "";
+
         if (body.autoPair && !(state.status && state.status.hasSavedHostToken)) {
-          if (els.vpToken.value.trim()) {
+          if (pastedToken) {
             body.authMode = "token";
-            body.apiToken = els.vpToken.value.trim();
-          } else if (els.vpUser.value.trim() && els.vpPass.value) {
+            body.apiToken = pastedToken;
+          } else if (enteredUser && enteredPass) {
             body.authMode = "credentials";
-            body.username = els.vpUser.value.trim();
-            body.password = els.vpPass.value;
+            body.username = enteredUser;
+            body.password = enteredPass;
+          } else if (needsHostCreds) {
+            duidFixBtn.classList.add("hidden");
+            var missingMsg = enteredUser && !enteredPass
+              ? "Auto-Pair requires your Vibepollo Password (or a pasted Bearer API token) — enter it under Host & Bridge Status or uncheck Auto-Pair."
+              : "Auto-Pair requires a saved host token (bridge-token.json), Vibepollo admin credentials, or a scoped API token. Enter your Vibepollo credentials under Host & Bridge Status or uncheck Auto-Pair.";
+            showDeployCardError(
+              progBox,
+              progTrack,
+              progBar,
+              progMsg,
+              deployBtn,
+              missingMsg,
+              "AUTO_PAIR_CREDENTIALS_REQUIRED"
+            );
+            if (enteredUser && !enteredPass) {
+              clearAutoPairCredentialHighlight();
+              highlightAutoPairCredentials(els.vpPass);
+            }
+            return;
           }
         }
 
+        clearAutoPairCredentialHighlight();
         deployBtn.disabled = true;
         progBox.classList.remove("hidden");
+        progBox.classList.remove("is-error");
+        if (progTrack) progTrack.classList.remove("hidden");
         duidFixBtn.classList.add("hidden");
         progBar.className = "progress-bar-fill";
         progBar.style.width = "5%";
@@ -795,58 +878,111 @@ export function renderAdminDashboardPage(options) {
           body: JSON.stringify(body),
         })
           .then(function (res) {
-            if (!res.body || !res.body.getReader) {
-              return res.json().then(function (d) {
-                throw new Error((d && d.error) || "Streaming unavailable");
+            var contentType = (res.headers && typeof res.headers.get === "function" && res.headers.get("content-type")) || "";
+            var isEventStream = contentType.toLowerCase().indexOf("text/event-stream") !== -1;
+
+            if (!res.ok || !isEventStream) {
+              return res.text().then(function (rawText) {
+                var payload = null;
+                try {
+                  payload = rawText ? JSON.parse(rawText) : null;
+                } catch (_parseErr) {}
+
+                if (res.ok && payload && payload.ok === true) {
+                  progBar.className = "progress-bar-fill ok";
+                  progBar.style.width = "100%";
+                  progMsg.textContent = payload.message || "Deploy completed.";
+                  deployBtn.disabled = false;
+                  refreshStatus();
+                  return;
+                }
+
+                var errMsg = payload
+                  ? (payload.error || "Deploy failed")
+                  : ((rawText && rawText.trim()) || "Deploy failed");
+                var err = new Error(errMsg);
+                if (payload && payload.errorCode) err.errorCode = payload.errorCode;
+                throw err;
               });
             }
+
+            var sawTerminalEvent = false;
+            function processSseBlock(blk) {
+              var lines = blk.split("\\n");
+              var dataLine = lines.find(function (l) { return l.indexOf("data:") === 0; });
+              if (!dataLine) return;
+              try {
+                var ev = JSON.parse(dataLine.slice(5).trim());
+                if (ev && (ev.phase === "complete" || ev.phase === "error")) {
+                  sawTerminalEvent = true;
+                }
+                handleDeployEvent(ev, progBox, progTrack, progBar, progMsg, duidFixBtn, deployBtn);
+              } catch (_e) {}
+            }
+
+            if (!res.body || !res.body.getReader) {
+              return res.text().then(function (fullText) {
+                fullText.split("\\n\\n").forEach(processSseBlock);
+                if (!sawTerminalEvent) {
+                  throw new Error("Deploy failed");
+                }
+              });
+            }
+
             var reader = res.body.getReader();
             var decoder = new TextDecoder();
             var buf = "";
 
             function pump() {
               return reader.read().then(function (chunk) {
-                if (chunk.done) return;
+                if (chunk.done) {
+                  if (buf.trim()) {
+                    buf.split("\\n\\n").forEach(processSseBlock);
+                  }
+                  if (!sawTerminalEvent) {
+                    throw new Error("Deploy stream ended unexpectedly before completion.");
+                  }
+                  return;
+                }
                 buf += decoder.decode(chunk.value, { stream: true });
                 var blocks = buf.split("\\n\\n");
                 buf = blocks.pop() || "";
-                blocks.forEach(function (blk) {
-                  var lines = blk.split("\\n");
-                  var dataLine = lines.find(function (l) { return l.indexOf("data:") === 0; });
-                  if (!dataLine) return;
-                  try {
-                    var ev = JSON.parse(dataLine.slice(5).trim());
-                    handleDeployEvent(ev, progBar, progMsg, duidFixBtn, deployBtn);
-                  } catch (_e) {}
-                });
+                blocks.forEach(processSseBlock);
                 return pump();
               });
             }
             return pump();
           })
           .catch(function (err) {
-            progBar.className = "progress-bar-fill err";
-            progBar.style.width = "100%";
-            progMsg.textContent = String((err && err.message) || err);
-            deployBtn.disabled = false;
+            var errMsg = (err && err.message) ? String(err.message) : "Deploy failed";
+            var errCode = err && err.errorCode ? String(err.errorCode) : "";
+            showDeployCardError(progBox, progTrack, progBar, progMsg, deployBtn, errMsg, errCode);
           });
       }
 
-      function handleDeployEvent(ev, progBar, progMsg, duidFixBtn, deployBtn) {
+      function handleDeployEvent(ev, progBox, progTrack, progBar, progMsg, duidFixBtn, deployBtn) {
         if (!ev) return;
         progMsg.textContent = ev.message || ev.phase;
         if (typeof ev.percent === "number") {
           progBar.style.width = Math.max(5, Math.min(100, ev.percent)) + "%";
         }
         if (ev.phase === "complete") {
+          progBox.classList.remove("is-error");
+          if (progTrack) progTrack.classList.remove("hidden");
           progBar.className = "progress-bar-fill ok";
           progBar.style.width = "100%";
           deployBtn.disabled = false;
           refreshStatus();
         } else if (ev.phase === "error") {
-          progBar.className = "progress-bar-fill err";
-          progBar.style.width = "100%";
-          deployBtn.disabled = false;
+          showDeployCardError(
+            progBox,
+            progTrack,
+            progBar,
+            progMsg,
+            deployBtn,
+            ev.message || "Deploy failed",
+            ev.errorCode || ""
+          );
           if (ev.errorCode === "NEEDS_DISTRIBUTOR_DUID_UPDATE" && ev.duid) {
             duidFixBtn.classList.remove("hidden");
             duidFixBtn.textContent = "Add DUID " + ev.duid + " to Distributor Cert";
@@ -1107,6 +1243,10 @@ export function renderAdminDashboardPage(options) {
             els.probeBtn.disabled = false;
           });
       });
+
+      if (els.vpUser) els.vpUser.addEventListener("input", clearAutoPairCredentialHighlight);
+      if (els.vpPass) els.vpPass.addEventListener("input", clearAutoPairCredentialHighlight);
+      if (els.vpToken) els.vpToken.addEventListener("input", clearAutoPairCredentialHighlight);
 
       refreshStatus();
     })();
