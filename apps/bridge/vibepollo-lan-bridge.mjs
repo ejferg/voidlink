@@ -98,6 +98,7 @@ export const PAIR_START_PATH = "/vibepollo-bridge/pair/start";
 export const PAIR_POLL_PATH = "/vibepollo-bridge/pair/poll";
 export const PAIR_APPROVE_PATH = "/vibepollo-bridge/pair/approve";
 export const PAIR_PAGE_PATH = "/pair";
+export const WEB_PLAY_PATH = "/play";
 export const BRIDGE_PING_PATH = "/vibepollo-bridge/ping";
 
 export const PAIR_TTL_SECONDS = 300;
@@ -1092,6 +1093,7 @@ function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
  * @property {string} [ipkPath]
  * @property {string} [ipkCacheDir]
  * @property {string} [webosKeysDir]
+ * @property {string} [webClientDir]
  * @property {(ip: string, port: number, timeoutMs: number) => Promise<boolean>} [webosProbePortFn]
  * @property {(tvIp: string, opts?: any) => Promise<string>} [webosFetchKeyFn]
  * @property {(opts: any) => Promise<{ code: number, stdout: string, stderr: string }>} [webosSshRunner]
@@ -2740,6 +2742,114 @@ export function createBridgeServer(options) {
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none';",
       });
       clientRes.end(html);
+      return;
+    }
+
+    // Optional standalone VoidLink Web client static route (`GET /play` & `/play/*`)
+    // Strictly inherits the Bridge RFC1918 / Tailscale / loopback IP allowlist above.
+    const rawPlayPath = String(clientReq.url || "/").split("?")[0];
+    if (
+      (rawPlayPath === WEB_PLAY_PATH || rawPlayPath.startsWith(`${WEB_PLAY_PATH}/`)) &&
+      (clientReq.method === "GET" || clientReq.method === "HEAD")
+    ) {
+      if (rawPlayPath === WEB_PLAY_PATH) {
+        clientRes.writeHead(302, {
+          Location: `${WEB_PLAY_PATH}/`,
+          "Cache-Control": "no-store",
+        });
+        clientRes.end();
+        return;
+      }
+
+      const webCandidates = [
+        ...(typeof opts.webClientDir === "string" && opts.webClientDir.trim()
+          ? [path.resolve(opts.webClientDir.trim())]
+          : []),
+        ...(typeof process.env.VOIDLINK_WEB_DIR === "string" && process.env.VOIDLINK_WEB_DIR.trim()
+          ? [path.resolve(process.env.VOIDLINK_WEB_DIR.trim())]
+          : []),
+        path.join(runtimeDir, "play"),
+        path.resolve(runtimeDir, "..", "web", "dist"),
+      ];
+      const webRoot = webCandidates.find((dir) => {
+        try {
+          return fs.existsSync(path.join(dir, "index.html"));
+        } catch (_err) {
+          return false;
+        }
+      });
+
+      if (!webRoot) {
+        sendJson(clientRes, 404, {
+          ok: false,
+          error: "VoidLink Web client bundle not found. Run `pnpm build:web` to build @voidlink/web.",
+        });
+        return;
+      }
+
+      let rawSubpath = rawPlayPath.slice(WEB_PLAY_PATH.length + 1);
+      try {
+        rawSubpath = decodeURIComponent(rawSubpath);
+      } catch (_err) {
+        sendJson(clientRes, 400, { ok: false, error: "Malformed URL path." });
+        return;
+      }
+      if (rawSubpath.includes("\0") || rawSubpath.includes("\\")) {
+        sendJson(clientRes, 403, { ok: false, error: "Forbidden path." });
+        return;
+      }
+
+      const relTarget = rawSubpath.replace(/^\/+/, "") || "index.html";
+      const resolvedRoot = path.resolve(webRoot);
+      const resolvedFile = path.resolve(resolvedRoot, relTarget);
+      if (
+        resolvedFile !== resolvedRoot &&
+        !resolvedFile.startsWith(resolvedRoot + path.sep)
+      ) {
+        sendJson(clientRes, 403, { ok: false, error: "Forbidden path traversal." });
+        return;
+      }
+
+      let targetFile = resolvedFile;
+      try {
+        if (!fs.existsSync(targetFile) || !fs.statSync(targetFile).isFile()) {
+          sendJson(clientRes, 404, { ok: false, error: "Asset not found." });
+          return;
+        }
+      } catch (_err) {
+        sendJson(clientRes, 404, { ok: false, error: "Asset not found." });
+        return;
+      }
+
+      const ext = path.extname(targetFile).toLowerCase();
+      /** @type {Record<string, string>} */
+      const mimeTypes = {
+        ".html": "text/html; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8",
+        ".mjs": "application/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".ico": "image/x-icon",
+        ".json": "application/json; charset=utf-8",
+        ".webmanifest": "application/manifest+json; charset=utf-8",
+      };
+      const contentType = mimeTypes[ext] || "application/octet-stream";
+      const cacheControl =
+        ext === ".html" ? "no-cache, no-store" : "public, max-age=3600";
+
+      const fileData = fs.readFileSync(targetFile);
+      clientRes.writeHead(200, {
+        "Content-Type": contentType,
+        "Content-Length": String(fileData.length),
+        "Cache-Control": cacheControl,
+        "X-Content-Type-Options": "nosniff",
+      });
+      if (clientReq.method === "HEAD") {
+        clientRes.end();
+      } else {
+        clientRes.end(fileData);
+      }
       return;
     }
 

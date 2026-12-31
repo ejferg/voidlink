@@ -11,7 +11,7 @@
  */
 
 import crypto from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspectIpkMetadata } from "../deployer/ipk-resolver.mjs";
@@ -160,6 +160,21 @@ if (sourceIpk) {
 } else {
   console.log(
     "Note: VoidLinkWebOS.ipk not found yet (run `pnpm build:ipk` before `pnpm build` to embed offline assets/VoidLinkWebOS.ipk)."
+  );
+}
+
+// Optionally bundle @voidlink/web static build into dist/play/ for Bridge /play route
+const webDistDir = process.env.VOIDLINK_WEB_DIR
+  ? resolve(process.env.VOIDLINK_WEB_DIR)
+  : resolve(appDir, "../web/dist");
+if (existsSync(resolve(webDistDir, "index.html"))) {
+  const playTargetDir = resolve(distDir, "play");
+  rmSync(playTargetDir, { recursive: true, force: true });
+  cpSync(webDistDir, playTargetDir, { recursive: true });
+  console.log(`Bundled @voidlink/web static client into ${playTargetDir} (served at /play/)`);
+} else {
+  console.log(
+    "Note: @voidlink/web dist/ not found yet (run `pnpm build:web` before `pnpm build` to enable Bridge /play static bundle)."
   );
 }
 
