@@ -88,14 +88,27 @@ Always respect the path-scoped rules whenever editing matching files:
 
 ---
 
-## 5. Branch-Per-Issue Git Workflow Rule
-* **Never commit feature, bugfix, or chore work directly to `main`.**
-* Before writing code for any GitHub Issue `#<id>`, invoke `git-guardian` to create or switch to a dedicated branch off an up-to-date `main` using:
+## 5. Branch-Per-Issue & Epic Integration Branch Workflow Rule
+* **Never commit unreviewed feature, bugfix, or chore work directly to `main` or to a shared `epic/<id>-<slug>` integration branch.**
+* Before writing code for any GitHub Issue `#<id>`, invoke `git-guardian` with the issue's **`Base Branch:`** (`main` by default, or `epic/<epic-id>-<slug>` for epic sub-issues) to create or switch to a dedicated branch using:
+  * `epic/<id>-<short-kebab-desc>` for `type:epic` parent initiatives (shared integration branch cut off `main`, e.g., `epic/40-shared-client-ui`)
   * `feature/<id>-<short-kebab-desc>` for `type:feature` (e.g., `feature/2-pairing-contracts`)
   * `fix/<id>-<short-kebab-desc>` for `type:bug` (e.g., `fix/7-remote-back-key`)
   * `chore/<id>-<short-kebab-desc>` for `type:chore` (e.g., `chore/1-pnpm-workspaces`)
 * Keep `<short-kebab-desc>` concise (**2–4 lowercase words, max ~25 chars**) so branches stay immediately readable in `git branch` and GitHub PRs.
-* Every issue progresses through `Backlog` → `Ready` → `In progress` (branch active) → `In review` (PR opened) → `Done` (merged to `main` / verified on TVs).
+* Every issue progresses through `Backlog` → `Ready` → `In progress` (branch active) → `In review` (PR opened) → `Done` (merged to its target integration branch / verified on TVs).
+
+### Epic Integration Branch Workflow (Orchestrator Handoff)
+For multi-issue initiatives (e.g., shared `@voidlink/client-ui`, `@voidlink/webos`, or `@voidlink/web` rollouts) that should land together without destabilizing `main`:
+1. **Plan & Author (`github-pm`):** Create a parent `type:epic` issue (`Base Branch: main`, `Suggested Branch: epic/<epic-id>-<slug>`) and child sub-issues, each explicitly declaring **`Base Branch: epic/<epic-id>-<slug>`**, **`Parent Epic: Part of #<epic-id>`**, and **`Suggested Branch: <prefix>/<sub-id>-<slug>`**.
+2. **Initialize Epic Branch (`git-guardian`):** Cut `epic/<epic-id>-<slug>` off an up-to-date `main` and push it to `origin` so child branches and PRs have a remote base; `github-pm` moves the parent epic to **`In progress`**.
+3. **Execute Sub-Issues (Orchestrator delegates `Base Branch:` between `github-pm` and `git-guardian`):**
+   * Always forward the issue's **`Base Branch:`** from `github-pm` to `git-guardian` at both `start` and `finish`.
+   * At **`start`**, `git-guardian` syncs `<base-branch>` (`epic/<epic-id>-<slug>`) and cuts `<prefix>/<sub-id>-<slug>` off it.
+   * At **`finish`**, `git-guardian` runs verification gates, pushes `<prefix>/<sub-id>-<slug>`, and opens a PR with `gh pr create --base "epic/<epic-id>-<slug>"` using **`Refs #<sub-id>`** (not `Closes #<sub-id>`).
+   * Once a sub-PR merges into `epic/<epic-id>-<slug>`, `github-pm` comments on the sub-issue with the merged PR link and moves the sub-issue to **`Done`** on Project `#1` (`FergMovinCode`).
+4. **Sync `main` Hotfixes (`git-guardian`):** Bring `main` hotfixes into an active `epic/<epic-id>-<slug>` strictly via **forward-merge** (`git merge origin/main`) — never rebase or force-push a shared epic branch.
+5. **Graduate Epic to `main` (`git-guardian` & `github-pm`):** Once all child sub-issues are merged into `epic/<epic-id>-<slug>` and verified end-to-end, `git-guardian` opens the graduation PR (`--base main`, body `Closes #<epic-id>`). `github-pm` moves the parent epic to **`In review`** and then **`Done`** after merge into `main` (and physical device verification when applicable).
 
 ---
 
@@ -104,5 +117,5 @@ The main orchestrator writes application code and coordinates specialist subagen
 
 | Subagent | Spec File | When to Invoke | Guardrails |
 | :--- | :--- | :--- | :--- |
-| **`github-pm`** | [.agents/agents/github-pm.md](./.agents/agents/github-pm.md) | Creating/triaging GitHub Issues in `ejferg/voidlink` (with `Suggested Branch:`), managing `target:*` / `type:*` labels, adding items or moving statuses (`Backlog` → `Ready` → `In progress` → `In review` → `Done`) on Project `#1` (`FergMovinCode`) via `gh` CLI. | **Read-only on code** (`apps/**`, `packages/**`). Never edits source files. |
-| **`git-guardian`** | [.agents/agents/git-guardian.md](./.agents/agents/git-guardian.md) | **Start of issue:** cut `<prefix>/<id>-<short-slug>` off `main`. **End of issue:** run `pnpm typecheck` / `pnpm build:wgt` / `bash -n` gates, make atomic package-scoped Conventional Commits (`Refs #` / `Closes #`), open PRs or merge into `main` per user direction, and tag `v1.x.0` after physical TV verification. | Never commits feature/fix/chore work directly to `main`; never commits failing builds, secrets, `.wgt` certs, or tokens; never runs `git reset --hard` or `git push --force`; never stages concurrently with active writers. |
+| **`github-pm`** | [.agents/agents/github-pm.md](./.agents/agents/github-pm.md) | Creating/triaging GitHub Issues in `ejferg/voidlink` (with `Base Branch:`, `Parent Epic:`, and `Suggested Branch:`), managing `target:*` / `type:*` labels (including `target:webos`, `target:web`, `target:client-ui`, `type:epic`), tracking Epic Integration Branch sub-issue merges, and updating statuses (`Backlog` → `Ready` → `In progress` → `In review` → `Done`) on Project `#1` (`FergMovinCode`) via `gh` CLI. | **Read-only on code** (`apps/**`, `packages/**`). Never edits source files. |
+| **`git-guardian`** | [.agents/agents/git-guardian.md](./.agents/agents/git-guardian.md) | **Start of issue:** read `Base Branch:`, initialize/push `epic/<id>-<slug>` for epics or cut `<prefix>/<id>-<short-slug>` off `<base-branch>`. **During epics:** forward-merge `origin/main` into active `epic/*` branches. **End of issue:** run `pnpm typecheck` / `pnpm build:wgt` / `bash -n` gates, make atomic package-scoped Conventional Commits, open PRs against `<base-branch>` (`Refs #` for epic bases, `Closes #` for `main`), and tag `v1.x.0` after physical TV verification. | Never commits unreviewed feature/fix/chore work directly to `main` or `epic/*`; never rebases shared `epic/*` branches; never commits failing builds, secrets, `.wgt` certs, or tokens; never runs `git reset --hard` or `git push --force`; never stages concurrently with active writers. |
