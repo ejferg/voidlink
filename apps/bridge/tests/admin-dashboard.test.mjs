@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
+import vm from "node:vm";
 
 import {
   ADMIN_CERTS_IMPORT_PATH,
@@ -35,6 +36,7 @@ import {
   encodeSdbPacket,
   parseWin32Pkcs12Output,
   readZipEntries,
+  renderAdminDashboardPage,
   tryDecodeSdbPacket,
   validatePemKeyCertPair,
   verifyPkcs10CsrPem,
@@ -843,5 +845,420 @@ describe("@voidlink/bridge end-to-end admin deploy SSE pipeline", () => {
       bridge.server.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Synchronous /deploy Error Handling & Auto-Pair Credential Hints (/admin UI)
+// ---------------------------------------------------------------------------
+
+/**
+ * Minimal zero-dependency DOM harness to execute the real rendered `<script>`
+ * from `renderAdminDashboardPage` inside `node:vm` and verify live TV card UI state.
+ */
+function createAdminUiHarness(fetchHandler) {
+  const html = renderAdminDashboardPage({
+    hostName: "GAMING-PC",
+    listenPort: 47991,
+    csrfToken: "test-csrf-token",
+  });
+  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch, "Expected inline <script> inside rendered admin dashboard HTML");
+
+  const byId = new Map();
+  let focusedEl = null;
+
+  function makeClassList(el) {
+    const getSet = () =>
+      new Set(
+        String(el.className || "")
+          .split(/\s+/)
+          .filter(Boolean)
+      );
+    const saveSet = (set) => {
+      el.className = Array.from(set).join(" ");
+    };
+    return {
+      add(...cls) {
+        const s = getSet();
+        cls.forEach((c) => s.add(c));
+        saveSet(s);
+      },
+      remove(...cls) {
+        const s = getSet();
+        cls.forEach((c) => s.delete(c));
+        saveSet(s);
+      },
+      toggle(c, force) {
+        const s = getSet();
+        if (force === true || (force === undefined && !s.has(c))) s.add(c);
+        else s.delete(c);
+        saveSet(s);
+      },
+      contains(c) {
+        return getSet().has(c);
+      },
+    };
+  }
+
+  function makeElement(tagName, id = "") {
+    const listeners = new Map();
+    const el = {
+      tagName: String(tagName || "div").toUpperCase(),
+      id,
+      className: "",
+      textContent: "",
+      value: "",
+      checked: false,
+      disabled: false,
+      style: {},
+      options: [],
+      children: [],
+      files: [],
+      _attrs: {},
+      _innerHtml: "",
+      focusCount: 0,
+      scrolledIntoView: false,
+      getAttribute(name) {
+        return this._attrs[name] || null;
+      },
+      setAttribute(name, val) {
+        this._attrs[name] = String(val);
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatchEvent(type, ev = {}) {
+        const list = listeners.get(type) || [];
+        for (const fn of list) fn(ev);
+      },
+      click() {
+        this.dispatchEvent("click", { target: this });
+      },
+      focus() {
+        this.focusCount += 1;
+        focusedEl = this;
+      },
+      scrollIntoView() {
+        this.scrolledIntoView = true;
+      },
+      appendChild(child) {
+        this.children.push(child);
+        if (child.tagName === "OPTION") this.options.push(child);
+        if (child.id) byId.set(child.id, child);
+        return child;
+      },
+      querySelector(sel) {
+        if (sel === "span:last-child") {
+          if (!this._lastSpan) this._lastSpan = makeElement("span");
+          return this._lastSpan;
+        }
+        return null;
+      },
+      get innerHTML() {
+        return this._innerHtml;
+      },
+      set innerHTML(val) {
+        this._innerHtml = String(val || "");
+        this.children = [];
+        this.options = [];
+        // Register elements created via TV card innerHTML so getElementById finds them
+        const tagRe = /<(div|button|input)\b([^>]*)>/gi;
+        let m;
+        while ((m = tagRe.exec(this._innerHtml)) !== null) {
+          const tag = m[1];
+          const attrs = m[2];
+          const idMatch = attrs.match(/\bid="([^"]+)"/);
+          if (!idMatch) continue;
+          const child = makeElement(tag, idMatch[1]);
+          const clsMatch = attrs.match(/\bclass="([^"]+)"/);
+          if (clsMatch) child.className = clsMatch[1];
+          if (/\bchecked\b/.test(attrs)) child.checked = true;
+          if (/\bdisabled\b/.test(attrs)) child.disabled = true;
+          byId.set(child.id, child);
+        }
+      },
+    };
+    el.classList = makeClassList(el);
+    if (id) byId.set(id, el);
+    return el;
+  }
+
+  // Register static element IDs present in rendered HTML
+  const staticIdRe = /<(div|span|button|input|select|textarea)\b[^>]*\bid="([^"]+)"[^>]*>/gi;
+  let idMatch;
+  while ((idMatch = staticIdRe.exec(html)) !== null) {
+    const el = makeElement(idMatch[1], idMatch[2]);
+    const clsMatch = idMatch[0].match(/\bclass="([^"]+)"/);
+    if (clsMatch) el.className = clsMatch[1];
+  }
+
+  const document = {
+    getElementById(id) {
+      return byId.get(id) || null;
+    },
+    createElement(tag) {
+      return makeElement(tag);
+    },
+    querySelectorAll() {
+      return [];
+    },
+  };
+
+  const sandbox = {
+    document,
+    window: { open() {} },
+    fetch: fetchHandler,
+    TextDecoder,
+    console,
+    Object,
+    Array,
+    String,
+    Number,
+    Boolean,
+    Error,
+    JSON,
+    Math,
+    Promise,
+    RegExp,
+    setTimeout,
+    clearTimeout,
+  };
+
+  vm.runInNewContext(scriptMatch[1], sandbox);
+
+  return {
+    byId,
+    getFocused: () => focusedEl,
+    flush: async () => {
+      for (let i = 0; i < 8; i += 1) {
+        await new Promise((r) => setImmediate(r));
+      }
+    },
+  };
+}
+
+function makeStreamResponse(status, contentType, bodyText) {
+  const bytes = Buffer.from(bodyText, "utf8");
+  let read = false;
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: {
+      get(name) {
+        return String(name).toLowerCase() === "content-type" ? contentType : null;
+      },
+    },
+    text: async () => bodyText,
+    json: async () => JSON.parse(bodyText),
+    body: {
+      getReader() {
+        return {
+          async read() {
+            if (read) return { done: true, value: undefined };
+            read = true;
+            return { done: false, value: new Uint8Array(bytes) };
+          },
+        };
+      },
+    },
+  };
+}
+
+describe("@voidlink/bridge /admin synchronous /deploy error handling & Auto-Pair UX", () => {
+  it("returns HTTP 400 JSON with AUTO_PAIR_CREDENTIALS_REQUIRED when Auto-Pair has no saved token or credentials", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-autopair-400-"));
+    const wgtPath = makeSampleUnsignedWgtFile(tmpDir);
+    const bridge = createBridgeServer({
+      listenHost: "0.0.0.0",
+      listenPort: 47991,
+      upstreamTarget: "http://127.0.0.1:47990",
+      hostName: "GAMING-PC",
+      tokenFilePath: path.join(tmpDir, "missing-bridge-token.json"),
+      certStoreDir: path.join(tmpDir, "certs"),
+      wgtPath,
+    });
+
+    try {
+      const res = await invokeHttp(bridge.server, {
+        method: "POST",
+        url: ADMIN_DEPLOY_PATH,
+        remoteAddress: "127.0.0.1",
+        headers: { [ADMIN_CSRF_HEADER]: bridge.adminCsrfToken },
+        body: {
+          tvIp: "10.0.0.55",
+          lanIp: "10.0.0.40",
+          autoPair: true,
+        },
+      });
+      assert.equal(res.status, 400);
+      assert.equal(res.json.ok, false);
+      assert.equal(res.json.errorCode, "AUTO_PAIR_CREDENTIALS_REQUIRED");
+      assert.match(res.json.error, /Auto-Pair requires a saved host token/i);
+    } finally {
+      bridge.server.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("surfaces synchronous /deploy 4xx/5xx/JSON/network failures, re-enables button, hides progress bar, and highlights Vibepollo Username for missing Auto-Pair creds", async () => {
+    const sampleTv = {
+      ip: "10.0.0.55",
+      friendlyName: "Living Room QLED",
+      modelName: "QN65QN90B",
+      tizenVersion: "Tizen 7.0",
+      developerMode: "on",
+      sdbPortOpen: true,
+    };
+
+    let statusHasSavedToken = false;
+    let nextDeployResponse = null;
+    let deployCalls = 0;
+
+    const harness = createAdminUiHarness(async (url) => {
+      if (url === ADMIN_STATUS_PATH) {
+        return makeStreamResponse(
+          200,
+          "application/json",
+          JSON.stringify({
+            ok: true,
+            vibepollo: { reachable: true, port: 47990 },
+            wgt: { available: true, version: "1.0.0", byteLength: 512000 },
+            certificates: { ready: true, hasAuthor: true, knownDuids: ["DUID1"] },
+            hasSavedHostToken: statusHasSavedToken,
+            hostLanIps: [{ address: "10.0.0.40", name: "Ethernet" }],
+          })
+        );
+      }
+      if (url === ADMIN_TVS_SCAN_PATH) {
+        return makeStreamResponse(
+          200,
+          "application/json",
+          JSON.stringify({ ok: true, tvs: [sampleTv] })
+        );
+      }
+      if (url === ADMIN_DEPLOY_PATH) {
+        deployCalls += 1;
+        if (typeof nextDeployResponse === "function") {
+          return nextDeployResponse();
+        }
+        return nextDeployResponse;
+      }
+      return makeStreamResponse(404, "application/json", JSON.stringify({ ok: false, error: "Not found" }));
+    });
+
+    // Wait for initial refreshStatus() then scan TVs to render TV card
+    await harness.flush();
+    harness.byId.get("scan-tvs-btn").click();
+    await harness.flush();
+
+    const safeId = "10_0_0_55";
+    const deployBtn = harness.byId.get("deploy-btn-" + safeId);
+    const progBox = harness.byId.get("prog-" + safeId);
+    const progTrack = harness.byId.get("prog-track-" + safeId);
+    const progBar = harness.byId.get("prog-bar-" + safeId);
+    const progMsg = harness.byId.get("prog-msg-" + safeId);
+    const vpUser = harness.byId.get("vp-user");
+    const vpPass = harness.byId.get("vp-pass");
+    const vpToken = harness.byId.get("vp-token");
+    const credsBox = harness.byId.get("autopair-creds-box");
+
+    // 1. Proactive Auto-Pair check: Auto-Pair checked, no saved token, all credential inputs blank
+    deployBtn.click();
+    await harness.flush();
+    assert.equal(deployCalls, 0, "Should guide user immediately without freezing on blank Auto-Pair creds");
+    assert.equal(deployBtn.disabled, false);
+    assert.equal(progBox.classList.contains("hidden"), false);
+    assert.equal(progBox.classList.contains("is-error"), true);
+    assert.equal(progTrack.classList.contains("hidden"), true);
+    assert.match(progMsg.textContent, /Auto-Pair requires/i);
+    assert.equal(vpUser.classList.contains("field-highlight"), true);
+    assert.equal(credsBox.classList.contains("creds-box-highlight"), true);
+    assert.equal(harness.getFocused(), vpUser);
+
+    // Typing clears the highlight
+    vpUser.dispatchEvent("input");
+    assert.equal(vpUser.classList.contains("field-highlight"), false);
+    assert.equal(credsBox.classList.contains("creds-box-highlight"), false);
+
+    // 2. Synchronous HTTP 400 JSON error WITH ReadableStream res.body.getReader() (reproduces exact freeze bug)
+    statusHasSavedToken = true;
+    harness.byId.get("refresh-status-btn").click();
+    await harness.flush();
+
+    const deployBtn2 = harness.byId.get("deploy-btn-" + safeId);
+    const progBox2 = harness.byId.get("prog-" + safeId);
+    const progTrack2 = harness.byId.get("prog-track-" + safeId);
+    const progMsg2 = harness.byId.get("prog-msg-" + safeId);
+
+    const autoPairErr =
+      "Auto-Pair requires a saved host token (bridge-token.json), Vibepollo admin credentials, or a scoped API token.";
+    nextDeployResponse = makeStreamResponse(
+      400,
+      "application/json; charset=utf-8",
+      JSON.stringify({ ok: false, errorCode: "AUTO_PAIR_CREDENTIALS_REQUIRED", error: autoPairErr })
+    );
+    deployBtn2.click();
+    await harness.flush();
+
+    assert.equal(deployCalls, 1);
+    assert.equal(deployBtn2.disabled, false, "Button MUST be re-enabled on HTTP 400 JSON error");
+    assert.equal(progBox2.classList.contains("is-error"), true);
+    assert.equal(progTrack2.classList.contains("hidden"), true, "Progress track MUST be hidden on error");
+    assert.equal(progMsg2.textContent, autoPairErr);
+    assert.equal(vpUser.classList.contains("field-highlight"), true, "Vibepollo Username MUST be highlighted");
+    assert.equal(credsBox.classList.contains("hidden"), false, "Auto-Pair creds box MUST be shown");
+    assert.equal(harness.getFocused(), vpUser);
+
+    // 3. Synchronous HTTP 500 JSON error with ReadableStream body
+    nextDeployResponse = makeStreamResponse(
+      500,
+      "application/json",
+      JSON.stringify({ ok: false, error: "TV deployment failed." })
+    );
+    deployBtn2.click();
+    await harness.flush();
+    assert.equal(deployBtn2.disabled, false);
+    assert.equal(progBox2.classList.contains("is-error"), true);
+    assert.equal(progTrack2.classList.contains("hidden"), true);
+    assert.equal(progMsg2.textContent, "TV deployment failed.");
+
+    // 4. Synchronous HTTP 200 JSON `{ ok: false }` with empty error falls back to "Deploy failed"
+    nextDeployResponse = makeStreamResponse(200, "application/json", JSON.stringify({ ok: false }));
+    deployBtn2.click();
+    await harness.flush();
+    assert.equal(deployBtn2.disabled, false);
+    assert.equal(progBox2.classList.contains("is-error"), true);
+    assert.equal(progTrack2.classList.contains("hidden"), true);
+    assert.equal(progMsg2.textContent, "Deploy failed");
+
+    // 5. Network rejection (`fetch` throws)
+    nextDeployResponse = () => Promise.reject(new TypeError("Failed to fetch"));
+    deployBtn2.click();
+    await harness.flush();
+    assert.equal(deployBtn2.disabled, false);
+    assert.equal(progBox2.classList.contains("is-error"), true);
+    assert.equal(progTrack2.classList.contains("hidden"), true);
+    assert.equal(progMsg2.textContent, "Failed to fetch");
+
+    // 6. Valid SSE stream (`200 text/event-stream`) still progresses and completes cleanly
+    nextDeployResponse = makeStreamResponse(
+      200,
+      "text/event-stream; charset=utf-8",
+      'event: progress\ndata: {"phase":"uploading","percent":60,"message":"Uploading (60%)…"}\n\n' +
+        'event: progress\ndata: {"phase":"complete","percent":100,"message":"VoidLink installed on Samsung TV!"}\n\n'
+    );
+    vpUser.value = "";
+    vpPass.value = "";
+    vpToken.value = "";
+    deployBtn2.click();
+    await harness.flush();
+    // Note: refreshStatus() re-renders cards on complete, so check the card elements captured before re-render
+    assert.equal(deployBtn2.disabled, false);
+    assert.equal(progBox2.classList.contains("is-error"), false);
+    assert.equal(progTrack2.classList.contains("hidden"), false);
+    assert.equal(progMsg2.textContent, "VoidLink installed on Samsung TV!");
+    assert.equal(harness.byId.get("prog-bar-" + safeId) !== progBar, true);
   });
 });

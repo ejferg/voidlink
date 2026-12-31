@@ -1660,6 +1660,7 @@ export function createBridgeServer(options) {
       if (!resolvedToken) {
         sendAdminJson(clientRes, 400, {
           ok: false,
+          errorCode: "AUTO_PAIR_CREDENTIALS_REQUIRED",
           error:
             "Auto-Pair requires a saved host token (bridge-token.json), Vibepollo admin credentials, or a scoped API token.",
         });
