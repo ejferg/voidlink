@@ -1,0 +1,22 @@
+{
+  "name": "@voidlink/web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone VoidLink WebRTC browser / PWA client consuming @voidlink/client-ui (standalone or served via Bridge /play)",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@voidlink/client-ui": "workspace:*",
+    "@voidlink/core": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}
