@@ -1,6 +1,9 @@
 package com.voidlink.core.webrtc
 
 import android.content.Context
+import com.voidlink.core.audio.AudioChannelLayout
+import com.voidlink.core.audio.OpusSdpTuner
+import com.voidlink.core.audio.WebRtcAudioModuleFactory
 import com.voidlink.core.api.CreateWebRtcSessionRequest
 import com.voidlink.core.api.IceCandidateDto
 import com.voidlink.core.api.RemoteApp
@@ -97,11 +100,16 @@ class WebRtcSessionEngine(
         preferHdr10Hevc = preferHdr10Hevc,
     )
 
+    private val audioDeviceModule by lazy {
+        WebRtcAudioModuleFactory.create(appContext)
+    }
+
     private val peerConnectionFactory: PeerConnectionFactory by lazy {
         ensureWebRtcInitialized(appContext)
         val options = IceCandidateAnalyzer.createTailscaleAwareFactoryOptions()
         PeerConnectionFactory.builder()
             .setOptions(options)
+            .setAudioDeviceModule(audioDeviceModule)
             .setVideoEncoderFactory(SoftwareVideoEncoderFactory())
             .setVideoDecoderFactory(decoderFactory)
             .createPeerConnectionFactory()
@@ -309,9 +317,11 @@ class WebRtcSessionEngine(
 
             startRemoteIcePolling(gen, apiClient, sessionId, pc, pendingRemoteIce, remoteDescriptionSet)
 
+            val audioLayout = AudioChannelLayout.fromChannelCount(config.audioChannels)
             val rawOffer = pc.createOfferSuspend()
             var offerSdp = SdpMunger.enforceHevcMainTier(rawOffer.description)
             offerSdp = SdpMunger.applyVideoBitrateFloor(offerSdp, config.bitrateKbps, config.width)
+            offerSdp = OpusSdpTuner.tuneOpusFmtp(offerSdp, audioLayout)
             if (config.pacingMode == VideoPacingMode.SMOOTHNESS) {
                 offerSdp = SdpMunger.declinePlayoutDelay(offerSdp)
             }
@@ -325,6 +335,7 @@ class WebRtcSessionEngine(
                 SdpMunger.enforceHevcMainTier(answerResp.sdp.orEmpty())
             )
             answerSdp = SdpMunger.applyVideoBitrateFloor(answerSdp, config.bitrateKbps, config.width)
+            answerSdp = OpusSdpTuner.tuneOpusFmtp(answerSdp, audioLayout)
             pc.setRemoteDescriptionSuspend(SessionDescription(SessionDescription.Type.ANSWER, answerSdp))
             remoteDescriptionSet.set(true)
 
@@ -337,6 +348,10 @@ class WebRtcSessionEngine(
             _state.value = SessionLifecycleState.FAILED
             throw err
         }
+    }
+
+    fun setAudioMuted(muted: Boolean) {
+        audioDeviceModule.setSpeakerMute(muted)
     }
 
     /** Sends `{"type":"latency_resync"}` over the `"input"` DataChannel for 1-click Instant IDR. */
