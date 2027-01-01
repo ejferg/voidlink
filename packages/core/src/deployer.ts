@@ -20,6 +20,12 @@ export const SAMSUNG_TV_WGT_TMP_PATH =
   "/home/owner/share/tmp/sdk_tools/tmp/VoidLinkTizen.wgt" as const;
 export const SAMSUNG_TV_WGT_FALLBACK_TMP_PATH = "/tmp/VoidLinkTizen.wgt" as const;
 
+export const WEBOS_DEV_SSH_PORT = 9922 as const;
+export const WEBOS_KEY_SERVER_PORT = 9991 as const;
+export const WEBOS_DEFAULT_APP_ID = "com.voidlink.webos" as const;
+export const WEBOS_IPK_TMP_PATH =
+  "/media/developer/temp/com.voidlink.webos.ipk" as const;
+
 // ---------------------------------------------------------------------------
 // Schemas
 // ---------------------------------------------------------------------------
@@ -79,6 +85,42 @@ export interface SamsungTvDiagnosticInput {
   developerIp?: string;
   sdbPortOpen: boolean;
   hostLanIps?: readonly string[];
+}
+
+export interface DiscoveredWebOsTv {
+  ip: string;
+  friendlyName: string;
+  sshPortOpen: boolean;
+  keyServerOpen: boolean;
+  paired: boolean;
+  diagnostic?: string;
+}
+
+export type WebOsDeployPhase =
+  | "connecting"
+  | "fetching_key"
+  | "preparing_ipk"
+  | "uploading"
+  | "installing"
+  | "launching"
+  | "complete"
+  | "error";
+
+export interface WebOsDeployProgressEvent {
+  phase: WebOsDeployPhase;
+  /** Progress percentage (0..100). */
+  percent: number;
+  message: string;
+  tvIp?: string;
+  appId?: string;
+  errorCode?: string;
+}
+
+export interface WebOsTvDiagnosticInput {
+  ip: string;
+  sshPortOpen: boolean;
+  keyServerOpen: boolean;
+  paired: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -231,6 +273,28 @@ export function diagnoseSamsungTv(input: SamsungTvDiagnosticInput): string | und
     );
   }
 
+  return undefined;
+}
+
+/**
+ * Computes an actionable diagnostic message for an LG webOS TV / Smart Monitor
+ * when Developer Mode SSH (:9922) or Key Server (:9991) is unavailable.
+ */
+export function diagnoseWebOsTv(input: WebOsTvDiagnosticInput): string | undefined {
+  if (!input.sshPortOpen) {
+    return (
+      "LG Developer Mode SSH port 9922 is closed on " +
+      input.ip +
+      ". Open the Developer Mode app on your LG TV / Smart Monitor and turn Dev Mode Status ON."
+    );
+  }
+  if (!input.paired && !input.keyServerOpen) {
+    return (
+      "LG Key Server (port 9991) is not active on " +
+      input.ip +
+      ". Turn Key Server ON in the Developer Mode app so VoidLink Bridge can Auto-Pair with your 6-character passphrase."
+    );
+  }
   return undefined;
 }
 

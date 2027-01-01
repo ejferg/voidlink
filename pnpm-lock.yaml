@@ -207,6 +207,9 @@ importers:
 
   apps/tizen:
     dependencies:
+      '@voidlink/client-ui':
+        specifier: workspace:*
+        version: link:../../packages/client-ui
       '@voidlink/core':
         specifier: workspace:*
         version: link:../../packages/core

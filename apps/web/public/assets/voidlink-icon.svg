@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="512" height="512" role="img" aria-label="VoidLink">
+  <defs>
+    <linearGradient id="vl-blue" x1="80%" y1="12%" x2="18%" y2="74%">
+      <stop offset="0%" stop-color="#354be9"/>
+      <stop offset="48%" stop-color="#2542e0"/>
+      <stop offset="100%" stop-color="#106cee"/>
+    </linearGradient>
+    <linearGradient id="vl-teal" x1="82%" y1="26%" x2="18%" y2="88%">
+      <stop offset="0%" stop-color="#00ce9b"/>
+      <stop offset="52%" stop-color="#00c1a1"/>
+      <stop offset="100%" stop-color="#00b4a8"/>
+    </linearGradient>
+  </defs>
+  <path d="M 540.00 120.00 L 925.00 120.00 L 665.06 379.94 A 34.00 34.00 0 0 1 624.67 385.70 A 176.00 176.00 0 0 0 385.70 624.67 A 34.00 34.00 0 0 1 379.94 665.06 L 256.05 788.95 A 38.00 38.00 0 0 1 198.27 784.17 A 420.00 420.00 0 0 1 540.00 120.00 Z" fill="url(#vl-blue)"/>
+  <path d="M 540.00 120.00 L 925.00 120.00 L 665.06 379.94 A 34.00 34.00 0 0 1 624.67 385.70 A 176.00 176.00 0 0 0 385.70 624.67 A 34.00 34.00 0 0 1 379.94 665.06 L 256.05 788.95 A 38.00 38.00 0 0 1 198.27 784.17 A 420.00 420.00 0 0 1 540.00 120.00 Z" fill="url(#vl-teal)" transform="rotate(180 540 540)"/>
+</svg>

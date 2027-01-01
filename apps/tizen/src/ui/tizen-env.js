@@ -75,6 +75,7 @@ export function applyTizenModeClass() {
   const active = detectTizenMode();
   if (typeof document !== "undefined" && document.documentElement) {
     document.documentElement.classList.toggle("is-tizen", active);
+    document.documentElement.classList.toggle("is-tv", active);
   }
   return active;
 }

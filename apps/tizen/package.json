@@ -15,6 +15,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@voidlink/client-ui": "workspace:*",
     "@voidlink/core": "workspace:*"
   },
   "devDependencies": {

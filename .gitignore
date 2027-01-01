@@ -16,15 +16,21 @@ packages/*/dist/
 dist/
 .pnpm-debug.log*
 
-# Compiled Tizen packages, Windows binaries & signing artifacts (never commit Samsung certs!)
+# Compiled Tizen / webOS packages, Windows binaries & signing artifacts (never commit Samsung certs!)
 *.wgt
 *.wgt.sha256
+*.ipk
+*.ipk.sha256
 *.exe
 VoidLink-Bridge-Windows-*.zip
 apps/tizen/*.wgt
+apps/webos/*.ipk
 apps/bridge/assets/*.wgt
 apps/bridge/assets/*.wgt.sha256
 apps/bridge/assets/*.wgt.json
+apps/bridge/assets/*.ipk
+apps/bridge/assets/*.ipk.sha256
+apps/bridge/assets/*.ipk.json
 .buildResult/
 author-signature.xml
 signature1.xml

@@ -5,6 +5,11 @@ import { defineConfig, type Plugin, type ResolvedConfig } from "vite";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const coreSrcEntry = resolve(__dirname, "../../packages/core/src/index.ts");
+const clientUiSrcEntry = resolve(__dirname, "../../packages/client-ui/src/index.ts");
+const clientUiStylesEntry = resolve(
+  __dirname,
+  "../../packages/client-ui/src/voidlink-ui/styles.css"
+);
 
 /**
  * Ensures the Vite production output runs reliably from a Tizen .wgt file://
@@ -70,6 +75,8 @@ export default defineConfig({
   publicDir: "public",
   resolve: {
     alias: {
+      "@voidlink/client-ui/styles.css": clientUiStylesEntry,
+      "@voidlink/client-ui": clientUiSrcEntry,
       "@voidlink/core": coreSrcEntry,
     },
   },
