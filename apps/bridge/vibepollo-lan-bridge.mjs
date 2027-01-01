@@ -48,17 +48,27 @@ import {
   ADMIN_STATUS_PATH,
   ADMIN_TVS_PROBE_PATH,
   ADMIN_TVS_SCAN_PATH,
+  ADMIN_WEBOS_DEPLOY_PATH,
+  ADMIN_WEBOS_PAIR_PATH,
+  ADMIN_WEBOS_PROBE_PATH,
+  ADMIN_WEBOS_SCAN_PATH,
   ADMIN_WGT_APPLY_UPDATE_PATH,
   ADMIN_WGT_CHECK_UPDATE_PATH,
   applyLatestWgtUpdate,
   buildSamsungOAuthStartUrl,
   checkLatestWgtRelease,
   createCertStore,
+  createWebOsKeyStore,
+  deployIpkToWebOsTv,
   deployWgtToSamsungTv,
   discoverSamsungTvs,
+  discoverWebOsTvs,
   isPrivateOrLoopbackIpv4,
+  pairWebOsTv,
   probeSamsungTv,
+  probeWebOsTv,
   renderAdminDashboardPage,
+  resolveIpkInfo,
   resolveUnsignedWgtInfo,
 } from "./deployer/index.mjs";
 
@@ -72,6 +82,10 @@ export {
   ADMIN_STATUS_PATH,
   ADMIN_TVS_PROBE_PATH,
   ADMIN_TVS_SCAN_PATH,
+  ADMIN_WEBOS_DEPLOY_PATH,
+  ADMIN_WEBOS_PAIR_PATH,
+  ADMIN_WEBOS_PROBE_PATH,
+  ADMIN_WEBOS_SCAN_PATH,
   ADMIN_WGT_APPLY_UPDATE_PATH,
   ADMIN_WGT_CHECK_UPDATE_PATH,
 };
@@ -84,6 +98,7 @@ export const PAIR_START_PATH = "/vibepollo-bridge/pair/start";
 export const PAIR_POLL_PATH = "/vibepollo-bridge/pair/poll";
 export const PAIR_APPROVE_PATH = "/vibepollo-bridge/pair/approve";
 export const PAIR_PAGE_PATH = "/pair";
+export const WEB_PLAY_PATH = "/play";
 export const BRIDGE_PING_PATH = "/vibepollo-bridge/ping";
 
 export const PAIR_TTL_SECONDS = 300;
@@ -1075,6 +1090,13 @@ function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
  * @property {string} [certStoreDir]
  * @property {string} [wgtPath]
  * @property {string} [wgtCacheDir]
+ * @property {string} [ipkPath]
+ * @property {string} [ipkCacheDir]
+ * @property {string} [webosKeysDir]
+ * @property {string} [webClientDir]
+ * @property {(ip: string, port: number, timeoutMs: number) => Promise<boolean>} [webosProbePortFn]
+ * @property {(tvIp: string, opts?: any) => Promise<string>} [webosFetchKeyFn]
+ * @property {(opts: any) => Promise<{ code: number, stdout: string, stderr: string }>} [webosSshRunner]
  * @property {(opts?: any) => Promise<any[]>} [discoverTvsFn]
  * @property {(ip: string, opts?: any) => Promise<any>} [probeTvFn]
  * @property {(opts: { host: string, port: number }) => any} [sdbSocketFactory]
@@ -1169,9 +1191,12 @@ export function createBridgeServer(options) {
     process.env.BRIDGE_TOKEN_FILE ||
     path.join(runtimeDir, "bridge-token.json");
   const certStore = createCertStore({ storeDir: opts.certStoreDir });
+  const webosKeyStore = createWebOsKeyStore({ dir: opts.webosKeysDir });
   const adminCsrfToken = crypto.randomBytes(32).toString("base64url");
   /** @type {Array<{ tvIp: string, duid: string, deployedAt: string, autoPaired: boolean }>} */
   const deployedTvs = [];
+  /** @type {Array<{ tvIp: string, appId: string, deployedAt: string, autoPaired: boolean }>} */
+  const deployedWebOsTvs = [];
 
   const upstreamUrl = new URL(upstreamRaw);
   const isUpstreamHttps = upstreamUrl.protocol === "https:";
@@ -1326,6 +1351,11 @@ export function createBridgeServer(options) {
       overridePath: opts.wgtPath,
       cacheDir: opts.wgtCacheDir,
     });
+    const ipk = resolveIpkInfo({
+      runtimeDir,
+      overridePath: opts.ipkPath,
+      cacheDir: opts.ipkCacheDir,
+    });
     const certificates = certStore.getStatus();
     const hostLanIps = listLanIpv4s();
     const hasSavedHostToken = Boolean(loadSavedHostToken(tokenFilePath));
@@ -1345,9 +1375,20 @@ export function createBridgeServer(options) {
         source: wgt.source,
         ...(wgt.reason ? { reason: wgt.reason } : {}),
       },
+      ipk: {
+        available: ipk.available,
+        version: ipk.version,
+        appId: ipk.appId,
+        byteLength: ipk.byteLength,
+        sha256: ipk.sha256,
+        source: ipk.source,
+        ...(ipk.reason ? { reason: ipk.reason } : {}),
+      },
+      webosPairedIps: webosKeyStore.listPairedIps(),
       certificates,
       hasSavedHostToken,
       deployedTvs,
+      deployedWebOsTvs,
     });
   }
 
@@ -1747,6 +1788,279 @@ export function createBridgeServer(options) {
       else deployedTvs.push(record);
     } catch (_err) {
       // `deployWgtToSamsungTv` already emits the enriched `error` event (including `duid`/`nextDuids`) via `onProgress`.
+    } finally {
+      clientRes.end();
+    }
+  }
+
+  /**
+   * Scans local RFC1918 subnet(s) for LG webOS Developer Mode TVs/Monitors (:9922 / :9991).
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminWebOsScan(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body = {};
+    try {
+      body = await readJsonBody(clientReq, MAX_JSON_BODY_BYTES);
+    } catch (_err) {}
+    const tvs = await discoverWebOsTvs({
+      pairedIps: webosKeyStore.listPairedIps(),
+      subnets: Array.isArray(body.subnets) ? body.subnets : undefined,
+      probePortFn: opts.webosProbePortFn,
+    });
+    sendAdminJson(clientRes, 200, { ok: true, tvs });
+  }
+
+  /**
+   * Probes a single private LAN IP for LG webOS Developer Mode (:9922 / :9991).
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminWebOsProbe(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body;
+    try {
+      body = await readJsonBody(clientReq, MAX_JSON_BODY_BYTES);
+    } catch (err) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid JSON",
+      });
+      return;
+    }
+    const ip = typeof body.ip === "string" ? body.ip.trim() : "";
+    if (!isPrivateOrLoopbackIpv4(ip)) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: "Invalid ip: only RFC1918 LAN, Tailscale, or loopback IPs are allowed.",
+      });
+      return;
+    }
+    const tv = await probeWebOsTv(ip, {
+      paired: webosKeyStore.hasKey(ip),
+      probePortFn: opts.webosProbePortFn,
+    });
+    sendAdminJson(clientRes, 200, { ok: true, tv });
+  }
+
+  /**
+   * Pairs an LG webOS TV by fetching :9991/webos_rsa and decrypting with the Developer Mode passphrase.
+   * Never logs or returns key material or passphrases.
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminWebOsPair(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body;
+    try {
+      body = await readJsonBody(clientReq, MAX_JSON_BODY_BYTES);
+    } catch (err) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid JSON",
+      });
+      return;
+    }
+    const tvIp = typeof body.tvIp === "string" ? body.tvIp.trim() : "";
+    if (!isPrivateOrLoopbackIpv4(tvIp)) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: "Invalid tvIp: only RFC1918 LAN, Tailscale, or loopback IPs are allowed.",
+      });
+      return;
+    }
+    const passphrase = typeof body.passphrase === "string" ? body.passphrase.trim() : "";
+    if (!passphrase) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        errorCode: "WEBOS_PASSPHRASE_REQUIRED",
+        error: "Developer Mode Passphrase is required to pair an LG webOS TV.",
+      });
+      return;
+    }
+    try {
+      await pairWebOsTv({
+        tvIp,
+        passphrase,
+        keyStore: webosKeyStore,
+        keyServerPort: typeof body.keyServerPort === "number" ? body.keyServerPort : undefined,
+        fetchKeyFn: opts.webosFetchKeyFn,
+      });
+      sendAdminJson(clientRes, 200, { ok: true, tvIp, paired: true });
+    } catch (err) {
+      const anyErr = /** @type {Error & { code?: string }} */ (err);
+      sendAdminJson(clientRes, anyErr && anyErr.code === "INVALID_PASSPHRASE" ? 401 : 502, {
+        ok: false,
+        errorCode: (anyErr && anyErr.code) || "WEBOS_PAIR_FAILED",
+        error: anyErr && anyErr.message ? anyErr.message : "LG webOS Auto-Pair failed.",
+      });
+    }
+  }
+
+  /**
+   * Streams real-time SSE (`text/event-stream`) deploy progress for an LG webOS TV / Smart Monitor.
+   * Never logs passphrases, SSH keys, API tokens, or Vibepollo passwords.
+   * @param {http.IncomingMessage} clientReq
+   * @param {http.ServerResponse} clientRes
+   */
+  async function handleAdminWebOsDeploy(clientReq, clientRes) {
+    /** @type {Record<string, unknown>} */
+    let body;
+    try {
+      body = await readJsonBody(clientReq, MAX_JSON_BODY_BYTES);
+    } catch (err) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid JSON",
+      });
+      return;
+    }
+
+    const tvIp = typeof body.tvIp === "string" ? body.tvIp.trim() : "";
+    if (!isPrivateOrLoopbackIpv4(tvIp)) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: "Invalid tvIp: only RFC1918 LAN, Tailscale, or loopback IPs are allowed.",
+      });
+      return;
+    }
+
+    const ipkInfo = resolveIpkInfo({
+      runtimeDir,
+      overridePath: opts.ipkPath,
+      cacheDir: opts.ipkCacheDir,
+    });
+    if (!ipkInfo.available || !ipkInfo.path) {
+      sendAdminJson(clientRes, 400, {
+        ok: false,
+        error: ipkInfo.reason || "VoidLinkWebOS.ipk not found.",
+      });
+      return;
+    }
+
+    const autoPair = body.autoPair !== false;
+    const lanAddrs = listLanIpv4s();
+    const requestedLanIp = typeof body.lanIp === "string" ? body.lanIp.trim() : "";
+    const effectiveLanIp =
+      requestedLanIp && isPrivateOrLoopbackIpv4(requestedLanIp)
+        ? requestedLanIp
+        : lanAddrs.length > 0
+          ? lanAddrs[0].address
+          : "127.0.0.1";
+
+    /** @type {import("@voidlink/core").BootstrapHostPayload | null} */
+    let bootstrapHost = null;
+    if (autoPair) {
+      let resolvedToken = loadSavedHostToken(tokenFilePath);
+      const authMode = typeof body.authMode === "string" ? body.authMode.trim() : "";
+
+      if (authMode === "token" && typeof body.apiToken === "string" && body.apiToken.trim()) {
+        const candidate = body.apiToken.trim();
+        const check = await validateTokenAgainstVibepollo(candidate);
+        if (!check.ok) {
+          sendAdminJson(clientRes, 401, {
+            ok: false,
+            error: check.error || "Vibepollo rejected the supplied API token.",
+          });
+          return;
+        }
+        resolvedToken = candidate;
+      } else if (
+        authMode === "credentials" &&
+        typeof body.username === "string" &&
+        typeof body.password === "string"
+      ) {
+        const minted = await mintScopedTokenWithCredentials(
+          body.username.trim(),
+          body.password
+        );
+        if (!minted.ok || !minted.token) {
+          sendAdminJson(clientRes, minted.unreachable ? 502 : 401, {
+            ok: false,
+            error: minted.error || "Could not mint Vibepollo API token.",
+          });
+          return;
+        }
+        resolvedToken = minted.token;
+      } else if (!resolvedToken && typeof body.apiToken === "string" && body.apiToken.trim()) {
+        const candidate = body.apiToken.trim();
+        const check = await validateTokenAgainstVibepollo(candidate);
+        if (!check.ok) {
+          sendAdminJson(clientRes, 401, {
+            ok: false,
+            error: check.error || "Vibepollo rejected the supplied API token.",
+          });
+          return;
+        }
+        resolvedToken = candidate;
+      }
+
+      if (!resolvedToken) {
+        sendAdminJson(clientRes, 400, {
+          ok: false,
+          errorCode: "AUTO_PAIR_CREDENTIALS_REQUIRED",
+          error:
+            "Auto-Pair requires a saved host token (bridge-token.json), Vibepollo admin credentials, or a scoped API token.",
+        });
+        return;
+      }
+
+      const bridgeBaseUrl = `http://${effectiveLanIp}:${listenPort}`;
+      bootstrapHost = {
+        version: 1,
+        id: `vp:${bridgeBaseUrl.toLowerCase()}`,
+        name:
+          (typeof body.hostName === "string" && body.hostName.trim()) || hostName || "Vibepollo PC",
+        backend: "vibepollo_native",
+        baseUrl: bridgeBaseUrl,
+        apiToken: resolvedToken,
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    clientRes.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-store",
+      Connection: "keep-alive",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+    });
+
+    /** @param {unknown} ev */
+    const writeSse = (ev) => {
+      try {
+        clientRes.write(`event: progress\ndata: ${JSON.stringify(ev)}\n\n`);
+      } catch (_err) {}
+    };
+
+    try {
+      const ipkBuffer = fs.readFileSync(ipkInfo.path);
+      const result = await deployIpkToWebOsTv({
+        tvIp,
+        sshPort: typeof body.sshPort === "number" ? body.sshPort : undefined,
+        keyServerPort: typeof body.keyServerPort === "number" ? body.keyServerPort : undefined,
+        passphrase: typeof body.passphrase === "string" ? body.passphrase : undefined,
+        ipkBuffer,
+        bootstrapHost,
+        launchAfterInstall: body.launchAfterInstall !== false,
+        keyStore: webosKeyStore,
+        fetchKeyFn: opts.webosFetchKeyFn,
+        sshRunner: opts.webosSshRunner,
+        onProgress: (ev) => writeSse(ev),
+      });
+
+      const existingIdx = deployedWebOsTvs.findIndex((t) => t.tvIp === tvIp);
+      const record = {
+        tvIp,
+        appId: result.appId,
+        deployedAt: new Date().toISOString(),
+        autoPaired: result.injectedBootstrap,
+      };
+      if (existingIdx >= 0) deployedWebOsTvs[existingIdx] = record;
+      else deployedWebOsTvs.push(record);
+    } catch (_err) {
+      // `deployIpkToWebOsTv` already emitted the structured error event via `onProgress`.
     } finally {
       clientRes.end();
     }
@@ -2307,6 +2621,38 @@ export function createBridgeServer(options) {
         });
         return;
       }
+      if (reqPath === ADMIN_WEBOS_SCAN_PATH && clientReq.method === "POST") {
+        handleAdminWebOsScan(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "LG webOS LAN scan failed." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_WEBOS_PROBE_PATH && clientReq.method === "POST") {
+        handleAdminWebOsProbe(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "LG webOS TV probe failed." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_WEBOS_PAIR_PATH && clientReq.method === "POST") {
+        handleAdminWebOsPair(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "LG webOS Auto-Pair failed." });
+          }
+        });
+        return;
+      }
+      if (reqPath === ADMIN_WEBOS_DEPLOY_PATH && clientReq.method === "POST") {
+        handleAdminWebOsDeploy(clientReq, clientRes).catch(() => {
+          if (!clientRes.headersSent) {
+            sendAdminJson(clientRes, 500, { ok: false, error: "LG webOS deployment failed." });
+          }
+        });
+        return;
+      }
 
       sendAdminJson(clientRes, 404, { ok: false, error: "Admin endpoint not found." });
       return;
@@ -2396,6 +2742,114 @@ export function createBridgeServer(options) {
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none';",
       });
       clientRes.end(html);
+      return;
+    }
+
+    // Optional standalone VoidLink Web client static route (`GET /play` & `/play/*`)
+    // Strictly inherits the Bridge RFC1918 / Tailscale / loopback IP allowlist above.
+    const rawPlayPath = String(clientReq.url || "/").split("?")[0];
+    if (
+      (rawPlayPath === WEB_PLAY_PATH || rawPlayPath.startsWith(`${WEB_PLAY_PATH}/`)) &&
+      (clientReq.method === "GET" || clientReq.method === "HEAD")
+    ) {
+      if (rawPlayPath === WEB_PLAY_PATH) {
+        clientRes.writeHead(302, {
+          Location: `${WEB_PLAY_PATH}/`,
+          "Cache-Control": "no-store",
+        });
+        clientRes.end();
+        return;
+      }
+
+      const webCandidates = [
+        ...(typeof opts.webClientDir === "string" && opts.webClientDir.trim()
+          ? [path.resolve(opts.webClientDir.trim())]
+          : []),
+        ...(typeof process.env.VOIDLINK_WEB_DIR === "string" && process.env.VOIDLINK_WEB_DIR.trim()
+          ? [path.resolve(process.env.VOIDLINK_WEB_DIR.trim())]
+          : []),
+        path.join(runtimeDir, "play"),
+        path.resolve(runtimeDir, "..", "web", "dist"),
+      ];
+      const webRoot = webCandidates.find((dir) => {
+        try {
+          return fs.existsSync(path.join(dir, "index.html"));
+        } catch (_err) {
+          return false;
+        }
+      });
+
+      if (!webRoot) {
+        sendJson(clientRes, 404, {
+          ok: false,
+          error: "VoidLink Web client bundle not found. Run `pnpm build:web` to build @voidlink/web.",
+        });
+        return;
+      }
+
+      let rawSubpath = rawPlayPath.slice(WEB_PLAY_PATH.length + 1);
+      try {
+        rawSubpath = decodeURIComponent(rawSubpath);
+      } catch (_err) {
+        sendJson(clientRes, 400, { ok: false, error: "Malformed URL path." });
+        return;
+      }
+      if (rawSubpath.includes("\0") || rawSubpath.includes("\\")) {
+        sendJson(clientRes, 403, { ok: false, error: "Forbidden path." });
+        return;
+      }
+
+      const relTarget = rawSubpath.replace(/^\/+/, "") || "index.html";
+      const resolvedRoot = path.resolve(webRoot);
+      const resolvedFile = path.resolve(resolvedRoot, relTarget);
+      if (
+        resolvedFile !== resolvedRoot &&
+        !resolvedFile.startsWith(resolvedRoot + path.sep)
+      ) {
+        sendJson(clientRes, 403, { ok: false, error: "Forbidden path traversal." });
+        return;
+      }
+
+      let targetFile = resolvedFile;
+      try {
+        if (!fs.existsSync(targetFile) || !fs.statSync(targetFile).isFile()) {
+          sendJson(clientRes, 404, { ok: false, error: "Asset not found." });
+          return;
+        }
+      } catch (_err) {
+        sendJson(clientRes, 404, { ok: false, error: "Asset not found." });
+        return;
+      }
+
+      const ext = path.extname(targetFile).toLowerCase();
+      /** @type {Record<string, string>} */
+      const mimeTypes = {
+        ".html": "text/html; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8",
+        ".mjs": "application/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".ico": "image/x-icon",
+        ".json": "application/json; charset=utf-8",
+        ".webmanifest": "application/manifest+json; charset=utf-8",
+      };
+      const contentType = mimeTypes[ext] || "application/octet-stream";
+      const cacheControl =
+        ext === ".html" ? "no-cache, no-store" : "public, max-age=3600";
+
+      const fileData = fs.readFileSync(targetFile);
+      clientRes.writeHead(200, {
+        "Content-Type": contentType,
+        "Content-Length": String(fileData.length),
+        "Cache-Control": cacheControl,
+        "X-Content-Type-Options": "nosniff",
+      });
+      if (clientReq.method === "HEAD") {
+        clientRes.end();
+      } else {
+        clientRes.end(fileData);
+      }
       return;
     }
 

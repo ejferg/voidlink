@@ -16,6 +16,10 @@ export const ADMIN_CERTS_IMPORT_PATH = "/vibepollo-bridge/admin/certs/import";
 export const ADMIN_DEPLOY_PATH = "/vibepollo-bridge/admin/deploy";
 export const ADMIN_WGT_CHECK_UPDATE_PATH = "/vibepollo-bridge/admin/wgt/check-update";
 export const ADMIN_WGT_APPLY_UPDATE_PATH = "/vibepollo-bridge/admin/wgt/apply-update";
+export const ADMIN_WEBOS_SCAN_PATH = "/vibepollo-bridge/admin/webos/scan";
+export const ADMIN_WEBOS_PROBE_PATH = "/vibepollo-bridge/admin/webos/probe";
+export const ADMIN_WEBOS_PAIR_PATH = "/vibepollo-bridge/admin/webos/pair";
+export const ADMIN_WEBOS_DEPLOY_PATH = "/vibepollo-bridge/admin/webos/deploy";
 export const ADMIN_CSRF_HEADER = "x-voidlink-csrf";
 
 /** @param {string} str */
@@ -410,6 +414,10 @@ export function renderAdminDashboardPage(options) {
           </div>
           <div id="wgt-update-notice" class="notice"></div>
           <div class="stat-row">
+            <span class="stat-label">VoidLinkWebOS.ipk Payload</span>
+            <span id="ipk-pill" class="pill"><span class="dot"></span>Checking&hellip;</span>
+          </div>
+          <div class="stat-row">
             <span class="stat-label">Samsung Certificates</span>
             <span id="cert-pill" class="pill"><span class="dot"></span>Checking&hellip;</span>
           </div>
@@ -565,6 +573,29 @@ export function renderAdminDashboardPage(options) {
         <div id="tv-notice" class="notice" style="margin-top: 12px;"></div>
         <div id="tv-list" class="tv-list"></div>
       </section>
+
+      <!-- 4. LG webOS TVs & Smart Monitors Card -->
+      <section class="card" aria-labelledby="webos-tvs-heading">
+        <div class="card-head">
+          <div>
+            <h2 id="webos-tvs-heading">LG webOS TVs &amp; Smart Monitors</h2>
+            <p class="card-sub">Scan LAN or add an LG webOS 6&ndash;26 TV / Smart Monitor by IP to Auto-Pair Developer Mode and deploy <code>.ipk</code> in one click</p>
+          </div>
+          <div class="row">
+            <button id="scan-webos-btn" class="btn btn-primary" type="button">Scan LAN (LG webOS)</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="grow">
+            <input id="manual-webos-ip" type="text" placeholder="Add LG webOS TV manually by IP (e.g. 10.0.0.72)" />
+          </div>
+          <button id="probe-webos-btn" class="btn" type="button">Add LG TV by IP</button>
+        </div>
+
+        <div id="webos-notice" class="notice" style="margin-top: 12px;"></div>
+        <div id="webos-list" class="tv-list"></div>
+      </section>
     </div>
   </main>
 
@@ -574,12 +605,14 @@ export function renderAdminDashboardPage(options) {
       var state = {
         status: null,
         tvs: [],
+        webosTvs: [],
         selectedLanIp: "",
       };
 
       var els = {
         vibepolloPill: document.getElementById("vibepollo-pill"),
         wgtPill: document.getElementById("wgt-pill"),
+        ipkPill: document.getElementById("ipk-pill"),
         checkWgtBtn: document.getElementById("check-wgt-update-btn"),
         applyWgtBtn: document.getElementById("apply-wgt-update-btn"),
         wgtUpdateNotice: document.getElementById("wgt-update-notice"),
@@ -599,6 +632,11 @@ export function renderAdminDashboardPage(options) {
         scanBtn: document.getElementById("scan-tvs-btn"),
         probeBtn: document.getElementById("probe-tv-btn"),
         manualIp: document.getElementById("manual-tv-ip"),
+        webosNotice: document.getElementById("webos-notice"),
+        webosList: document.getElementById("webos-list"),
+        scanWebOsBtn: document.getElementById("scan-webos-btn"),
+        probeWebOsBtn: document.getElementById("probe-webos-btn"),
+        manualWebOsIp: document.getElementById("manual-webos-ip"),
         oauthDuids: document.getElementById("oauth-duids"),
       };
 
@@ -640,6 +678,15 @@ export function renderAdminDashboardPage(options) {
           setPill(els.wgtPill, "ok", "v" + data.wgt.version + " (" + kb + " KB)");
         } else {
           setPill(els.wgtPill, "err", "Missing VoidLinkTizen.wgt");
+        }
+
+        if (els.ipkPill) {
+          if (data.ipk && data.ipk.available) {
+            var ipkKb = Math.round((data.ipk.byteLength || 0) / 1024);
+            setPill(els.ipkPill, "ok", "v" + data.ipk.version + " (" + ipkKb + " KB)");
+          } else {
+            setPill(els.ipkPill, "warn", "Not Built (pnpm build:ipk)");
+          }
         }
 
         var c = data.certificates || {};
@@ -697,6 +744,7 @@ export function renderAdminDashboardPage(options) {
         }
         state.selectedLanIp = els.lanIpSelect.value || "127.0.0.1";
         renderTvs();
+        renderWebOsTvs();
       }
 
       function refreshStatus() {
@@ -1121,6 +1169,7 @@ export function renderAdminDashboardPage(options) {
       els.lanIpSelect.addEventListener("change", function () {
         state.selectedLanIp = els.lanIpSelect.value;
         renderTvs();
+        renderWebOsTvs();
       });
 
       document.getElementById("refresh-status-btn").addEventListener("click", refreshStatus);
@@ -1243,6 +1292,305 @@ export function renderAdminDashboardPage(options) {
             els.probeBtn.disabled = false;
           });
       });
+
+      function upsertWebOsTvInList(tv) {
+        var idx = state.webosTvs.findIndex(function (t) { return t.ip === tv.ip; });
+        if (idx >= 0) state.webosTvs[idx] = tv;
+        else state.webosTvs.push(tv);
+        renderWebOsTvs();
+      }
+
+      function renderWebOsTvs() {
+        if (!els.webosList) return;
+        els.webosList.innerHTML = "";
+        if (state.webosTvs.length === 0) {
+          els.webosList.innerHTML = '<div class="muted">Click <strong>Scan LAN (LG webOS)</strong> to discover LG Developer Mode TVs/Monitors, or enter an LG TV IP above.</div>';
+          return;
+        }
+        var pcIp = state.selectedLanIp || "<PC_LAN_IP>";
+        state.webosTvs.forEach(function (tv) {
+          var card = document.createElement("div");
+          card.className = "tv-card";
+          var ready = Boolean(tv.sshPortOpen && (tv.paired || tv.keyServerOpen));
+          var badgeHtml = tv.paired && tv.sshPortOpen
+            ? '<span class="pill ok"><span class="dot"></span>Paired &amp; Ready</span>'
+            : ready
+              ? '<span class="pill ok"><span class="dot"></span>Key Server Ready</span>'
+              : '<span class="pill warn"><span class="dot"></span>Action Needed</span>';
+
+          var guideHtml = "";
+          if (!ready) {
+            guideHtml =
+              '<div class="guide-box"><strong>' + escapeHtmlStr(tv.diagnostic || "LG Developer Mode setup needed") + '</strong>' +
+              '<ol>' +
+              '<li>Open the <strong>Developer Mode</strong> app on your LG TV / Smart Monitor</li>' +
+              '<li>Turn <strong>Dev Mode Status ON</strong> and <strong>Key Server ON</strong></li>' +
+              '<li>Enter the 6-character <strong>Passphrase</strong> shown on screen below</li>' +
+              '</ol></div>';
+          }
+
+          var safeId = tv.ip.replace(/[^0-9a-zA-Z]/g, "_");
+          var passPlaceholder = tv.paired
+            ? "Already paired (optional — re-enter to rotate key)"
+            : "6-character Developer Mode Passphrase";
+
+          card.innerHTML =
+            '<div class="row" style="justify-content:space-between;align-items:flex-start;">' +
+              '<div>' +
+                '<p class="tv-title">' + escapeHtmlStr(tv.friendlyName || ("LG webOS TV (" + tv.ip + ")")) + '</p>' +
+                '<p class="tv-meta">' + escapeHtmlStr(tv.ip) + ' &middot; SSH :9922 ' + (tv.sshPortOpen ? 'Open' : 'Closed') + ' &middot; Key Server :9991 ' + (tv.keyServerOpen ? 'Open' : 'Closed') + '</p>' +
+              '</div>' +
+              badgeHtml +
+            '</div>' +
+            guideHtml +
+            '<div class="field" style="margin-bottom:4px;">' +
+              '<label for="webos-pass-' + safeId + '">LG Developer Mode Passphrase</label>' +
+              '<input type="password" id="webos-pass-' + safeId + '" placeholder="' + escapeHtmlStr(passPlaceholder) + '" autocomplete="off" />' +
+            '</div>' +
+            '<label class="toggle-row">' +
+              '<span>Auto-Pair this PC (<code>http://' + escapeHtmlStr(pcIp) + ':${port}</code>)</span>' +
+              '<input type="checkbox" id="webos-autopair-' + safeId + '" checked />' +
+            '</label>' +
+            '<label class="toggle-row">' +
+              '<span>Launch VoidLink after install</span>' +
+              '<input type="checkbox" id="webos-launch-' + safeId + '" checked />' +
+            '</label>' +
+            '<div class="row">' +
+              '<button type="button" class="btn btn-primary grow" id="webos-deploy-btn-' + safeId + '"' + (tv.sshPortOpen ? '' : ' disabled') + '>' + (tv.paired ? 'Install / Update VoidLink (.ipk)' : 'Auto-Pair &amp; Install VoidLink (.ipk)') + '</button>' +
+            '</div>' +
+            '<div id="webos-prog-' + safeId + '" class="progress-wrap hidden">' +
+              '<div id="webos-prog-track-' + safeId + '" class="progress-bar-track"><div id="webos-prog-bar-' + safeId + '" class="progress-bar-fill"></div></div>' +
+              '<div id="webos-prog-msg-' + safeId + '" class="progress-msg" role="alert">Starting&hellip;</div>' +
+            '</div>';
+
+          els.webosList.appendChild(card);
+
+          var deployBtn = document.getElementById("webos-deploy-btn-" + safeId);
+          deployBtn.addEventListener("click", function () {
+            startWebOsDeploy(tv, safeId);
+          });
+        });
+      }
+
+      function startWebOsDeploy(tv, safeId) {
+        var passEl = document.getElementById("webos-pass-" + safeId);
+        var autoPairEl = document.getElementById("webos-autopair-" + safeId);
+        var launchEl = document.getElementById("webos-launch-" + safeId);
+        var deployBtn = document.getElementById("webos-deploy-btn-" + safeId);
+        var progBox = document.getElementById("webos-prog-" + safeId);
+        var progTrack = document.getElementById("webos-prog-track-" + safeId);
+        var progBar = document.getElementById("webos-prog-bar-" + safeId);
+        var progMsg = document.getElementById("webos-prog-msg-" + safeId);
+
+        var passphrase = passEl ? passEl.value.trim() : "";
+        if (!tv.paired && !passphrase) {
+          showDeployCardError(
+            progBox,
+            progTrack,
+            progBar,
+            progMsg,
+            deployBtn,
+            "Enter the 6-character LG Developer Mode Passphrase to Auto-Pair this TV.",
+            "WEBOS_PASSPHRASE_REQUIRED"
+          );
+          if (passEl) passEl.focus();
+          return;
+        }
+
+        var body = {
+          tvIp: tv.ip,
+          lanIp: els.lanIpSelect.value || state.selectedLanIp,
+          passphrase: passphrase,
+          autoPair: Boolean(autoPairEl && autoPairEl.checked),
+          launchAfterInstall: Boolean(launchEl && launchEl.checked),
+        };
+
+        var needsHostCreds = Boolean(body.autoPair && state.status && !state.status.hasSavedHostToken);
+        var pastedToken = els.vpToken ? els.vpToken.value.trim() : "";
+        var enteredUser = els.vpUser ? els.vpUser.value.trim() : "";
+        var enteredPass = els.vpPass ? els.vpPass.value : "";
+
+        if (body.autoPair && !(state.status && state.status.hasSavedHostToken)) {
+          if (pastedToken) {
+            body.authMode = "token";
+            body.apiToken = pastedToken;
+          } else if (enteredUser && enteredPass) {
+            body.authMode = "credentials";
+            body.username = enteredUser;
+            body.password = enteredPass;
+          } else if (needsHostCreds) {
+            showDeployCardError(
+              progBox,
+              progTrack,
+              progBar,
+              progMsg,
+              deployBtn,
+              "Auto-Pair requires a saved host token (bridge-token.json), Vibepollo admin credentials, or a scoped API token. Enter credentials under Host & Bridge Status or uncheck Auto-Pair.",
+              "AUTO_PAIR_CREDENTIALS_REQUIRED"
+            );
+            return;
+          }
+        }
+
+        clearAutoPairCredentialHighlight();
+        deployBtn.disabled = true;
+        progBox.classList.remove("hidden");
+        progBox.classList.remove("is-error");
+        if (progTrack) progTrack.classList.remove("hidden");
+        progBar.className = "progress-bar-fill";
+        progBar.style.width = "6%";
+        progMsg.textContent = "Starting LG webOS deploy to " + tv.ip + "…";
+
+        fetch(${JSON.stringify(ADMIN_WEBOS_DEPLOY_PATH)}, {
+          method: "POST",
+          headers: adminHeaders({ "Content-Type": "application/json", "Accept": "text/event-stream" }),
+          body: JSON.stringify(body),
+        })
+          .then(function (res) {
+            var contentType = (res.headers && typeof res.headers.get === "function" && res.headers.get("content-type")) || "";
+            var isEventStream = contentType.toLowerCase().indexOf("text/event-stream") !== -1;
+
+            if (!res.ok || !isEventStream) {
+              return res.text().then(function (rawText) {
+                var payload = null;
+                try { payload = rawText ? JSON.parse(rawText) : null; } catch (_e) {}
+                var errMsg = payload ? (payload.error || "LG webOS deploy failed") : ((rawText && rawText.trim()) || "LG webOS deploy failed");
+                var err = new Error(errMsg);
+                if (payload && payload.errorCode) err.errorCode = payload.errorCode;
+                throw err;
+              });
+            }
+
+            var sawTerminalEvent = false;
+            function processBlock(blk) {
+              var lines = blk.split("\\n");
+              var dataLine = lines.find(function (l) { return l.indexOf("data:") === 0; });
+              if (!dataLine) return;
+              try {
+                var ev = JSON.parse(dataLine.slice(5).trim());
+                if (ev && (ev.phase === "complete" || ev.phase === "error")) sawTerminalEvent = true;
+                progMsg.textContent = ev.message || ev.phase;
+                if (typeof ev.percent === "number") {
+                  progBar.style.width = Math.max(5, Math.min(100, ev.percent)) + "%";
+                }
+                if (ev.phase === "complete") {
+                  progBox.classList.remove("is-error");
+                  if (progTrack) progTrack.classList.remove("hidden");
+                  progBar.className = "progress-bar-fill ok";
+                  progBar.style.width = "100%";
+                  deployBtn.disabled = false;
+                  if (passEl) passEl.value = "";
+                  tv.paired = true;
+                  refreshStatus();
+                } else if (ev.phase === "error") {
+                  showDeployCardError(progBox, progTrack, progBar, progMsg, deployBtn, ev.message || "Deploy failed", ev.errorCode || "");
+                }
+              } catch (_e) {}
+            }
+
+            if (!res.body || !res.body.getReader) {
+              return res.text().then(function (fullText) {
+                fullText.split("\\n\\n").forEach(processBlock);
+                if (!sawTerminalEvent) throw new Error("LG webOS deploy stream ended unexpectedly.");
+              });
+            }
+
+            var reader = res.body.getReader();
+            var decoder = new TextDecoder();
+            var buf = "";
+            function pump() {
+              return reader.read().then(function (chunk) {
+                if (chunk.done) {
+                  if (buf.trim()) buf.split("\\n\\n").forEach(processBlock);
+                  if (!sawTerminalEvent) throw new Error("LG webOS deploy stream ended unexpectedly.");
+                  return;
+                }
+                buf += decoder.decode(chunk.value, { stream: true });
+                var blocks = buf.split("\\n\\n");
+                buf = blocks.pop() || "";
+                blocks.forEach(processBlock);
+                return pump();
+              });
+            }
+            return pump();
+          })
+          .catch(function (err) {
+            showDeployCardError(
+              progBox,
+              progTrack,
+              progBar,
+              progMsg,
+              deployBtn,
+              (err && err.message) ? String(err.message) : "LG webOS deploy failed",
+              (err && err.errorCode) ? String(err.errorCode) : ""
+            );
+          });
+      }
+
+      if (els.scanWebOsBtn) {
+        els.scanWebOsBtn.addEventListener("click", function () {
+          els.scanWebOsBtn.disabled = true;
+          els.scanWebOsBtn.textContent = "Scanning LAN…";
+          showNotice(els.webosNotice, "warn", "Scanning local subnet for LG webOS Developer Mode (:9922 & :9991)…");
+          fetch(${JSON.stringify(ADMIN_WEBOS_SCAN_PATH)}, {
+            method: "POST",
+            headers: adminHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({}),
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d && d.ok) {
+                state.webosTvs = Array.isArray(d.tvs) ? d.tvs : [];
+                renderWebOsTvs();
+                showNotice(
+                  els.webosNotice,
+                  state.webosTvs.length > 0 ? "ok" : "warn",
+                  state.webosTvs.length > 0
+                    ? "Found " + state.webosTvs.length + " LG webOS TV" + (state.webosTvs.length === 1 ? "" : "s") + "."
+                    : "No LG webOS Developer Mode TVs found on local /24. Turn Developer Mode ON or add by IP above."
+                );
+              } else {
+                showNotice(els.webosNotice, "err", (d && d.error) || "LG webOS scan failed.");
+              }
+            })
+            .catch(function (err) {
+              showNotice(els.webosNotice, "err", String((err && err.message) || err));
+            })
+            .finally(function () {
+              els.scanWebOsBtn.disabled = false;
+              els.scanWebOsBtn.textContent = "Scan LAN (LG webOS)";
+            });
+        });
+      }
+
+      if (els.probeWebOsBtn) {
+        els.probeWebOsBtn.addEventListener("click", function () {
+          var ip = els.manualWebOsIp ? els.manualWebOsIp.value.trim() : "";
+          if (!ip) return;
+          els.probeWebOsBtn.disabled = true;
+          showNotice(els.webosNotice, "warn", "Probing LG webOS Developer Mode at " + ip + "…");
+          fetch(${JSON.stringify(ADMIN_WEBOS_PROBE_PATH)}, {
+            method: "POST",
+            headers: adminHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ ip: ip }),
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d && d.ok && d.tv) {
+                upsertWebOsTvInList(d.tv);
+                showNotice(els.webosNotice, "ok", "Added " + (d.tv.friendlyName || d.tv.ip) + ".");
+              } else {
+                showNotice(els.webosNotice, "err", (d && d.error) || "Could not probe " + ip + ".");
+              }
+            })
+            .catch(function (err) {
+              showNotice(els.webosNotice, "err", String((err && err.message) || err));
+            })
+            .finally(function () {
+              els.probeWebOsBtn.disabled = false;
+            });
+        });
+      }
 
       if (els.vpUser) els.vpUser.addEventListener("input", clearAutoPairCredentialHighlight);
       if (els.vpPass) els.vpPass.addEventListener("input", clearAutoPairCredentialHighlight);

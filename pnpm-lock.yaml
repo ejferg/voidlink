@@ -207,6 +207,9 @@ importers:
 
   apps/tizen:
     dependencies:
+      '@voidlink/client-ui':
+        specifier: workspace:*
+        version: link:../../packages/client-ui
       '@voidlink/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -214,6 +217,38 @@ importers:
       vite:
         specifier: ^6.3.5
         version: 6.4.6(@types/node@22.20.8)
+
+  apps/web:
+    dependencies:
+      '@voidlink/client-ui':
+        specifier: workspace:*
+        version: link:../../packages/client-ui
+      '@voidlink/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+    devDependencies:
+      vite:
+        specifier: ^6.3.5
+        version: 6.4.6(@types/node@22.20.8)
+
+  apps/webos:
+    dependencies:
+      '@voidlink/client-ui':
+        specifier: workspace:*
+        version: link:../../packages/client-ui
+      '@voidlink/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+    devDependencies:
+      vite:
+        specifier: ^6.3.5
+        version: 6.4.6(@types/node@22.20.8)
+
+  packages/client-ui:
+    dependencies:
+      '@voidlink/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/core: {}
 
