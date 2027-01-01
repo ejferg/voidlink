@@ -1,0 +1,6 @@
+# Baseline Profile hot-path rules compiled by AGP into assets/dexopt/baseline.prof
+# Improves cold-start and active streaming frame-pacing on Shield TV & Google TV devices.
+HSPLcom/voidlink/tv/MainActivity;->**(**)**
+HSPLcom/voidlink/uitv/**->**(**)**
+HSPLcom/voidlink/core/**->**(**)**
+HSPLorg/webrtc/**->**(**)**
