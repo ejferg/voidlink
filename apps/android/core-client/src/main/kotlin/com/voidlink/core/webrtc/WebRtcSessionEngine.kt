@@ -125,6 +125,13 @@ class WebRtcSessionEngine(
     private val _activeIcePair = MutableStateFlow(ActiveIcePairInfo())
     val activeIcePair: StateFlow<ActiveIcePairInfo> = _activeIcePair.asStateFlow()
 
+    private val _telemetry = MutableStateFlow(StreamTelemetrySnapshot())
+    val telemetry: StateFlow<StreamTelemetrySnapshot> = _telemetry.asStateFlow()
+
+    private val telemetryAggregator = StreamTelemetryAggregator()
+    private val telemetryEnabled = AtomicBoolean(false)
+    private var telemetryJob: Job? = null
+
     private val generation = AtomicLong(0L)
     private val localCandidatesQueue = ConcurrentLinkedQueue<IceCandidateDto>()
     private val remoteCandidateCursor = AtomicInteger(0)
@@ -343,10 +350,24 @@ class WebRtcSessionEngine(
                 val queued = pendingRemoteIce.poll() ?: break
                 pc.addIceCandidate(queued)
             }
+            if (telemetryEnabled.get()) {
+                ensureTelemetryLoopRunning(gen)
+            }
         } catch (err: Exception) {
             teardownInternal(deleteRemote = true)
             _state.value = SessionLifecycleState.FAILED
             throw err
+        }
+    }
+
+    /** Enables or disables 1 Hz `RTCStatsReport` sampling (zero polling overhead while HUD is hidden). */
+    fun setTelemetrySamplingEnabled(enabled: Boolean) {
+        telemetryEnabled.set(enabled)
+        if (enabled) {
+            ensureTelemetryLoopRunning(generation.get())
+        } else {
+            telemetryJob?.cancel()
+            telemetryJob = null
         }
     }
 
@@ -383,6 +404,7 @@ class WebRtcSessionEngine(
         generation.incrementAndGet()
         iceFlushJob?.cancel()
         icePollJob?.cancel()
+        telemetryJob?.cancel()
         runCatching { inputChannel?.close() }
         runCatching { peerConnection?.close() }
         runCatching { peerConnection?.dispose() }
@@ -398,8 +420,12 @@ class WebRtcSessionEngine(
         activeSessionId = null
         iceFlushJob?.cancel()
         icePollJob?.cancel()
+        telemetryJob?.cancel()
         iceFlushJob = null
         icePollJob = null
+        telemetryJob = null
+        telemetryAggregator.reset()
+        _telemetry.value = StreamTelemetrySnapshot()
         localCandidatesQueue.clear()
         remoteCandidateCursor.set(0)
         instantIdrController.reset()
@@ -412,6 +438,33 @@ class WebRtcSessionEngine(
 
         if (deleteRemote && api != null && !sessionId.isNullOrBlank()) {
             api.deleteSessionQuietly(sessionId)
+        }
+    }
+
+    private fun ensureTelemetryLoopRunning(gen: Long) {
+        if (telemetryJob?.isActive == true) return
+        telemetryJob = scope.launch {
+            while (isActive && telemetryEnabled.get() && gen == generation.get()) {
+                val pc = peerConnection
+                if (pc != null) {
+                    val snapshot = runCatching {
+                        suspendCancellableCoroutine<StreamTelemetrySnapshot> { cont ->
+                            pc.getStats { report ->
+                                val snap = telemetryAggregator.ingest(
+                                    report = report,
+                                    decoder = decoderFactory.telemetry.value,
+                                    fallbackIcePair = _activeIcePair.value,
+                                )
+                                if (cont.isActive) cont.resume(snap)
+                            }
+                        }
+                    }.getOrNull()
+                    if (snapshot != null && gen == generation.get()) {
+                        _telemetry.value = snapshot
+                    }
+                }
+                delay(1_000L)
+            }
         }
     }
 

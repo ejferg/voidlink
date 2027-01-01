@@ -10,6 +10,7 @@ import com.voidlink.uitv.media.VoidLinkCoverImageLoader
 import com.voidlink.uitv.overlay.PcToolboxOverlay
 import com.voidlink.uitv.overlay.QuickSettingsDrawerOverlay
 import com.voidlink.uitv.overlay.RadialMenuOverlay
+import com.voidlink.uitv.overlay.TelemetryHudOverlay
 import com.voidlink.uitv.settings.VoidLinkSettingsScreen
 import com.voidlink.uitv.state.StreamOverlay
 import com.voidlink.uitv.state.TvScreen
@@ -61,8 +62,12 @@ fun VoidLinkTvAppShell(
                         HardwareVideoSurfaceHost(surfaceProvider = surfaceProvider)
                     }
 
-                    if (state.telemetryHudEnabled && hudOverlayContent != null) {
-                        hudOverlayContent()
+                    if (state.telemetryHudEnabled) {
+                        if (hudOverlayContent != null) {
+                            hudOverlayContent()
+                        } else {
+                            TelemetryHudOverlay(snapshot = state.telemetry)
+                        }
                     }
 
                     // Strict unmount guard: zero overlay Composables remain mounted during gameplay.

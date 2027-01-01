@@ -11,6 +11,7 @@ import com.voidlink.core.network.HostWatchdogStatus
 import com.voidlink.core.network.VpnTransportState
 import com.voidlink.core.security.CertRotationPrompt
 import com.voidlink.core.webrtc.HostStreamPreferences
+import com.voidlink.core.webrtc.StreamTelemetrySnapshot
 import com.voidlink.uitv.theme.VoidLinkIcon
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -102,6 +103,7 @@ data class VoidLinkTvUiState(
     val preferences: HostStreamPreferences = HostStreamPreferences(hostId = "default"),
     val stickMouseEnabled: Boolean = false,
     val telemetryHudEnabled: Boolean = false,
+    val telemetry: StreamTelemetrySnapshot = StreamTelemetrySnapshot(),
     val audioMuted: Boolean = false,
     val connectedControllerLabel: String = "Standard / Xbox",
     val stickDeadzonePct: Int = 5,

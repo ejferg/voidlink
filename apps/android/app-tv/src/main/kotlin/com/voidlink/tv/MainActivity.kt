@@ -92,7 +92,9 @@ class MainActivity : ComponentActivity() {
                 uiState.update { it.copy(stickMouseEnabled = enabled) }
             },
             onToggleTelemetryHud = {
-                uiState.update { it.copy(telemetryHudEnabled = !it.telemetryHudEnabled) }
+                val nextEnabled = !uiState.value.telemetryHudEnabled
+                sessionEngine.setTelemetrySamplingEnabled(nextEnabled)
+                uiState.update { it.copy(telemetryHudEnabled = nextEnabled) }
             },
             onToggleAudioMute = {
                 val nextMuted = !uiState.value.audioMuted
@@ -147,6 +149,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             tofuManager.pendingRotation.collect { prompt ->
                 uiState.update { it.copy(pendingCertRotation = prompt) }
+            }
+        }
+        lifecycleScope.launch {
+            sessionEngine.telemetry.collect { snap ->
+                uiState.update { it.copy(telemetry = snap) }
             }
         }
         lifecycleScope.launch {
