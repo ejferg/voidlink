@@ -51,8 +51,12 @@ enum class SessionLifecycleState {
 data class ActiveIcePairInfo(
     val localCandidate: String = "",
     val remoteCandidate: String = "",
+    val localIp: String = "",
+    val remoteIp: String = "",
+    val classification: IcePathClassification = IcePathClassification.OTHER,
     val isTailscaleDirect: Boolean = false,
     val isRelay: Boolean = false,
+    val summaryLabel: String = "",
 )
 
 /**
@@ -95,16 +99,15 @@ class WebRtcSessionEngine(
 
     private val peerConnectionFactory: PeerConnectionFactory by lazy {
         ensureWebRtcInitialized(appContext)
-        val options = PeerConnectionFactory.Options().apply {
-            // Never ignore VPN/TUN interfaces so Tailscale 100.64.0.0/10 UDP candidates gather directly.
-            networkIgnoreMask = WebRtcDefaults.NETWORK_IGNORE_MASK_NONE
-        }
+        val options = IceCandidateAnalyzer.createTailscaleAwareFactoryOptions()
         PeerConnectionFactory.builder()
             .setOptions(options)
             .setVideoEncoderFactory(SoftwareVideoEncoderFactory())
             .setVideoDecoderFactory(decoderFactory)
             .createPeerConnectionFactory()
     }
+
+    private val instantIdrController = InstantIdrController()
 
     private val _state = MutableStateFlow(SessionLifecycleState.IDLE)
     val state: StateFlow<SessionLifecycleState> = _state.asStateFlow()
@@ -139,9 +142,27 @@ class WebRtcSessionEngine(
     suspend fun startSession(
         apiClient: VibepolloApiClient,
         app: RemoteApp,
+        resolvedProfile: ResolvedStreamProfile,
+        resume: Boolean = app.running,
+        clientUuid: String? = null,
+        onStatusMessage: ((String) -> Unit)? = null,
+    ) = startSession(
+        apiClient = apiClient,
+        app = app,
+        config = resolvedProfile.streamConfig,
+        resume = resume,
+        clientUuid = clientUuid,
+        videoMaxFrameAgeMsOverride = resolvedProfile.videoMaxFrameAgeMs,
+        onStatusMessage = onStatusMessage,
+    )
+
+    suspend fun startSession(
+        apiClient: VibepolloApiClient,
+        app: RemoteApp,
         config: StreamConfig,
         resume: Boolean = app.running,
         clientUuid: String? = null,
+        videoMaxFrameAgeMsOverride: Int? = null,
         onStatusMessage: ((String) -> Unit)? = null,
     ) {
         val gen = generation.incrementAndGet()
@@ -151,7 +172,7 @@ class WebRtcSessionEngine(
         _state.value = SessionLifecycleState.CREATING_SESSION
         onStatusMessage?.invoke(if (resume) "Resuming ${app.title}…" else "Creating WebRTC session…")
 
-        val maxFrameAgeMs = when (config.pacingMode) {
+        val maxFrameAgeMs = videoMaxFrameAgeMsOverride ?: when (config.pacingMode) {
             VideoPacingMode.BALANCED -> 30
             else -> (1000 / config.fps.coerceAtLeast(30)).coerceIn(5, 33)
         }
@@ -195,14 +216,7 @@ class WebRtcSessionEngine(
                 }
             }
 
-            val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
-                sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-                bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
-                rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
-                enableCpuOveruseDetection = false
-                suspendBelowMinBitrate = false
-                audioJitterBufferFastAccelerate = true
-            }
+            val rtcConfig = IceCandidateAnalyzer.createRtcConfiguration(iceServers)
 
             val pendingRemoteIce = ConcurrentLinkedQueue<IceCandidate>()
             val remoteDescriptionSet = AtomicBoolean(false)
@@ -253,16 +267,9 @@ class WebRtcSessionEngine(
 
                 override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) {
                     if (gen != generation.get()) return
-                    val localSdp = event.local?.sdp.orEmpty()
-                    val remoteSdp = event.remote?.sdp.orEmpty()
-                    val isRelay = localSdp.contains(" typ relay") || remoteSdp.contains(" typ relay")
-                    val isTailscale = !isRelay &&
-                        (localSdp.contains(" 100.") || remoteSdp.contains(" 100."))
-                    _activeIcePair.value = ActiveIcePairInfo(
-                        localCandidate = localSdp,
-                        remoteCandidate = remoteSdp,
-                        isTailscaleDirect = isTailscale,
-                        isRelay = isRelay,
+                    _activeIcePair.value = IceCandidateAnalyzer.classifyPair(
+                        localSdp = event.local?.sdp,
+                        remoteSdp = event.remote?.sdp,
                     )
                 }
             }
@@ -333,7 +340,8 @@ class WebRtcSessionEngine(
     }
 
     /** Sends `{"type":"latency_resync"}` over the `"input"` DataChannel for 1-click Instant IDR. */
-    fun requestInstantIdr(): Boolean = sendInputText("""{"type":"latency_resync"}""")
+    fun requestInstantIdr(): InstantIdrResult =
+        instantIdrController.trigger { payload -> sendInputText(payload) }
 
     fun sendInputText(jsonPayload: String): Boolean {
         val dc = inputChannel ?: return false
@@ -379,6 +387,7 @@ class WebRtcSessionEngine(
         icePollJob = null
         localCandidatesQueue.clear()
         remoteCandidateCursor.set(0)
+        instantIdrController.reset()
 
         runCatching { inputChannel?.close() }
         inputChannel = null
