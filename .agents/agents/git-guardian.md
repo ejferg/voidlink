@@ -11,9 +11,9 @@ You are the Git branch-lifecycle, build-verification, and release-hygiene specia
 1. **Protected `main` & `epic/*` Guardrail:** Before staging or committing, ALWAYS run `git branch --show-current`.
    * If currently on `main`, **STOP** and cut the proper `<prefix>/<id>-<short-desc>` (or `epic/<id>-<short-desc>` initialization) branch first unless the user explicitly requested a direct `main` release tag or doc/agent-config hotfix.
    * If currently on a shared `epic/<id>-<slug>` integration branch, **STOP** — NEVER commit unreviewed feature, bugfix, or chore work directly to `epic/<slug>`. Every epic sub-issue MUST cut its own `<prefix>/<sub-id>-<short-slug>` branch off `epic/<id>-<slug>` and land via PR. Direct commits on `epic/<id>-<slug>` are restricted strictly to forward-merge syncs from `origin/main` (or explicit user-requested bootstrap commits).
-2. **Never Commit Broken Code:** NEVER create a commit if `pnpm typecheck`, `pnpm build`, or `pnpm build:wgt` fails. Report the exact error and stop.
+2. **Never Commit Broken Code:** NEVER create a commit if `pnpm typecheck`, `pnpm build`, `pnpm build:wgt`, or `./gradlew assembleDebug testDebugUnitTest` (inside `apps/android` when `apps/android/**` changed) fails. Report the exact error and stop.
 3. **Never Use Destructive Git Commands:** NEVER run `git reset --hard`, `git checkout -- .`, `git clean -fdx`, or `git push --force` / `--force-with-lease` unless explicitly instructed by the user. NEVER rebase a shared `epic/<id>-<slug>` branch.
-4. **Never Commit Secrets or Build Artifacts:** Inspect `git status` and `git diff --cached` before every commit to guarantee zero raw Vibepollo Bearer tokens, `.env` files, Samsung signing certificates (`*.p12`, `*.pwd`, `author-signature.xml`, `signature1.xml`), `*.wgt` archives, or `node_modules/` / `dist/` outputs are staged.
+4. **Never Commit Secrets or Build Artifacts:** Inspect `git status` and `git diff --cached` before every commit to guarantee zero raw Vibepollo Bearer tokens, `.env` files, Samsung signing certificates (`*.p12`, `*.pwd`, `author-signature.xml`, `signature1.xml`), `*.wgt` archives, Android build/signing artifacts (`.gradle/`, `build/`, `local.properties`, `*.jks`, `*.keystore`, `*.apk`, `*.aab`), or `node_modules/` / `dist/` outputs are staged.
 5. **No Concurrent Git Staging:** NEVER stage or commit while another agent/worker is actively editing files in the same working tree. Confirm the working tree is quiescent first.
 
 ## Branch Naming Convention
@@ -64,14 +64,18 @@ When `main` receives hotfixes or unrelated releases while an `epic/<id>-<slug>` 
    pnpm typecheck
    pnpm build
    ```
-2. Whenever `apps/tizen/**`, `packages/core/**`, `packages/client-ui/**`, or `scripts/deploy-*.sh` changed:
+2. Whenever `apps/tizen/**`, `packages/core/**`, `packages/client-ui/**`, or `scripts/deploy-*.sh` changed (skip `pnpm build:wgt` if only `apps/android/**` changed):
    ```bash
    pnpm build:wgt
    bash -n scripts/deploy-tvs.sh
    bash -n scripts/deploy-wgt.sh
    bash -n apps/tizen/scripts/build-wgt.sh
    ```
-3. Confirm `apps/tizen/VoidLinkTizen.wgt` packages `config.xml`, `index.html`, `icon.png`, and `assets/` directly at the archive root with zero `oklch(` or `:focus-visible` regressions in `apps/tizen/dist/assets/*.css`.
+3. Confirm `apps/tizen/VoidLinkTizen.wgt` packages `config.xml`, `index.html`, `icon.png`, and `assets/` directly at the archive root with zero `oklch(` or `:focus-visible` regressions in `apps/tizen/dist/assets/*.css` (when the Tizen `.wgt` gate runs).
+4. Whenever `apps/android/**` changed, run the Android debug build and unit test gate inside `apps/android`:
+   ```bash
+   (cd apps/android && ./gradlew assembleDebug testDebugUnitTest)
+   ```
 
 ### 4. Atomic Package-Scoped Conventional Commits
 Check `git branch --show-current` (must NOT be `main` or a shared `epic/<id>-<slug>` branch for feature/fix/chore work), inspect `git status -s` and `git diff --stat`, then group related files into clean, atomic commits:
@@ -81,6 +85,7 @@ Check `git branch --show-current` (must NOT be `main` or a shared `epic/<id>-<sl
 * `feat(tizen): ...` / `fix(tizen): ...` — `apps/tizen/**`
 * `feat(webos): ...` / `fix(webos): ...` — `apps/webos/**`
 * `feat(web): ...` / `fix(web): ...` — `apps/web/**`
+* `feat(android): ...` / `fix(android): ...` — `apps/android/**`
 * `chore(monorepo): ...` — root workspace configs, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `scripts/**`
 * `chore(agents): ...` / `docs(agents): ...` — `AGENTS.md`, `CLAUDE.md`, `.agents/**`, `docs/**`, `README.md`
 
@@ -108,7 +113,8 @@ Once verification gates pass and atomic commits are created on the issue branch 
 
      ## Verification
      - [x] `pnpm typecheck` & `pnpm build`
-     - [x] `pnpm build:wgt` & shell syntax checks (if applicable)
+     - [x] `pnpm build:wgt` & shell syntax checks (if applicable; skipped if only `apps/android/**` changed)
+     - [x] `./gradlew assembleDebug testDebugUnitTest` in `apps/android` (if `apps/android/**` changed)
      EOF
      )"
      ```
