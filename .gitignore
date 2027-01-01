@@ -31,6 +31,10 @@ signature1.xml
 *.p12
 *.pwd
 
+# Compiled WebOS packages
+*.ipk
+apps/webos/*.ipk
+
 # Local environment files & optional host pairing token
 .env
 .env.local
