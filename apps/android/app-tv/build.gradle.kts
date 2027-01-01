@@ -26,10 +26,25 @@ android {
         }
     }
 
+    signingConfigs {
+        // Optional env-driven release signing for physical fleet soak builds.
+        // Never commit *.jks, *.keystore, or keystore passwords into git.
+        val ksPath = System.getenv("VOIDLINK_ANDROID_KEYSTORE")?.trim().orEmpty()
+        if (ksPath.isNotEmpty() && file(ksPath).exists()) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("VOIDLINK_ANDROID_KEYSTORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("VOIDLINK_ANDROID_KEY_ALIAS").orEmpty()
+                keyPassword = System.getenv("VOIDLINK_ANDROID_KEY_PASSWORD").orEmpty()
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
