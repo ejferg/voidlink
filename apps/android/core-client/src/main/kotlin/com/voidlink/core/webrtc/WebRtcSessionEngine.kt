@@ -1,0 +1,506 @@
+package com.voidlink.core.webrtc
+
+import android.content.Context
+import com.voidlink.core.api.CreateWebRtcSessionRequest
+import com.voidlink.core.api.IceCandidateDto
+import com.voidlink.core.api.RemoteApp
+import com.voidlink.core.api.VibepolloApiClient
+import com.voidlink.core.model.StreamConfig
+import com.voidlink.core.model.VideoPacingMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.webrtc.CandidatePairChangeEvent
+import org.webrtc.DataChannel
+import org.webrtc.IceCandidate
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStream
+import org.webrtc.MediaStreamTrack
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpReceiver
+import org.webrtc.RtpTransceiver
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import org.webrtc.SoftwareVideoEncoderFactory
+import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+enum class SessionLifecycleState {
+    IDLE,
+    CREATING_SESSION,
+    NEGOTIATING_WEBRTC,
+    STREAMING,
+    DISCONNECTED,
+    FAILED,
+}
+
+data class ActiveIcePairInfo(
+    val localCandidate: String = "",
+    val remoteCandidate: String = "",
+    val isTailscaleDirect: Boolean = false,
+    val isRelay: Boolean = false,
+)
+
+/**
+ * Native WebRTC PeerConnection engine for VoidLink (`:core-client`).
+ *
+ * - Configures `PeerConnectionFactory.Options.networkIgnoreMask = 0` so Tailscale `tun0`
+ *   (`100.64.0.0/10`) UDP host candidates pair directly without DERP relay fallback.
+ * - Uses [ZeroCopyVideoDecoderFactory] bound directly to `SurfaceView.holder.surface`
+ *   (zero `SurfaceTextureHelper` / `EglRenderer` 8-bit shader path).
+ * - Creates the `"input"` DataChannel (`ordered = true`, `maxRetransmits = 0`) for gamepad,
+ *   mouse, keyboard, and `latency_resync` (Instant IDR) signaling.
+ */
+class WebRtcSessionEngine(
+    context: Context,
+    val surfaceProvider: HardwareVideoSurfaceProvider,
+    private val preferHdr10Hevc: Boolean = true,
+) {
+    companion object {
+        private val webrtcInitialized = AtomicBoolean(false)
+        private const val ICE_FLUSH_DELAY_MS: Long = 60L
+        private const val ICE_POLL_INTERVAL_MS: Long = 250L
+
+        private fun ensureWebRtcInitialized(appContext: Context) {
+            if (webrtcInitialized.compareAndSet(false, true)) {
+                val initOpts = PeerConnectionFactory.InitializationOptions.builder(appContext)
+                    .setEnableInternalTracer(false)
+                    .createInitializationOptions()
+                PeerConnectionFactory.initialize(initOpts)
+            }
+        }
+    }
+
+    private val appContext: Context = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val decoderFactory = ZeroCopyVideoDecoderFactory(
+        surfaceProvider = surfaceProvider,
+        preferHdr10Hevc = preferHdr10Hevc,
+    )
+
+    private val peerConnectionFactory: PeerConnectionFactory by lazy {
+        ensureWebRtcInitialized(appContext)
+        val options = PeerConnectionFactory.Options().apply {
+            // Never ignore VPN/TUN interfaces so Tailscale 100.64.0.0/10 UDP candidates gather directly.
+            networkIgnoreMask = WebRtcDefaults.NETWORK_IGNORE_MASK_NONE
+        }
+        PeerConnectionFactory.builder()
+            .setOptions(options)
+            .setVideoEncoderFactory(SoftwareVideoEncoderFactory())
+            .setVideoDecoderFactory(decoderFactory)
+            .createPeerConnectionFactory()
+    }
+
+    private val _state = MutableStateFlow(SessionLifecycleState.IDLE)
+    val state: StateFlow<SessionLifecycleState> = _state.asStateFlow()
+
+    val decoderTelemetry: StateFlow<HardwareDecoderTelemetry> = decoderFactory.telemetry
+
+    private val _activeIcePair = MutableStateFlow(ActiveIcePairInfo())
+    val activeIcePair: StateFlow<ActiveIcePairInfo> = _activeIcePair.asStateFlow()
+
+    private val generation = AtomicLong(0L)
+    private val localCandidatesQueue = ConcurrentLinkedQueue<IceCandidateDto>()
+    private val remoteCandidateCursor = AtomicInteger(0)
+
+    @Volatile
+    private var activeApiClient: VibepolloApiClient? = null
+
+    @Volatile
+    private var activeSessionId: String? = null
+
+    @Volatile
+    private var peerConnection: PeerConnection? = null
+
+    @Volatile
+    private var inputChannel: DataChannel? = null
+
+    private var iceFlushJob: Job? = null
+    private var icePollJob: Job? = null
+
+    var onDataChannelTextMessage: ((String) -> Unit)? = null
+    var onDataChannelOpen: (() -> Unit)? = null
+
+    suspend fun startSession(
+        apiClient: VibepolloApiClient,
+        app: RemoteApp,
+        config: StreamConfig,
+        resume: Boolean = app.running,
+        clientUuid: String? = null,
+        onStatusMessage: ((String) -> Unit)? = null,
+    ) {
+        val gen = generation.incrementAndGet()
+        teardownInternal(deleteRemote = true)
+
+        activeApiClient = apiClient
+        _state.value = SessionLifecycleState.CREATING_SESSION
+        onStatusMessage?.invoke(if (resume) "Resuming ${app.title}…" else "Creating WebRTC session…")
+
+        val maxFrameAgeMs = when (config.pacingMode) {
+            VideoPacingMode.BALANCED -> 30
+            else -> (1000 / config.fps.coerceAtLeast(30)).coerceIn(5, 33)
+        }
+
+        val created = apiClient.createSession(
+            request = CreateWebRtcSessionRequest(
+                appId = app.id.toIntOrNull() ?: 0,
+                resume = resume,
+                width = config.width,
+                height = config.height,
+                fps = config.fps,
+                codec = config.codec.wireName,
+                bitrateKbps = config.bitrateKbps,
+                hdr = config.hdr,
+                audioChannels = config.audioChannels,
+                hostAudio = config.playAudioOnPc,
+                videoPacingMode = config.pacingMode.wireName,
+                videoMaxFrameAgeMs = maxFrameAgeMs,
+                clientUuid = clientUuid,
+            ),
+            onStatus = onStatusMessage,
+        )
+
+        val sessionId = created.session?.id
+            ?: throw IllegalStateException("Vibepollo returned an empty session ID.")
+        if (gen != generation.get()) {
+            apiClient.deleteSessionQuietly(sessionId)
+            return
+        }
+        activeSessionId = sessionId
+        _state.value = SessionLifecycleState.NEGOTIATING_WEBRTC
+        onStatusMessage?.invoke("Negotiating WebRTC HDR10 stream…")
+
+        try {
+            val iceServers = created.iceServers.flatMap { dto ->
+                dto.urls.map { url ->
+                    PeerConnection.IceServer.builder(url).apply {
+                        if (!dto.username.isNullOrBlank()) setUsername(dto.username)
+                        if (!dto.credential.isNullOrBlank()) setPassword(dto.credential)
+                    }.createIceServer()
+                }
+            }
+
+            val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
+                sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+                bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+                rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+                enableCpuOveruseDetection = false
+                suspendBelowMinBitrate = false
+                audioJitterBufferFastAccelerate = true
+            }
+
+            val pendingRemoteIce = ConcurrentLinkedQueue<IceCandidate>()
+            val remoteDescriptionSet = AtomicBoolean(false)
+
+            val observer = object : PeerConnection.Observer {
+                override fun onSignalingChange(newState: PeerConnection.SignalingState?) = Unit
+
+                override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {
+                    if (gen != generation.get()) return
+                    when (newState) {
+                        PeerConnection.IceConnectionState.CONNECTED,
+                        PeerConnection.IceConnectionState.COMPLETED,
+                        -> _state.value = SessionLifecycleState.STREAMING
+
+                        PeerConnection.IceConnectionState.FAILED ->
+                            _state.value = SessionLifecycleState.FAILED
+
+                        PeerConnection.IceConnectionState.DISCONNECTED,
+                        PeerConnection.IceConnectionState.CLOSED,
+                        -> _state.value = SessionLifecycleState.DISCONNECTED
+
+                        else -> Unit
+                    }
+                }
+
+                override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
+                override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) = Unit
+
+                override fun onIceCandidate(candidate: IceCandidate) {
+                    if (gen != generation.get()) return
+                    localCandidatesQueue.add(
+                        IceCandidateDto(
+                            candidate = candidate.sdp,
+                            sdpMid = candidate.sdpMid ?: "",
+                            sdpMLineIndex = candidate.sdpMLineIndex,
+                        )
+                    )
+                    scheduleLocalIceFlush(gen, apiClient, sessionId)
+                }
+
+                override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
+                override fun onAddStream(stream: MediaStream?) = Unit
+                override fun onRemoveStream(stream: MediaStream?) = Unit
+                override fun onDataChannel(channel: DataChannel?) = Unit
+                override fun onRenegotiationNeeded() = Unit
+                override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) = Unit
+                override fun onTrack(transceiver: RtpTransceiver?) = Unit
+
+                override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) {
+                    if (gen != generation.get()) return
+                    val localSdp = event.local?.sdp.orEmpty()
+                    val remoteSdp = event.remote?.sdp.orEmpty()
+                    val isRelay = localSdp.contains(" typ relay") || remoteSdp.contains(" typ relay")
+                    val isTailscale = !isRelay &&
+                        (localSdp.contains(" 100.") || remoteSdp.contains(" 100."))
+                    _activeIcePair.value = ActiveIcePairInfo(
+                        localCandidate = localSdp,
+                        remoteCandidate = remoteSdp,
+                        isTailscaleDirect = isTailscale,
+                        isRelay = isRelay,
+                    )
+                }
+            }
+
+            val pc = peerConnectionFactory.createPeerConnection(rtcConfig, observer)
+                ?: throw IllegalStateException("Failed to create WebRTC PeerConnection.")
+            peerConnection = pc
+
+            val recvOnly = RtpTransceiver.RtpTransceiverInit(
+                RtpTransceiver.RtpTransceiverDirection.RECV_ONLY
+            )
+            pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvOnly)
+            pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvOnly)
+
+            val dcInit = DataChannel.Init().apply {
+                ordered = true
+                maxRetransmits = 0
+            }
+            val dc = pc.createDataChannel(WebRtcDefaults.VIBEPOLLO_INPUT_CHANNEL, dcInit)
+            inputChannel = dc
+            dc.registerObserver(object : DataChannel.Observer {
+                override fun onBufferedAmountChange(previousAmount: Long) = Unit
+
+                override fun onStateChange() {
+                    if (gen == generation.get() && dc.state() == DataChannel.State.OPEN) {
+                        onDataChannelOpen?.invoke()
+                    }
+                }
+
+                override fun onMessage(buffer: DataChannel.Buffer) {
+                    if (gen != generation.get() || buffer.binary) return
+                    val bytes = ByteArray(buffer.data.remaining())
+                    buffer.data.get(bytes)
+                    onDataChannelTextMessage?.invoke(String(bytes, Charsets.UTF_8))
+                }
+            })
+
+            startRemoteIcePolling(gen, apiClient, sessionId, pc, pendingRemoteIce, remoteDescriptionSet)
+
+            val rawOffer = pc.createOfferSuspend()
+            var offerSdp = SdpMunger.enforceHevcMainTier(rawOffer.description)
+            offerSdp = SdpMunger.applyVideoBitrateFloor(offerSdp, config.bitrateKbps, config.width)
+            if (config.pacingMode == VideoPacingMode.SMOOTHNESS) {
+                offerSdp = SdpMunger.declinePlayoutDelay(offerSdp)
+            }
+            val mungedOffer = SessionDescription(rawOffer.type, offerSdp)
+            pc.setLocalDescriptionSuspend(mungedOffer)
+
+            val answerResp = apiClient.sendOfferAndWaitForAnswer(sessionId, offerSdp)
+            if (gen != generation.get()) return
+
+            var answerSdp = SdpMunger.separateAudioSync(
+                SdpMunger.enforceHevcMainTier(answerResp.sdp.orEmpty())
+            )
+            answerSdp = SdpMunger.applyVideoBitrateFloor(answerSdp, config.bitrateKbps, config.width)
+            pc.setRemoteDescriptionSuspend(SessionDescription(SessionDescription.Type.ANSWER, answerSdp))
+            remoteDescriptionSet.set(true)
+
+            while (true) {
+                val queued = pendingRemoteIce.poll() ?: break
+                pc.addIceCandidate(queued)
+            }
+        } catch (err: Exception) {
+            teardownInternal(deleteRemote = true)
+            _state.value = SessionLifecycleState.FAILED
+            throw err
+        }
+    }
+
+    /** Sends `{"type":"latency_resync"}` over the `"input"` DataChannel for 1-click Instant IDR. */
+    fun requestInstantIdr(): Boolean = sendInputText("""{"type":"latency_resync"}""")
+
+    fun sendInputText(jsonPayload: String): Boolean {
+        val dc = inputChannel ?: return false
+        if (dc.state() != DataChannel.State.OPEN) return false
+        val bytes = jsonPayload.toByteArray(Charsets.UTF_8)
+        return dc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
+    }
+
+    fun sendInputBinary(bytes: ByteArray): Boolean {
+        val dc = inputChannel ?: return false
+        if (dc.state() != DataChannel.State.OPEN) return false
+        return dc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), true))
+    }
+
+    fun activePeerConnection(): PeerConnection? = peerConnection
+
+    suspend fun stopSession(deleteRemote: Boolean = true) {
+        generation.incrementAndGet()
+        teardownInternal(deleteRemote = deleteRemote)
+        _state.value = SessionLifecycleState.IDLE
+    }
+
+    fun dispose() {
+        generation.incrementAndGet()
+        iceFlushJob?.cancel()
+        icePollJob?.cancel()
+        runCatching { inputChannel?.close() }
+        runCatching { peerConnection?.close() }
+        runCatching { peerConnection?.dispose() }
+        inputChannel = null
+        peerConnection = null
+        activeSessionId = null
+        activeApiClient = null
+    }
+
+    private suspend fun teardownInternal(deleteRemote: Boolean) {
+        val api = activeApiClient
+        val sessionId = activeSessionId
+        activeSessionId = null
+        iceFlushJob?.cancel()
+        icePollJob?.cancel()
+        iceFlushJob = null
+        icePollJob = null
+        localCandidatesQueue.clear()
+        remoteCandidateCursor.set(0)
+
+        runCatching { inputChannel?.close() }
+        inputChannel = null
+        runCatching { peerConnection?.close() }
+        runCatching { peerConnection?.dispose() }
+        peerConnection = null
+
+        if (deleteRemote && api != null && !sessionId.isNullOrBlank()) {
+            api.deleteSessionQuietly(sessionId)
+        }
+    }
+
+    private fun scheduleLocalIceFlush(
+        gen: Long,
+        apiClient: VibepolloApiClient,
+        sessionId: String,
+    ) {
+        if (iceFlushJob?.isActive == true) return
+        iceFlushJob = scope.launch {
+            delay(ICE_FLUSH_DELAY_MS)
+            if (gen != generation.get()) return@launch
+            val batch = ArrayList<IceCandidateDto>()
+            while (true) {
+                val next = localCandidatesQueue.poll() ?: break
+                batch.add(next)
+            }
+            if (batch.isNotEmpty()) {
+                runCatching { apiClient.postIceCandidates(sessionId, batch) }
+            }
+        }
+    }
+
+    private fun startRemoteIcePolling(
+        gen: Long,
+        apiClient: VibepolloApiClient,
+        sessionId: String,
+        pc: PeerConnection,
+        pendingRemoteIce: ConcurrentLinkedQueue<IceCandidate>,
+        remoteDescriptionSet: AtomicBoolean,
+    ) {
+        icePollJob?.cancel()
+        icePollJob = scope.launch {
+            while (isActive && gen == generation.get()) {
+                val stateNow = _state.value
+                if (stateNow == SessionLifecycleState.STREAMING ||
+                    stateNow == SessionLifecycleState.FAILED ||
+                    stateNow == SessionLifecycleState.DISCONNECTED
+                ) {
+                    break
+                }
+                val since = remoteCandidateCursor.get()
+                val resp = runCatching { apiClient.getIceCandidates(sessionId, since) }.getOrNull()
+                if (resp != null) {
+                    for (item in resp.candidates) {
+                        val candidate = IceCandidate(item.sdpMid, item.sdpMLineIndex, item.candidate)
+                        if (remoteDescriptionSet.get()) {
+                            pc.addIceCandidate(candidate)
+                        } else {
+                            pendingRemoteIce.add(candidate)
+                        }
+                        if (item.index != null && item.index > remoteCandidateCursor.get()) {
+                            remoteCandidateCursor.set(item.index)
+                        }
+                    }
+                    if (resp.nextSince > remoteCandidateCursor.get()) {
+                        remoteCandidateCursor.set(resp.nextSince)
+                    }
+                }
+                delay(ICE_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    private suspend fun PeerConnection.createOfferSuspend(): SessionDescription =
+        suspendCancellableCoroutine { cont ->
+            val constraints = MediaConstraints().apply {
+                mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
+                mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "true"))
+            }
+            createOffer(object : SdpObserver {
+                override fun onCreateSuccess(sdp: SessionDescription) {
+                    if (cont.isActive) cont.resume(sdp)
+                }
+
+                override fun onCreateFailure(error: String?) {
+                    if (cont.isActive) cont.resumeWithException(IllegalStateException(error ?: "createOffer failed"))
+                }
+
+                override fun onSetSuccess() = Unit
+                override fun onSetFailure(error: String?) = Unit
+            }, constraints)
+        }
+
+    private suspend fun PeerConnection.setLocalDescriptionSuspend(sdp: SessionDescription) =
+        suspendCancellableCoroutine<Unit> { cont ->
+            setLocalDescription(object : SdpObserver {
+                override fun onSetSuccess() {
+                    if (cont.isActive) cont.resume(Unit)
+                }
+
+                override fun onSetFailure(error: String?) {
+                    if (cont.isActive) cont.resumeWithException(IllegalStateException(error ?: "setLocalDescription failed"))
+                }
+
+                override fun onCreateSuccess(sdp: SessionDescription?) = Unit
+                override fun onCreateFailure(error: String?) = Unit
+            }, sdp)
+        }
+
+    private suspend fun PeerConnection.setRemoteDescriptionSuspend(sdp: SessionDescription) =
+        suspendCancellableCoroutine<Unit> { cont ->
+            setRemoteDescription(object : SdpObserver {
+                override fun onSetSuccess() {
+                    if (cont.isActive) cont.resume(Unit)
+                }
+
+                override fun onSetFailure(error: String?) {
+                    if (cont.isActive) cont.resumeWithException(IllegalStateException(error ?: "setRemoteDescription failed"))
+                }
+
+                override fun onCreateSuccess(sdp: SessionDescription?) = Unit
+                override fun onCreateFailure(error: String?) = Unit
+            }, sdp)
+        }
+}
