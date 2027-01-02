@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.voidlink.tv"
+    namespace = "com.cynthia.tv"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.voidlink.tv"
+        applicationId = "com.cynthia.tv"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -29,13 +29,13 @@ android {
     signingConfigs {
         // Optional env-driven release signing for physical fleet soak builds.
         // Never commit *.jks, *.keystore, or keystore passwords into git.
-        val ksPath = System.getenv("VOIDLINK_ANDROID_KEYSTORE")?.trim().orEmpty()
+        val ksPath = System.getenv("CYNTHIA_ANDROID_KEYSTORE")?.trim().orEmpty()
         if (ksPath.isNotEmpty() && file(ksPath).exists()) {
             create("release") {
                 storeFile = file(ksPath)
-                storePassword = System.getenv("VOIDLINK_ANDROID_KEYSTORE_PASSWORD").orEmpty()
-                keyAlias = System.getenv("VOIDLINK_ANDROID_KEY_ALIAS").orEmpty()
-                keyPassword = System.getenv("VOIDLINK_ANDROID_KEY_PASSWORD").orEmpty()
+                storePassword = System.getenv("CYNTHIA_ANDROID_KEYSTORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("CYNTHIA_ANDROID_KEY_ALIAS").orEmpty()
+                keyPassword = System.getenv("CYNTHIA_ANDROID_KEY_PASSWORD").orEmpty()
             }
         }
     }

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# VoidLink TV — 60-Minute Fleet Soak & <120 MB RSS Monitor (ADB LAN / Tailscale)
+# Cynthia TV — 60-Minute Fleet Soak & <120 MB RSS Monitor (ADB LAN / Tailscale)
 #
 # Usage:
 #   bash apps/android/scripts/soak-monitor.sh <host[:5555]> [duration_seconds=3600] [interval_seconds=15] [rss_limit_mb=120]
 #
-# Samples `dumpsys meminfo com.voidlink.tv` (PSS & RSS MB) and verifies the 32-bit
+# Samples `dumpsys meminfo com.cynthia.tv` (PSS & RSS MB) and verifies the 32-bit
 # 2019 NVIDIA Shield Cylinder stays strictly below the 120 MB release RSS ceiling
 # throughout a continuous 60-minute 4K60 stream.
 
@@ -22,7 +22,7 @@ fi
 DURATION_SEC="${2:-3600}"
 INTERVAL_SEC="${3:-15}"
 RSS_LIMIT_MB="${4:-120}"
-APP_ID="com.voidlink.tv"
+APP_ID="com.cynthia.tv"
 
 resolve_adb() {
   if command -v adb >/dev/null 2>&1; then

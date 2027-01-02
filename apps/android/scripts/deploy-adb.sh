@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# VoidLink TV — LAN & Tailscale ADB (:5555) ABI-Aware APK Deployer
+# Cynthia TV — LAN & Tailscale ADB (:5555) ABI-Aware APK Deployer
 #
 # Usage:
 #   bash apps/android/scripts/deploy-adb.sh [--release|--debug] [--launch] <host[:port]> [...]
@@ -13,7 +13,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ANDROID_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-APP_ID="com.voidlink.tv"
+APP_ID="com.cynthia.tv"
 MAIN_ACTIVITY="${APP_ID}/.MainActivity"
 
 VARIANT="debug"
@@ -132,7 +132,7 @@ for raw_target in "${TARGETS[@]}"; do
   fi
 
   if [[ "$apk_path" == *-unsigned.apk ]]; then
-    echo "    Error: $apk_path is unsigned. Export VOIDLINK_ANDROID_KEYSTORE* env vars before assembleRelease, or pass --debug." >&2
+    echo "    Error: $apk_path is unsigned. Export CYNTHIA_ANDROID_KEYSTORE* env vars before assembleRelease, or pass --debug." >&2
     exit 1
   fi
 

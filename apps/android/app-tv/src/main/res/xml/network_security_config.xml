@@ -3,11 +3,11 @@
   Android XML <domain> tags do not support CIDR subnets (e.g. 100.64.0.0/10 or
   192.168.0.0/16). Cleartext traffic is permitted here so arbitrary LAN IPs,
   Tailscale 100.x.y.z IPs, and MagicDNS hostnames work for opportunistic
-  VoidLink Bridge (:47991) ping/pairing.
+  Cynthia Bridge (:47991) ping/pairing.
 
   The strict HTTP (:47991 Bridge ping/pair only) vs. HTTPS (:47990 direct TOFU
   cert-pinned Vibepollo only) boundary is enforced in Kotlin by
-  `com.voidlink.core.network.NetworkBoundaryPolicy` and `TofuTrustManager`.
+  `com.cynthia.core.network.NetworkBoundaryPolicy` and `TofuTrustManager`.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />

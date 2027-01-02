@@ -1,4 +1,4 @@
-# VoidLink for Android (`apps/android`) — Fleet Soak Validation Runbook
+# Cynthia for Android (`apps/android`) — Fleet Soak Validation Runbook
 
 This runbook governs the 60-minute `assembleRelease` validation gate for Issue `#59` prior to graduating `epic/50-android` into `main`.
 
@@ -7,10 +7,10 @@ This runbook governs the 60-minute `assembleRelease` validation gate for Issue `
 Export local signing credentials out-of-band (never commit `*.jks`, `*.keystore`, `local.properties`, or `*.apk`):
 
 ```bash
-export VOIDLINK_ANDROID_KEYSTORE="/path/to/local/voidlink-release.jks"
-export VOIDLINK_ANDROID_KEYSTORE_PASSWORD="..."
-export VOIDLINK_ANDROID_KEY_ALIAS="voidlink"
-export VOIDLINK_ANDROID_KEY_PASSWORD="..."
+export CYNTHIA_ANDROID_KEYSTORE="/path/to/local/cynthia-release.jks"
+export CYNTHIA_ANDROID_KEYSTORE_PASSWORD="..."
+export CYNTHIA_ANDROID_KEY_ALIAS="cynthia"
+export CYNTHIA_ANDROID_KEY_PASSWORD="..."
 
 (cd apps/android && ./gradlew :core-client:testDebugUnitTest :ui-tv:testDebugUnitTest :app-tv:assembleRelease)
 ```
@@ -49,5 +49,5 @@ bash apps/android/scripts/soak-monitor.sh <shield-2019-cyl-ip> 3600 15 120
 ## 4. Bridge-Free `:47990` Resilience Check
 
 1. Pair each device via opportunistic `:47991` QR/PIN (or direct `:47990` login) and confirm TOFU certificate pin is saved.
-2. **Completely stop `VoidLinkBridge` (`:47991`) on the Windows host.**
+2. **Completely stop `CynthiaBridge` (`:47991`) on the Windows host.**
 3. Confirm Hub app list, authenticated `RGB_565` cover art, 4K60 HDR10 launch, reconnect, Quick Settings Instant IDR (`latency_resync`), and Watchdog (`OnlineDirect`) all continue operating 100% uninterrupted directly over `:47990`.

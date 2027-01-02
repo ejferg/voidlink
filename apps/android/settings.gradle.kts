@@ -20,7 +20,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "voidlink-android"
+rootProject.name = "cynthia-android"
 
 // UI-agnostic streaming, TOFU TLS, discovery, pairing, WebRTC, audio & input engine
 include(":core-client")
