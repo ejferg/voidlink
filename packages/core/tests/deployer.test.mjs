@@ -9,7 +9,7 @@ import {
   validateBootstrapHostPayload,
 } from "../dist/index.js";
 
-describe("@voidlink/core TV Deployer contracts & validators", () => {
+describe("@cynthia/core TV Deployer contracts & validators", () => {
   it("validates and normalizes valid bootstrap-host.json payloads and rejects malformed inputs", () => {
     const valid = validateBootstrapHostPayload({
       version: 1,

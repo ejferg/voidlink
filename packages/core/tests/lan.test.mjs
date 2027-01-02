@@ -7,7 +7,7 @@ import {
   buildInterleavedPriorityIps,
 } from "../dist/index.js";
 
-describe("@voidlink/core LAN discovery priority octets & subnet hints", () => {
+describe("@cynthia/core LAN discovery priority octets & subnet hints", () => {
   it("covers contiguous 1..64 (including .40) plus 100..110, 115, 120, 128, 150, 200, 201, 202, 210, 250, 254 without duplicates", () => {
     const seen = new Set(PRIORITY_OCTETS);
     assert.equal(seen.size, PRIORITY_OCTETS.length, "PRIORITY_OCTETS must not contain duplicates");

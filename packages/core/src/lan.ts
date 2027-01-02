@@ -1,6 +1,6 @@
 /**
  * Pure, environment-agnostic LAN bridge discovery constants and subnet sweep
- * helpers shared between VoidLink clients and the LAN bridge.
+ * helpers shared between Cynthia clients and the LAN bridge.
  */
 
 import { getSubnet24Prefix, isRfc1918PrivateIpv4 } from "./network.js";
