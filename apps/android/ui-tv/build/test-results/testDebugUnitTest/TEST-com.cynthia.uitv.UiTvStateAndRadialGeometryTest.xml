@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.cynthia.uitv.UiTvStateAndRadialGeometryTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2027-01-02T05:50:44" hostname="Earls-MacBook-Pro.local" time="0.02">
+<testsuite name="com.cynthia.uitv.UiTvStateAndRadialGeometryTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2027-01-02T07:55:23" hostname="Earls-MacBook-Pro.local" time="0.025">
   <properties/>
-  <testcase name="pcShortcutCatalogAndBitrateStepsMatchCynthiaContracts" classname="com.cynthia.uitv.UiTvStateAndRadialGeometryTest" time="0.02"/>
-  <testcase name="radialMenuGeometryMapsAll4WedgesAnd2WedgeSubRingWithDeadzone" classname="com.cynthia.uitv.UiTvStateAndRadialGeometryTest" time="0.0"/>
+  <testcase name="pcShortcutCatalogAndBitrateStepsMatchCynthiaContracts" classname="com.cynthia.uitv.UiTvStateAndRadialGeometryTest" time="0.024"/>
+  <testcase name="radialMenuGeometryMapsAll4WedgesAnd2WedgeSubRingWithDeadzone" classname="com.cynthia.uitv.UiTvStateAndRadialGeometryTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
