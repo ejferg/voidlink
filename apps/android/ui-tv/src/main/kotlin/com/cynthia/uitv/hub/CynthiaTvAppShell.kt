@@ -1,18 +1,32 @@
 package com.cynthia.uitv.hub
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,15 +40,16 @@ import com.cynthia.uitv.overlay.QuickSettingsDrawerOverlay
 import com.cynthia.uitv.overlay.RadialMenuOverlay
 import com.cynthia.uitv.overlay.TelemetryHudOverlay
 import com.cynthia.uitv.settings.CynthiaSettingsScreen
+import com.cynthia.uitv.state.CynthiaTvCallbacks
+import com.cynthia.uitv.state.CynthiaTvUiState
 import com.cynthia.uitv.state.LaunchingStreamState
 import com.cynthia.uitv.state.StreamOverlay
 import com.cynthia.uitv.state.TvScreen
-import com.cynthia.uitv.state.CynthiaTvCallbacks
-import com.cynthia.uitv.state.CynthiaTvUiState
 import com.cynthia.uitv.theme.CynthiaEmblemIcon
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaPalette
 import com.cynthia.uitv.theme.OneUiCynthiaTvTheme
+import com.cynthia.uitv.theme.cynthiaAmbientCanvas
 import com.cynthia.uitv.video.HardwareVideoSurfaceHost
 
 /**
@@ -45,7 +60,7 @@ import com.cynthia.uitv.video.HardwareVideoSurfaceHost
  *
  * Memory & 60fps guardrails for 2 GB 32-bit Shield Cylinder:
  * - Evicts Coil 3 poster memory cache immediately whenever active streaming begins.
- * - Completely unmounts all overlays via `if (overlayOpen)` during active gameplay.
+ * - Completely unmounts all overlays & ambient gradients via `if (...)` during active gameplay.
  */
 @Composable
 fun CynthiaTvAppShell(
@@ -88,7 +103,7 @@ fun CynthiaTvAppShell(
                         }
                     }
 
-                    // Strict unmount guard: zero overlay Composables remain mounted during gameplay.
+                    // Strict unmount guard: connecting screen & ambient gradient unmount completely once video renders.
                     val launching = state.launchingStream
                     if (launching != null) {
                         LaunchingStreamOverlay(
@@ -112,23 +127,57 @@ fun CynthiaTvAppShell(
     }
 }
 
+/**
+ * Connecting / `STARTING STREAM` overlay:
+ * - Zero-bitmap GPU ambient top-left to bottom-right gradient (`cynthiaAmbientCanvas()`),
+ *   completely unmounted as soon as active video renders on `SurfaceView`.
+ * - Centered card styled with `#171A21` surface token and `1.dp` subtle keyline border.
+ * - Auto-focuses `✕ Cancel` on mount with `(A) Select • (B) Cancel` contextual footer & `B`/`Back` support.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun LaunchingStreamOverlay(
     launching: LaunchingStreamState,
     onCancel: () -> Unit,
 ) {
+    val cancelRequester = remember { FocusRequester() }
+    val hints = remember {
+        listOf(
+            ContextualActionHint("A", "Select"),
+            ContextualActionHint("B", "Cancel"),
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { cancelRequester.requestFocus() }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CynthiaPalette.BgCanvas.copy(alpha = 0.92f)),
+            .cynthiaAmbientCanvas()
+            .consumeModalBackdropPointer()
+            .focusGroup()
+            .focusProperties { exit = { FocusRequester.Cancel } }
+            .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown &&
+                    (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.ButtonB)
+                ) {
+                    onCancel()
+                    true
+                } else {
+                    false
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
                 .width(500.dp)
                 .clip(RoundedCornerShape(26.dp))
-                .background(CynthiaPalette.SurfaceOverlay)
-                .padding(32.dp),
+                .background(CynthiaPalette.LaunchingCardSurface)
+                .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(26.dp))
+                .padding(horizontal = 32.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -152,11 +201,20 @@ private fun LaunchingStreamOverlay(
                 style = MaterialTheme.typography.bodyMedium,
                 color = CynthiaPalette.TextSecondary,
             )
+            Spacer(modifier = Modifier.height(6.dp))
             OneUiPillActionButton(
                 label = "Cancel",
                 icon = CynthiaIcon.CLOSE,
+                modifier = Modifier.focusRequester(cancelRequester),
                 onClick = onCancel,
             )
         }
+
+        ContextualActionPillBar(
+            hints = hints,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 36.dp, bottom = 20.dp),
+        )
     }
 }

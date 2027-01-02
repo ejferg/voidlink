@@ -3,6 +3,7 @@ package com.cynthia.uitv.hub
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,13 +16,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +48,8 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.cynthia.core.network.HostConnectionRoute
+import com.cynthia.core.network.HostWatchdogStatus
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.EditHostModalState
 import com.cynthia.uitv.state.HubHostUiItem
@@ -42,29 +59,68 @@ import com.cynthia.uitv.theme.CynthiaPalette
 import com.cynthia.uitv.theme.cynthiaAmbientCanvas
 
 /**
- * Discoverable Host Menu modal opened from the split host pill's `⋯` button or gamepad `Y` key.
- * Provides quick access to Edit Host, Re-Pair / Reset TOFU Cert, Wake PC (WoL), and Remove Host.
+ * Consumes all pointer events on modal scrims so background views never receive clicks/taps.
  */
-@OptIn(ExperimentalTvMaterial3Api::class)
+internal fun Modifier.consumeModalBackdropPointer(): Modifier = this.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            event.changes.forEach { it.consume() }
+        }
+    }
+}
+
+/**
+ * Discoverable Host Menu modal opened from the standalone `⋯` button or gamepad `Y` key.
+ *
+ * Focus guarantees:
+ * - Auto-focuses `Host Settings / Edit Host` on mount.
+ * - Explicit `up`/`down` focus chain across `✕ Close` <-> `Edit Host` <-> `Re-Pair` <-> `Wake PC` <-> `Remove Host`
+ *   so moving top-to-bottom highlights every single row identically to bottom-to-top.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun HostMenuModal(
     host: HubHostUiItem,
     callbacks: CynthiaTvCallbacks,
 ) {
+    val closeRequester = remember { FocusRequester() }
+    val editRequester = remember { FocusRequester() }
+    val rePairRequester = remember { FocusRequester() }
+    val wakeRequester = remember { FocusRequester() }
+    val removeRequester = remember { FocusRequester() }
+
+    LaunchedEffect(host.profile.id) {
+        runCatching { editRequester.requestFocus() }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(CynthiaPalette.BgCanvas.copy(alpha = 0.82f))
+            .consumeModalBackdropPointer()
+            .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown &&
+                    (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.ButtonB)
+                ) {
+                    callbacks.onCloseHostMenu()
+                    true
+                } else {
+                    false
+                }
+            }
             .padding(28.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
-                .width(520.dp)
+                .width(540.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(24.dp))
-                .padding(24.dp),
+                .focusGroup()
+                .focusProperties { exit = { FocusRequester.Cancel } }
+                .padding(horizontal = 26.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Header
@@ -114,41 +170,271 @@ fun HostMenuModal(
                 OneUiPillActionButton(
                     label = "Close",
                     icon = CynthiaIcon.CLOSE,
+                    modifier = Modifier
+                        .focusRequester(closeRequester)
+                        .focusProperties {
+                            up = FocusRequester.Cancel
+                            down = editRequester
+                            left = FocusRequester.Cancel
+                            right = FocusRequester.Cancel
+                        },
                     onClick = callbacks.onCloseHostMenu,
                 )
             }
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            HostMenuActionRow(
-                title = "Host Settings / Edit Host",
-                subtitle = "Rename PC, update LAN or Tailscale address, set WoL MAC, test connection",
-                icon = CynthiaIcon.SLIDERS,
-                onClick = { callbacks.onOpenEditHost(host.profile.id) },
-            )
-            HostMenuActionRow(
-                title = "Re-Pair / Reset TOFU Cert",
-                subtitle = "Clear pinned SHA-256 fingerprint and re-pair via QR or :47990 login",
-                icon = CynthiaIcon.SHIELD,
-                onClick = { callbacks.onRePairHost(host.profile.id) },
-            )
-            HostMenuActionRow(
-                title = "Wake PC",
-                subtitle = if (!host.profile.macAddress.isNullOrBlank()) {
-                    "Send Wake-on-LAN magic packet to ${host.profile.macAddress}"
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HostMenuActionRow(
+                    title = "Host Settings / Edit Host",
+                    subtitle = "Rename PC, update LAN or Tailscale address, set WoL MAC, test connection",
+                    icon = CynthiaIcon.SLIDERS,
+                    modifier = Modifier
+                        .focusRequester(editRequester)
+                        .focusProperties {
+                            up = closeRequester
+                            down = rePairRequester
+                            left = FocusRequester.Cancel
+                            right = FocusRequester.Cancel
+                        },
+                    onClick = { callbacks.onOpenEditHost(host.profile.id) },
+                )
+                HostMenuActionRow(
+                    title = "Re-Pair / Reset TOFU Cert",
+                    subtitle = "Clear pinned SHA-256 fingerprint and re-pair via QR or :47990 login",
+                    icon = CynthiaIcon.SHIELD,
+                    modifier = Modifier
+                        .focusRequester(rePairRequester)
+                        .focusProperties {
+                            up = editRequester
+                            down = wakeRequester
+                            left = FocusRequester.Cancel
+                            right = FocusRequester.Cancel
+                        },
+                    onClick = { callbacks.onRePairHost(host.profile.id) },
+                )
+                HostMenuActionRow(
+                    title = "Wake PC",
+                    subtitle = if (!host.profile.macAddress.isNullOrBlank()) {
+                        "Send Wake-on-LAN magic packet to ${host.profile.macAddress}"
+                    } else {
+                        "Send Wake-on-LAN packet (configure MAC in Edit Host first)"
+                    },
+                    icon = CynthiaIcon.POWER,
+                    modifier = Modifier
+                        .focusRequester(wakeRequester)
+                        .focusProperties {
+                            up = rePairRequester
+                            down = removeRequester
+                            left = FocusRequester.Cancel
+                            right = FocusRequester.Cancel
+                        },
+                    onClick = { callbacks.onWakeHost(host.profile.id) },
+                )
+                HostMenuActionRow(
+                    title = "Remove Host",
+                    subtitle = "Delete saved host profile, token, and pinned certificate",
+                    icon = CynthiaIcon.TRASH,
+                    danger = true,
+                    modifier = Modifier
+                        .focusRequester(removeRequester)
+                        .focusProperties {
+                            up = wakeRequester
+                            down = FocusRequester.Cancel
+                            left = FocusRequester.Cancel
+                            right = FocusRequester.Cancel
+                        },
+                    onClick = { callbacks.onDeleteHost(host.profile.id) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact Switch Host picker modal opened when pressing A/OK on the Primary Host Pill
+ * while multiple gaming PCs are saved.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+fun SwitchHostModal(
+    hosts: List<HubHostUiItem>,
+    selectedHostId: String?,
+    callbacks: CynthiaTvCallbacks,
+) {
+    val closeRequester = remember { FocusRequester() }
+    val itemRequesters = remember(hosts.size) { List(hosts.size) { FocusRequester() } }
+    val initialIndex = hosts.indexOfFirst { it.profile.id == selectedHostId }.takeIf { it >= 0 } ?: 0
+
+    LaunchedEffect(hosts.size) {
+        itemRequesters.getOrNull(initialIndex)?.let { req ->
+            runCatching { req.requestFocus() }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CynthiaPalette.BgCanvas.copy(alpha = 0.82f))
+            .consumeModalBackdropPointer()
+            .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown &&
+                    (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.ButtonB)
+                ) {
+                    callbacks.onCloseSwitchHost()
+                    true
                 } else {
-                    "Send Wake-on-LAN packet (configure MAC in Edit Host first)"
-                },
-                icon = CynthiaIcon.POWER,
-                onClick = { callbacks.onWakeHost(host.profile.id) },
-            )
-            HostMenuActionRow(
-                title = "Remove Host",
-                subtitle = "Delete saved host profile, token, and pinned certificate",
-                icon = CynthiaIcon.TRASH,
-                danger = true,
-                onClick = { callbacks.onDeleteHost(host.profile.id) },
-            )
+                    false
+                }
+            }
+            .padding(28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .width(520.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .cynthiaAmbientCanvas()
+                .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(24.dp))
+                .focusGroup()
+                .focusProperties { exit = { FocusRequester.Cancel } }
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 26.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Switch Gaming PC",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = CynthiaPalette.TextPrimary,
+                    )
+                    Text(
+                        text = "Select a saved host to load its applications",
+                        fontSize = 12.sp,
+                        color = CynthiaPalette.TextSecondary,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                OneUiPillActionButton(
+                    label = "Close",
+                    icon = CynthiaIcon.CLOSE,
+                    modifier = Modifier
+                        .focusRequester(closeRequester)
+                        .focusProperties {
+                            up = FocusRequester.Cancel
+                            down = itemRequesters.firstOrNull() ?: FocusRequester.Cancel
+                        },
+                    onClick = callbacks.onCloseSwitchHost,
+                )
+            }
+
+            hosts.forEachIndexed { idx, host ->
+                val isSelected = host.profile.id == selectedHostId
+                val (dotColor, subtitle) = hostStatusIndicator(host)
+                val upReq = if (idx == 0) closeRequester else itemRequesters[idx - 1]
+                val downReq = if (idx < itemRequesters.lastIndex) itemRequesters[idx + 1] else FocusRequester.Cancel
+
+                Card(
+                    onClick = {
+                        callbacks.onCloseSwitchHost()
+                        callbacks.onSelectHost(host.profile.id)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(itemRequesters[idx])
+                        .focusProperties {
+                            up = upReq
+                            down = downReq
+                            left = FocusRequester.Cancel
+                            right = FocusRequester.Cancel
+                        },
+                    shape = CardDefaults.shape(RoundedCornerShape(16.dp)),
+                    colors = CardDefaults.colors(
+                        containerColor = if (isSelected) CynthiaPalette.SurfaceHover else CynthiaPalette.Surface,
+                        focusedContainerColor = CynthiaPalette.SurfaceHover,
+                    ),
+                    border = CardDefaults.border(
+                        border = Border(
+                            BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) CynthiaPalette.Accent else CynthiaPalette.KeylineBorder,
+                            )
+                        ),
+                        focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
+                    ),
+                    scale = CardDefaults.scale(focusedScale = 1.02f),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isSelected) CynthiaPalette.Accent else CynthiaPalette.BgSurfaceDeep
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CynthiaMonochromeIcon(
+                                icon = CynthiaIcon.MONITOR,
+                                size = 18.dp,
+                                tint = CynthiaPalette.TextPrimary,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = host.profile.name,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CynthiaPalette.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
+                                )
+                                Text(
+                                    text = "$subtitle • ${host.profile.hostAddress}",
+                                    fontSize = 12.sp,
+                                    color = CynthiaPalette.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (isSelected) {
+                            CynthiaMonochromeIcon(
+                                icon = CynthiaIcon.CHECK,
+                                size = 18.dp,
+                                tint = CynthiaPalette.Periwinkle,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -159,12 +445,13 @@ private fun HostMenuActionRow(
     title: String,
     subtitle: String,
     icon: CynthiaIcon,
+    modifier: Modifier = Modifier,
     danger: Boolean = false,
     onClick: () -> Unit,
 ) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = CardDefaults.shape(RoundedCornerShape(16.dp)),
         colors = CardDefaults.colors(
             containerColor = if (danger) CynthiaPalette.DangerBg else CynthiaPalette.Surface,
@@ -215,31 +502,54 @@ private fun HostMenuActionRow(
 }
 
 /**
- * Full Edit Host modal using Two-Stage Press-to-Edit inputs (`TvEditableTextCard`) so gamepads
- * navigate cleanly across Display Name, Host Address, MAC Address, Test Connection, Reset TOFU Cert,
- * Delete Host, and Save Changes without text-caret focus traps.
+ * Full Edit Host modal using Two-Stage Press-to-Edit inputs (`TvEditableTextCard`) with strict
+ * focus trapping, auto-focus on Display Name, explicit vertical links to `✕ Close`, and generous
+ * inner scroll padding so focused pills never clip.
  */
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun EditHostModal(
     modal: EditHostModalState,
     callbacks: CynthiaTvCallbacks,
 ) {
+    val closeRequester = remember { FocusRequester() }
+    val nameRequester = remember { FocusRequester() }
+    val addressRequester = remember { FocusRequester() }
+    val macRequester = remember { FocusRequester() }
+
+    LaunchedEffect(modal.hostId) {
+        runCatching { nameRequester.requestFocus() }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(CynthiaPalette.BgCanvas.copy(alpha = 0.84f))
+            .consumeModalBackdropPointer()
+            .onKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown &&
+                    (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.ButtonB)
+                ) {
+                    callbacks.onCloseEditHost()
+                    true
+                } else {
+                    false
+                }
+            }
             .padding(28.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // Padding placed INSIDE verticalScroll so focused header/Close pills never clip at viewport edges.
         Column(
             modifier = Modifier
                 .width(740.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(26.dp))
-                .padding(26.dp)
-                .verticalScroll(rememberScrollState()),
+                .focusGroup()
+                .focusProperties { exit = { FocusRequester.Cancel } }
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Header
@@ -249,6 +559,7 @@ fun EditHostModal(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -264,12 +575,21 @@ fun EditHostModal(
                             text = "Press OK on any field to edit; Back or Done exits back to D-pad navigation",
                             fontSize = 12.sp,
                             color = CynthiaPalette.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(12.dp))
                 OneUiPillActionButton(
                     label = "Close",
                     icon = CynthiaIcon.CLOSE,
+                    modifier = Modifier
+                        .focusRequester(closeRequester)
+                        .focusProperties {
+                            up = FocusRequester.Cancel
+                            down = nameRequester
+                        },
                     onClick = callbacks.onCloseEditHost,
                 )
             }
@@ -284,14 +604,28 @@ fun EditHostModal(
                     value = modal.displayName,
                     onValueChange = callbacks.onUpdateEditHostName,
                     placeholder = "e.g. ejferg-desktop",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(nameRequester)
+                        .focusProperties {
+                            up = closeRequester
+                            down = macRequester
+                            right = addressRequester
+                        },
                 )
                 TvEditableTextCard(
                     label = "Host IP / Tailscale 100.x.y.z / MagicDNS",
                     value = modal.hostAddress,
                     onValueChange = callbacks.onUpdateEditHostAddress,
                     placeholder = "e.g. 10.0.0.40 or pc.tailnet.ts.net",
-                    modifier = Modifier.weight(1.35f),
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .focusRequester(addressRequester)
+                        .focusProperties {
+                            up = closeRequester
+                            down = macRequester
+                            left = nameRequester
+                        },
                 )
             }
 
@@ -300,7 +634,10 @@ fun EditHostModal(
                 value = modal.macAddress,
                 onValueChange = callbacks.onUpdateEditHostMac,
                 placeholder = "AA:BB:CC:DD:EE:FF",
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(macRequester)
+                    .focusProperties { up = nameRequester },
             )
 
             // Pinned TOFU Certificate summary
@@ -410,3 +747,21 @@ fun EditHostModal(
         }
     }
 }
+
+internal fun hostStatusIndicator(item: HubHostUiItem): Pair<androidx.compose.ui.graphics.Color, String> =
+    when (item.watchdogStatus) {
+        is HostWatchdogStatus.OnlineDirect -> CynthiaPalette.Green to when (item.route) {
+            HostConnectionRoute.DIRECT_TAILSCALE -> "Tailscale VPN"
+            HostConnectionRoute.DIRECT_LAN -> "Direct :${item.profile.vibepolloPort} LAN"
+        }
+
+        is HostWatchdogStatus.BridgeUpVibepolloDown -> CynthiaPalette.Warning to "Bridge Only"
+        is HostWatchdogStatus.CertificateRotated -> CynthiaPalette.Warning to "Cert Changed"
+        is HostWatchdogStatus.UnpinnedHost -> CynthiaPalette.Warning to "Unpinned Cert"
+        is HostWatchdogStatus.HostAsleepOrUnreachable -> CynthiaPalette.OfflineDot to "Offline"
+        is HostWatchdogStatus.AuthFailed -> CynthiaPalette.OfflineDot to "Auth Failed"
+        null -> CynthiaPalette.Green to when (item.route) {
+            HostConnectionRoute.DIRECT_TAILSCALE -> "Tailscale VPN"
+            HostConnectionRoute.DIRECT_LAN -> "Direct :${item.profile.vibepolloPort} LAN"
+        }
+    }

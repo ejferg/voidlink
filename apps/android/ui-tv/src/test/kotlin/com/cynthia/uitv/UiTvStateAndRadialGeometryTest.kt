@@ -1,14 +1,24 @@
 package com.cynthia.uitv
 
+import com.cynthia.core.api.RemoteApp
+import com.cynthia.core.model.HostProfile
 import com.cynthia.core.model.StreamProfileType
+import com.cynthia.core.network.HostConnectionRoute
+import com.cynthia.uitv.hub.ContextualHintResolver
+import com.cynthia.uitv.hub.HomeFocusZone
+import com.cynthia.uitv.state.AddHostModalState
 import com.cynthia.uitv.state.BitrateStepCatalog
+import com.cynthia.uitv.state.CynthiaTvUiState
+import com.cynthia.uitv.state.HubAppUiItem
+import com.cynthia.uitv.state.HubHostUiItem
+import com.cynthia.uitv.state.LaunchingStreamState
 import com.cynthia.uitv.state.PcShortcutCatalog
 import com.cynthia.uitv.state.RadialMenuGeometry
 import com.cynthia.uitv.state.StreamOverlay
 import com.cynthia.uitv.state.TvScreen
-import com.cynthia.uitv.state.CynthiaTvUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.sin
@@ -83,5 +93,78 @@ class UiTvStateAndRadialGeometryTest {
 
         val razer = CynthiaTvUiState(connectedControllerLabel = "Razer Wolverine V3 Pro 8K")
         assertEquals("Razer Wolverine V3 Pro 8K", razer.resolvedControllerProfileLabel)
+    }
+
+    @Test
+    fun appCapabilityBadgeResolvesRemoteSessionVirtualDisplayAndResumeTags() {
+        val inputApp = RemoteApp(id = "1", uuid = "u1", index = 0, title = "Remote Input", remoteSession = "input")
+        assertEquals("INPUT", HubAppUiItem.resolveAppCapabilityTag(inputApp))
+
+        val monitorApp = RemoteApp(id = "2", uuid = "u2", index = 1, title = "Virtual Display", virtualDisplay = true)
+        assertEquals("MONITOR", HubAppUiItem.resolveAppCapabilityTag(monitorApp))
+
+        val runningGame = RemoteApp(id = "3", uuid = "u3", index = 2, title = "Steam Big Picture", running = true)
+        assertEquals("RESUME", HubAppUiItem.resolveAppCapabilityTag(runningGame))
+
+        val idleGame = RemoteApp(id = "4", uuid = "u4", index = 3, title = "Desktop", running = false)
+        assertNull(HubAppUiItem.resolveAppCapabilityTag(idleGame))
+    }
+
+    @Test
+    fun contextualHintResolverMatchesHomeModalSettingsAndStreamingContexts() {
+        val host = HubHostUiItem(
+            profile = HostProfile(id = "h1", name = "ejferg-desktop", hostAddress = "10.0.0.40"),
+            route = HostConnectionRoute.DIRECT_LAN,
+        )
+        val idleApp = RemoteApp(id = "1", uuid = "u1", index = 0, title = "Desktop", running = false)
+        val runningApp = RemoteApp(id = "2", uuid = "u2", index = 1, title = "Steam Big Picture", running = true)
+
+        // Home: App tile focused (no app running) -> Launch, Refresh, Host Menu (no Back)
+        val homeIdle = CynthiaTvUiState(
+            screen = TvScreen.HUB,
+            hosts = listOf(host),
+            selectedHostId = "h1",
+            apps = listOf(HubAppUiItem(idleApp)),
+        )
+        val idleTileHints = ContextualHintResolver.resolve(homeIdle, HomeFocusZone.APP_TILE, idleApp)
+        assertEquals(listOf("A" to "Launch", "X" to "Refresh", "Y" to "Host Menu"), idleTileHints.map { it.keyLabel to it.actionLabel })
+
+        // Home: Running App tile focused -> Resume, Quit App, Host Menu
+        val homeRunning = homeIdle.copy(apps = listOf(HubAppUiItem(idleApp), HubAppUiItem(runningApp)))
+        val runningTileHints = ContextualHintResolver.resolve(homeRunning, HomeFocusZone.APP_TILE, runningApp)
+        assertEquals(listOf("A" to "Resume", "X" to "Quit App", "Y" to "Host Menu"), runningTileHints.map { it.keyLabel to it.actionLabel })
+
+        // Home: Header / Host pill focused -> Select, Host Menu, Refresh
+        val headerHints = ContextualHintResolver.resolve(homeRunning, HomeFocusZone.HEADER_OR_HOST, null)
+        assertEquals(listOf("A" to "Select", "Y" to "Host Menu", "X" to "Refresh"), headerHints.map { it.keyLabel to it.actionLabel })
+
+        // Add Gaming PC modal -> Select, Scan LAN, Back
+        val addModalState = homeIdle.copy(addHostModal = AddHostModalState(visible = true))
+        val addHints = ContextualHintResolver.resolve(addModalState, HomeFocusZone.APP_TILE, idleApp)
+        assertEquals(listOf("A" to "Select", "X" to "Scan LAN", "B" to "Back"), addHints.map { it.keyLabel to it.actionLabel })
+
+        // Host Menu modal -> Select, Back
+        val hostMenuState = homeIdle.copy(hostMenuHostId = "h1")
+        val hostMenuHints = ContextualHintResolver.resolve(hostMenuState, HomeFocusZone.HEADER_OR_HOST, null)
+        assertEquals(listOf("A" to "Select", "B" to "Back"), hostMenuHints.map { it.keyLabel to it.actionLabel })
+
+        // Settings screen -> Select, Back
+        val settingsHints = ContextualHintResolver.resolve(CynthiaTvUiState(screen = TvScreen.SETTINGS))
+        assertEquals(listOf("A" to "Select", "B" to "Back"), settingsHints.map { it.keyLabel to it.actionLabel })
+
+        // Starting Stream loading screen -> Select, Cancel
+        val launchingHints = ContextualHintResolver.resolve(
+            CynthiaTvUiState(
+                screen = TvScreen.STREAMING,
+                launchingStream = LaunchingStreamState("Steam Big Picture", "Negotiating…"),
+            )
+        )
+        assertEquals(listOf("A" to "Select", "B" to "Cancel"), launchingHints.map { it.keyLabel to it.actionLabel })
+
+        // Active gameplay -> completely unmounted (empty)
+        val gameplayHints = ContextualHintResolver.resolve(
+            CynthiaTvUiState(screen = TvScreen.STREAMING, launchingStream = null, activeOverlay = StreamOverlay.NONE)
+        )
+        assertTrue(gameplayHints.isEmpty())
     }
 }
