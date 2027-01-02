@@ -260,8 +260,8 @@ class WebRtcSessionEngine(
                 override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
                 override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) = Unit
 
-                override fun onIceCandidate(candidate: IceCandidate) {
-                    if (gen != generation.get()) return
+                override fun onIceCandidate(candidate: IceCandidate?) {
+                    if (gen != generation.get() || candidate == null) return
                     localCandidatesQueue.add(
                         IceCandidateDto(
                             candidate = candidate.sdp,
@@ -280,8 +280,8 @@ class WebRtcSessionEngine(
                 override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) = Unit
                 override fun onTrack(transceiver: RtpTransceiver?) = Unit
 
-                override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) {
-                    if (gen != generation.get()) return
+                override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) {
+                    if (gen != generation.get() || event == null) return
                     _activeIcePair.value = IceCandidateAnalyzer.classifyPair(
                         localSdp = event.local?.sdp,
                         remoteSdp = event.remote?.sdp,
@@ -314,10 +314,11 @@ class WebRtcSessionEngine(
                     }
                 }
 
-                override fun onMessage(buffer: DataChannel.Buffer) {
-                    if (gen != generation.get() || buffer.binary) return
-                    val bytes = ByteArray(buffer.data.remaining())
-                    buffer.data.get(bytes)
+                override fun onMessage(buffer: DataChannel.Buffer?) {
+                    if (gen != generation.get() || buffer == null || buffer.binary) return
+                    val data = buffer.data ?: return
+                    val bytes = ByteArray(data.remaining())
+                    data.get(bytes)
                     onDataChannelTextMessage?.invoke(String(bytes, Charsets.UTF_8))
                 }
             })
@@ -536,8 +537,13 @@ class WebRtcSessionEngine(
                 mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "true"))
             }
             createOffer(object : SdpObserver {
-                override fun onCreateSuccess(sdp: SessionDescription) {
-                    if (cont.isActive) cont.resume(sdp)
+                override fun onCreateSuccess(sdp: SessionDescription?) {
+                    if (!cont.isActive) return
+                    if (sdp != null) {
+                        cont.resume(sdp)
+                    } else {
+                        cont.resumeWithException(IllegalStateException("createOffer returned null SDP"))
+                    }
                 }
 
                 override fun onCreateFailure(error: String?) {
