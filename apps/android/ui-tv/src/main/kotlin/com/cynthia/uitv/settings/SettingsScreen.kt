@@ -49,6 +49,7 @@ import com.cynthia.uitv.state.BitrateStepCatalog
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
 import com.cynthia.uitv.state.SettingsCategory
+import com.cynthia.uitv.theme.CynthiaFonts
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaMonochromeIcon
 import com.cynthia.uitv.theme.CynthiaPalette
@@ -136,11 +137,12 @@ fun CynthiaSettingsScreen(
                             border = Border(
                                 BorderStroke(
                                     width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) CynthiaPalette.AccentHover else CynthiaPalette.KeylineBorder,
+                                    color = if (selected) CynthiaPalette.AccentHover else CynthiaPalette.BorderSubtle,
                                 )
                             ),
                             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
                         ),
+                        glow = ButtonDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
                         scale = ButtonDefaults.scale(focusedScale = 1.03f),
                     ) {
                         Row(
@@ -441,7 +443,10 @@ private fun SettingReadoutRow(title: String, subtitle: String, value: String) {
         }
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = CynthiaFonts.Accent,
+                fontFeatureSettings = "tnum",
+            ),
             fontWeight = FontWeight.Bold,
             color = CynthiaPalette.Periwinkle,
             maxLines = 1,
@@ -489,11 +494,12 @@ private fun <T> SettingSegmentRow(
                         border = Border(
                             BorderStroke(
                                 width = if (active) 1.5.dp else 1.dp,
-                                color = if (active) CynthiaPalette.AccentHover else CynthiaPalette.KeylineBorder,
+                                color = if (active) CynthiaPalette.AccentHover else CynthiaPalette.BorderSubtle,
                             )
                         ),
                         focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
                     ),
+                    glow = ButtonDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
                     scale = ButtonDefaults.scale(focusedScale = 1.03f),
                 ) {
                     Text(label, fontWeight = FontWeight.SemiBold)
@@ -540,13 +546,22 @@ private fun SettingStepperRow(
                     focusedContentColor = CynthiaPalette.TextPrimary,
                 ),
                 border = ButtonDefaults.border(
-                    border = Border(BorderStroke(1.dp, CynthiaPalette.KeylineBorder)),
+                    border = Border(BorderStroke(1.dp, CynthiaPalette.BorderSubtle)),
                     focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
                 ),
+                glow = ButtonDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
             ) {
                 Text("-", fontWeight = FontWeight.Bold)
             }
-            Text(valueLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CynthiaPalette.Periwinkle)
+            Text(
+                text = valueLabel,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = CynthiaFonts.Accent,
+                    fontFeatureSettings = "tnum",
+                ),
+                fontWeight = FontWeight.Bold,
+                color = CynthiaPalette.Periwinkle,
+            )
             Button(
                 onClick = onIncrement,
                 shape = ButtonDefaults.shape(RoundedCornerShape(999.dp)),
@@ -557,9 +572,10 @@ private fun SettingStepperRow(
                     focusedContentColor = CynthiaPalette.TextPrimary,
                 ),
                 border = ButtonDefaults.border(
-                    border = Border(BorderStroke(1.dp, CynthiaPalette.KeylineBorder)),
+                    border = Border(BorderStroke(1.dp, CynthiaPalette.BorderSubtle)),
                     focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
                 ),
+                glow = ButtonDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
             ) {
                 Text("+", fontWeight = FontWeight.Bold)
             }

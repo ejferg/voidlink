@@ -14,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,6 +22,7 @@ import androidx.tv.material3.Text
 import com.cynthia.core.api.RemoteApp
 import com.cynthia.uitv.state.CynthiaTvUiState
 import com.cynthia.uitv.state.TvScreen
+import com.cynthia.uitv.theme.CynthiaFonts
 import com.cynthia.uitv.theme.CynthiaPalette
 
 /**
@@ -33,18 +34,19 @@ data class ContextualActionHint(
 )
 
 enum class HomeFocusZone {
-    HEADER_OR_HOST,
+    HOST_PILL,
+    HEADER_ACTION,
     APP_TILE,
 }
 
 /**
  * Pure contextual hint resolver matching `packages/client-ui` `.oneui-hint-capsule`
- * and Steam Big Picture context semantics.
+ * and dynamic Android TV focus contexts.
  */
 object ContextualHintResolver {
     fun resolve(
         state: CynthiaTvUiState,
-        homeFocusZone: HomeFocusZone = HomeFocusZone.HEADER_OR_HOST,
+        homeFocusZone: HomeFocusZone = HomeFocusZone.HOST_PILL,
         focusedApp: RemoteApp? = null,
     ): List<ContextualActionHint> {
         // Active gameplay: completely unmounted (empty list)
@@ -67,6 +69,13 @@ object ContextualHintResolver {
         }
 
         // Hub screen: active modals take precedence over background Home focus
+        if (state.switchHostModalOpen && state.hosts.isNotEmpty()) {
+            return listOf(
+                ContextualActionHint("A", "Switch PC"),
+                ContextualActionHint("Y", "Host Menu"),
+                ContextualActionHint("B", "Back"),
+            )
+        }
         if (state.addHostModal.visible) {
             return listOf(
                 ContextualActionHint("A", "Select"),
@@ -82,6 +91,7 @@ object ContextualHintResolver {
         }
 
         val hasHost = state.selectedHost != null
+        val multiHost = state.hosts.size > 1
         return when (homeFocusZone) {
             HomeFocusZone.APP_TILE -> buildList {
                 add(ContextualActionHint("A", if (focusedApp?.running == true) "Resume" else "Launch"))
@@ -91,7 +101,18 @@ object ContextualHintResolver {
                 }
             }
 
-            HomeFocusZone.HEADER_OR_HOST -> buildList {
+            HomeFocusZone.HOST_PILL -> buildList {
+                if (multiHost) {
+                    add(ContextualActionHint("A", "Switch PC"))
+                    add(ContextualActionHint("Y", "Host Menu"))
+                    add(ContextualActionHint("X", "Refresh"))
+                } else {
+                    add(ContextualActionHint("A", if (hasHost) "Host Menu" else "Select"))
+                    add(ContextualActionHint("X", "Refresh"))
+                }
+            }
+
+            HomeFocusZone.HEADER_ACTION -> buildList {
                 add(ContextualActionHint("A", "Select"))
                 if (hasHost) {
                     add(ContextualActionHint("Y", "Host Menu"))
@@ -104,10 +125,10 @@ object ContextualHintResolver {
 
 /**
  * Persistent bottom-right contextual gamepad action pill bar matching
- * `packages/client-ui/src/cynthia-ui/styles.css` (`.oneui-hint-capsule`).
- *
- * Non-focusable (`canFocus = false`), rendered above modal scrims on all non-gameplay screens,
- * and completely unmounted during active WebRTC streaming.
+ * `packages/client-ui/src/cynthia-ui/styles.css` (`.oneui-hint-capsule`):
+ * - `rgba(13, 16, 33, 0.94)` satin fill, `1.dp` `rgba(169, 184, 255, 0.14)` subtle periwinkle border
+ * - `#A9B8FF` `Space Grotesk` tabular-nums keycap chips around `A`, `B`, `X`, `Y`
+ * - Non-focusable (`canFocus = false`), rendered above modal scrims, and unmounted during gameplay
  */
 @Composable
 fun ContextualActionPillBar(
@@ -120,7 +141,7 @@ fun ContextualActionPillBar(
             .focusProperties { canFocus = false }
             .clip(RoundedCornerShape(999.dp))
             .background(CynthiaPalette.SurfaceOverlay)
-            .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(999.dp))
+            .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(999.dp))
             .padding(horizontal = 18.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -143,14 +164,16 @@ fun ContextualActionPillBar(
                     Text(
                         text = hint.keyLabel,
                         fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = CynthiaFonts.Accent,
                         fontWeight = FontWeight.Bold,
                         color = CynthiaPalette.Periwinkle,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                 }
                 Text(
                     text = hint.actionLabel,
                     fontSize = 13.sp,
+                    fontFamily = CynthiaFonts.Body,
                     fontWeight = FontWeight.Medium,
                     color = CynthiaPalette.TextSecondary,
                 )

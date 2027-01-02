@@ -117,9 +117,10 @@ fun TvEditableTextCard(
                 focusedContainerColor = CynthiaPalette.SurfaceHover,
             ),
             border = CardDefaults.border(
-                border = Border(BorderStroke(1.dp, CynthiaPalette.KeylineBorder)),
+                border = Border(BorderStroke(1.dp, CynthiaPalette.BorderSubtle)),
                 focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
             ),
+            glow = CardDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
             scale = CardDefaults.scale(focusedScale = 1.02f),
         ) {
             Column(

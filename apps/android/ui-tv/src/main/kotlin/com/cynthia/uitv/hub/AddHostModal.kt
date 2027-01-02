@@ -40,7 +40,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +58,7 @@ import com.cynthia.uitv.state.AddHostMode
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.QrPairingSessionUi
 import com.cynthia.uitv.theme.CynthiaEmblemIcon
+import com.cynthia.uitv.theme.CynthiaFonts
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaPalette
 import com.cynthia.uitv.theme.cynthiaAmbientCanvas
@@ -126,7 +127,7 @@ fun AddHostModal(
                 .focusGroup()
                 .focusProperties { exit = { FocusRequester.Cancel } }
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 26.dp),
+                .padding(horizontal = 30.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Header
@@ -524,16 +525,17 @@ private fun QrPairingCard(
                 Text(
                     text = "LAN BRIDGE PAIRING • ${qr.hostName}",
                     fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = CynthiaFonts.Accent,
                     fontWeight = FontWeight.Bold,
                     color = CynthiaPalette.Periwinkle,
                 )
                 Text(
                     text = countdownLabel,
                     fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = CynthiaFonts.Accent,
                     fontWeight = FontWeight.Bold,
                     color = countdownColor,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                 )
             }
 
@@ -553,9 +555,10 @@ private fun QrPairingCard(
                 Text(
                     text = qr.verificationUrl,
                     fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = CynthiaFonts.Accent,
                     fontWeight = FontWeight.SemiBold,
                     color = CynthiaPalette.Periwinkle,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                 )
             }
 
@@ -576,11 +579,12 @@ private fun QrPairingCard(
                 Text(
                     text = spacedPin.ifBlank { "— — — —" },
                     fontSize = 32.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = CynthiaFonts.Accent,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 6.sp,
                     color = CynthiaPalette.TextPrimary,
                     textAlign = TextAlign.Center,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                 )
             }
 
@@ -622,6 +626,7 @@ private fun ModeTabButton(
             border = if (selected) Border.None else Border(BorderStroke(1.dp, Color.Transparent)),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
+        glow = ButtonDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
         scale = ButtonDefaults.scale(focusedScale = 1.02f),
     ) {
         Text(
