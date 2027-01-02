@@ -4,7 +4,6 @@ import com.cynthia.core.api.RemoteApp
 import com.cynthia.core.input.StickMouseCurve
 import com.cynthia.core.model.HostProfile
 import com.cynthia.core.model.StreamProfileType
-import com.cynthia.core.model.VideoCodec
 import com.cynthia.core.model.VideoPacingMode
 import com.cynthia.core.network.HostConnectionRoute
 import com.cynthia.core.network.HostWatchdogStatus
@@ -13,6 +12,7 @@ import com.cynthia.core.security.CertRotationPrompt
 import com.cynthia.core.webrtc.HostStreamPreferences
 import com.cynthia.core.webrtc.StreamTelemetrySnapshot
 import com.cynthia.uitv.theme.CynthiaIcon
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -55,6 +55,21 @@ data class AddHostModalState(
     val statusText: String = "",
     val errorText: String = "",
     val qrSession: QrPairingSessionUi? = null,
+)
+
+data class EditHostModalState(
+    val visible: Boolean = false,
+    val hostId: String = "",
+    val displayName: String = "",
+    val hostAddress: String = "",
+    val macAddress: String = "",
+    val vibepolloPort: Int = HostProfile.DEFAULT_VIBEPOLLO_PORT,
+    val bridgePort: Int = HostProfile.DEFAULT_BRIDGE_PORT,
+    val pinnedCertPreview: String = "",
+    val isTesting: Boolean = false,
+    val isBusy: Boolean = false,
+    val statusText: String = "",
+    val errorText: String = "",
 )
 
 data class SessionConflictState(
@@ -110,6 +125,17 @@ object PcShortcutCatalog {
     )
 }
 
+/**
+ * Exact angular bounds for a radial annular wedge with constant-width parallel divider channels.
+ */
+data class RadialWedgeAngles(
+    val outerStartDeg: Float,
+    val outerSweepDeg: Float,
+    val innerStartDeg: Float,
+    val innerSweepDeg: Float,
+    val midDeg: Float,
+)
+
 object RadialMenuGeometry {
     const val STICK_DEADZONE: Float = 0.35f
 
@@ -125,6 +151,41 @@ object RadialMenuGeometry {
         val span = 360.0 / sectorCount
         val shifted = (deg + span / 2.0) % 360.0
         return (shifted / span).toInt() % sectorCount
+    }
+
+    /**
+     * Computes symmetric inner and outer arc bounds for [sectorCount] (`4` or `2`) wedges so that
+     * adjacent wedge edges form **parallel straight divider channels** of constant linear width
+     * [gapPx] from [rInnerPx] to [rOuterPx]:
+     *  - `thetaInner = asin((gapPx / 2f) / rInnerPx)`
+     *  - `thetaOuter = asin((gapPx / 2f) / rOuterPx)`
+     */
+    fun computeParallelWedgeAngles(
+        rInnerPx: Float,
+        rOuterPx: Float,
+        gapPx: Float,
+        sectorCount: Int,
+    ): List<RadialWedgeAngles> {
+        val halfGap = (gapPx / 2f).coerceAtLeast(0f)
+        val sinInner = if (rInnerPx > 0f) (halfGap / rInnerPx).coerceIn(0f, 0.99f) else 0f
+        val sinOuter = if (rOuterPx > 0f) (halfGap / rOuterPx).coerceIn(0f, 0.99f) else 0f
+        val thetaInnerDeg = Math.toDegrees(asin(sinInner.toDouble())).toFloat()
+        val thetaOuterDeg = Math.toDegrees(asin(sinOuter.toDouble())).toFloat()
+
+        val centersDeg = if (sectorCount == 2) listOf(-90f, 90f) else listOf(-90f, 0f, 90f, 180f)
+        val halfSectorDeg = if (sectorCount == 2) 90f else 45f
+
+        return centersDeg.map { mid ->
+            val outerHalf = (halfSectorDeg - thetaOuterDeg).coerceAtLeast(1f)
+            val innerHalf = (halfSectorDeg - thetaInnerDeg).coerceAtLeast(1f)
+            RadialWedgeAngles(
+                outerStartDeg = mid - outerHalf,
+                outerSweepDeg = outerHalf * 2f,
+                innerStartDeg = mid - innerHalf,
+                innerSweepDeg = innerHalf * 2f,
+                midDeg = mid,
+            )
+        }
     }
 }
 
@@ -145,9 +206,12 @@ data class CynthiaTvUiState(
     val audioMuted: Boolean = false,
     val connectedControllerLabel: String = "Standard / Xbox",
     val stickDeadzonePct: Int = 5,
+    val stickMouseSpeedLevel: Int = 15,
     val stickMouseCurve: StickMouseCurve = StickMouseCurve.BALANCED,
     val pendingCertRotation: CertRotationPrompt? = null,
     val addHostModal: AddHostModalState = AddHostModalState(),
+    val hostMenuHostId: String? = null,
+    val editHostModal: EditHostModalState = EditHostModalState(),
     val sessionConflict: SessionConflictState? = null,
     val launchingStream: LaunchingStreamState? = null,
     val statusMessage: String = "",
@@ -157,6 +221,12 @@ data class CynthiaTvUiState(
 
     val selectedHost: HubHostUiItem?
         get() = hosts.firstOrNull { it.profile.id == selectedHostId } ?: hosts.firstOrNull()
+
+    val hostMenuTarget: HubHostUiItem?
+        get() = hostMenuHostId?.let { id -> hosts.firstOrNull { it.profile.id == id } }
+
+    val resolvedControllerProfileLabel: String
+        get() = connectedControllerLabel.trim().ifEmpty { "Standard / Xbox" }
 }
 
 data class CynthiaTvCallbacks(
@@ -165,6 +235,18 @@ data class CynthiaTvCallbacks(
     val onSelectSettingsCategory: (SettingsCategory) -> Unit = {},
     val onSelectHost: (String) -> Unit = {},
     val onDeleteHost: (String) -> Unit = {},
+    val onOpenHostMenu: (String) -> Unit = {},
+    val onCloseHostMenu: () -> Unit = {},
+    val onOpenEditHost: (String) -> Unit = {},
+    val onCloseEditHost: () -> Unit = {},
+    val onUpdateEditHostName: (String) -> Unit = {},
+    val onUpdateEditHostAddress: (String) -> Unit = {},
+    val onUpdateEditHostMac: (String) -> Unit = {},
+    val onTestEditHostConnection: () -> Unit = {},
+    val onResetHostTofuCert: (String) -> Unit = {},
+    val onRePairHost: (String) -> Unit = {},
+    val onWakeHost: (String) -> Unit = {},
+    val onSaveEditHost: () -> Unit = {},
     val onLaunchApp: (RemoteApp) -> Unit = {},
     val onRefreshHosts: () -> Unit = {},
     val onAddHost: () -> Unit = {},
@@ -181,6 +263,7 @@ data class CynthiaTvCallbacks(
     val onCancelLaunching: () -> Unit = {},
     val onUpdatePreferences: (HostStreamPreferences) -> Unit = {},
     val onUpdateDeadzonePct: (Int) -> Unit = {},
+    val onUpdateStickMouseSpeed: (Int) -> Unit = {},
     val onUpdateStickMouseCurve: (StickMouseCurve) -> Unit = {},
     val onSelectOverlay: (StreamOverlay) -> Unit = {},
     val onToggleStickMouse: () -> Unit = {},

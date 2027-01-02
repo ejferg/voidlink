@@ -79,6 +79,7 @@ data class HostProfile(
     val bridgePort: Int = DEFAULT_BRIDGE_PORT,
     val pinnedCertSha256: String? = null,
     val profileType: StreamProfileType = StreamProfileType.LOCAL_GIGE,
+    val macAddress: String? = null,
 ) {
     companion object {
         const val DEFAULT_VIBEPOLLO_PORT: Int = 47990

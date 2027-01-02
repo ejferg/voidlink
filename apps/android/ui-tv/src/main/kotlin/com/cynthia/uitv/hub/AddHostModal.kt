@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +31,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,13 +48,12 @@ import com.cynthia.uitv.state.QrPairingSessionUi
 import com.cynthia.uitv.theme.CynthiaEmblemIcon
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaPalette
+import com.cynthia.uitv.theme.cynthiaAmbientCanvas
 
 /**
  * 10-foot Cynthia-themed Add Host, LAN Scan, and RFC 8628 QR / 4-Digit PIN Pairing Modal.
- * Supports:
- * - One-click Scan LAN (`:47991/vibepollo-bridge/ping`) -> automatic QR / 4-digit PIN pairing
- * - Bridge-free direct `:47990` Vibepollo admin login (mints least-privilege token + pins TOFU cert)
- * - Bridge-free direct `:47990` scoped Bearer API token entry (pins TOFU cert)
+ * Uses [TvEditableTextCard] (Two-Stage Press-to-Edit) for all text inputs so D-pad / gamepad
+ * navigation traverses freely across Host Address, Name, Scan LAN, and Save without caret traps.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -68,18 +64,6 @@ fun AddHostModal(
     var username by remember(modal.visible) { mutableStateOf("") }
     var password by remember(modal.visible) { mutableStateOf("") }
     var manualToken by remember(modal.visible) { mutableStateOf("") }
-
-    val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = CynthiaPalette.TextPrimary,
-        unfocusedTextColor = CynthiaPalette.TextPrimary,
-        focusedContainerColor = CynthiaPalette.SurfaceHover,
-        unfocusedContainerColor = CynthiaPalette.BgCanvasDeep,
-        focusedBorderColor = CynthiaPalette.FocusRing,
-        unfocusedBorderColor = CynthiaPalette.BorderStrong,
-        focusedLabelColor = CynthiaPalette.Periwinkle,
-        unfocusedLabelColor = CynthiaPalette.TextSecondary,
-        cursorColor = CynthiaPalette.Periwinkle,
-    )
 
     Box(
         modifier = Modifier
@@ -92,7 +76,7 @@ fun AddHostModal(
             modifier = Modifier
                 .width(780.dp)
                 .clip(RoundedCornerShape(26.dp))
-                .background(CynthiaPalette.SurfaceOverlay)
+                .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(26.dp))
                 .padding(26.dp)
                 .verticalScroll(rememberScrollState()),
@@ -117,7 +101,7 @@ fun AddHostModal(
                             color = CynthiaPalette.TextPrimary,
                         )
                         Text(
-                            text = "Scan LAN for Cynthia Bridge (:47991) or connect directly via :47990 TOFU HTTPS",
+                            text = "Press OK on any text field to edit, or move right directly to Scan LAN",
                             fontSize = 12.sp,
                             color = CynthiaPalette.TextSecondary,
                         )
@@ -130,27 +114,25 @@ fun AddHostModal(
                 )
             }
 
-            // Host IP + Scan LAN row
+            // Host Address + Host Name + Scan LAN row (Two-Stage Press-to-Edit: zero focus trap!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
+                TvEditableTextCard(
+                    label = "Host IP / Tailscale Address",
                     value = modal.hostAddress,
                     onValueChange = callbacks.onUpdateAddHostAddress,
-                    label = { Text("Host IP or Tailscale Address (e.g. 10.0.0.40 or 100.x.y.z)") },
-                    singleLine = true,
-                    colors = textFieldColors,
-                    modifier = Modifier.weight(1.4f),
+                    placeholder = "10.0.0.40 or 100.x.y.z",
+                    modifier = Modifier.weight(1.35f),
                 )
-                OutlinedTextField(
+                TvEditableTextCard(
+                    label = "Host Name (optional)",
                     value = modal.displayName,
                     onValueChange = callbacks.onUpdateAddHostDisplayName,
-                    label = { Text("Name (optional)") },
-                    singleLine = true,
-                    colors = textFieldColors,
-                    modifier = Modifier.weight(0.8f),
+                    placeholder = "ejferg-desktop",
+                    modifier = Modifier.weight(0.95f),
                 )
                 OneUiPillActionButton(
                     label = if (modal.isScanningLan) "Scanning…" else "Scan LAN",
@@ -169,8 +151,8 @@ fun AddHostModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(999.dp))
-                    .background(CynthiaPalette.BgCanvasDeep)
-                    .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(999.dp))
+                    .background(CynthiaPalette.BgSurfaceDeep)
+                    .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(999.dp))
                     .padding(5.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -211,7 +193,7 @@ fun AddHostModal(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(CynthiaPalette.Surface)
-                                .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(18.dp))
+                                .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(18.dp))
                                 .padding(18.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
@@ -250,9 +232,9 @@ fun AddHostModal(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .background(CynthiaPalette.Surface)
-                            .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(18.dp))
+                            .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(18.dp))
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
                             text = "Direct :47990 HTTPS sign-in (works without Cynthia Bridge; mints a scoped token and pins your host's TLS certificate).",
@@ -260,21 +242,19 @@ fun AddHostModal(
                             color = CynthiaPalette.TextSecondary,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedTextField(
+                            TvEditableTextCard(
+                                label = "Vibepollo Username",
                                 value = username,
                                 onValueChange = { username = it },
-                                label = { Text("Vibepollo Username") },
-                                singleLine = true,
-                                colors = textFieldColors,
+                                placeholder = "admin",
                                 modifier = Modifier.weight(1f),
                             )
-                            OutlinedTextField(
+                            TvEditableTextCard(
+                                label = "Vibepollo Password",
                                 value = password,
                                 onValueChange = { password = it },
-                                label = { Text("Vibepollo Password") },
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                colors = textFieldColors,
+                                placeholder = "Enter password",
+                                isPassword = true,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -283,7 +263,7 @@ fun AddHostModal(
                             horizontalArrangement = Arrangement.End,
                         ) {
                             OneUiPillActionButton(
-                                label = if (modal.isBusy) "Connecting…" else "Sign In & Pin Host",
+                                label = if (modal.isBusy) "Connecting…" else "Sign In & Save",
                                 icon = CynthiaIcon.SHIELD,
                                 primary = true,
                                 onClick = {
@@ -307,22 +287,21 @@ fun AddHostModal(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .background(CynthiaPalette.Surface)
-                            .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(18.dp))
+                            .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(18.dp))
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
                             text = "Paste a scoped Bearer API token from Vibepollo Web UI → API Tokens to connect directly over :47990 TOFU HTTPS.",
                             fontSize = 12.sp,
                             color = CynthiaPalette.TextSecondary,
                         )
-                        OutlinedTextField(
+                        TvEditableTextCard(
+                            label = "Vibepollo Bearer API Token",
                             value = manualToken,
                             onValueChange = { manualToken = it },
-                            label = { Text("Vibepollo Bearer API Token") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            colors = textFieldColors,
+                            placeholder = "Paste Bearer token",
+                            isPassword = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(
@@ -330,7 +309,7 @@ fun AddHostModal(
                             horizontalArrangement = Arrangement.End,
                         ) {
                             OneUiPillActionButton(
-                                label = if (modal.isBusy) "Verifying…" else "Connect & Pin Host",
+                                label = if (modal.isBusy) "Verifying…" else "Connect & Save",
                                 icon = CynthiaIcon.SHIELD,
                                 primary = true,
                                 onClick = {
@@ -371,7 +350,7 @@ fun AddHostModal(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(CynthiaPalette.SurfaceHover)
-                        .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(14.dp))
+                        .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Text(
@@ -404,7 +383,7 @@ private fun QrPairingCard(
     }
     val countdownColor = when {
         qr.expired || qr.locked -> CynthiaPalette.Danger
-        qr.remainingSeconds <= 30 -> CynthiaPalette.Warning
+        qr.remainingSeconds <= 30 -> CynthiaPalette.WarningText
         else -> CynthiaPalette.Periwinkle
     }
 
@@ -413,7 +392,7 @@ private fun QrPairingCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(CynthiaPalette.Surface)
-            .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(20.dp))
+            .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(20.dp))
             .padding(18.dp),
         horizontalArrangement = Arrangement.spacedBy(22.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -489,8 +468,8 @@ private fun QrPairingCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(CynthiaPalette.BgCanvasDeep)
-                    .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(10.dp))
+                    .background(CynthiaPalette.BgSurfaceDeep)
+                    .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Text(
@@ -511,7 +490,7 @@ private fun QrPairingCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(CynthiaPalette.BgCanvasDeep)
+                    .background(CynthiaPalette.BgSurfaceDeep)
                     .border(1.5.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(14.dp))
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -562,6 +541,7 @@ private fun ModeTabButton(
             focusedContentColor = CynthiaPalette.TextPrimary,
         ),
         border = ButtonDefaults.border(
+            border = if (selected) Border.None else Border(BorderStroke(1.dp, Color.Transparent)),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
         scale = ButtonDefaults.scale(focusedScale = 1.02f),

@@ -2,6 +2,7 @@ package com.cynthia.uitv.overlay
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -36,13 +38,15 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
-import com.cynthia.uitv.state.StreamOverlay
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
+import com.cynthia.uitv.state.RadialMenuGeometry
+import com.cynthia.uitv.state.StreamOverlay
 import com.cynthia.uitv.theme.CynthiaEmblemIcon
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaPalette
@@ -61,9 +65,11 @@ private data class RadialSector(
 
 /**
  * Compact 340dp Concentric 4-Wedge One UI Radial Menu matching `radial-menu.js`:
- *  - `R_inner = 76dp`, `R_outer = 162dp`, uniform `4°` gap
+ *  - `R_inner = 76dp`, `R_outer = 162dp`, `midRadius = 119dp`
+ *  - Constant-width `6dp` **parallel straight** divider channels computed via
+ *    `thetaInner = asin((gapPx / 2f) / rInnerPx)` and `thetaOuter = asin((gapPx / 2f) / rOuterPx)`
+ *  - Crisp `24dp` monochrome icons dead-centered on each wedge's polar centroid
  *  - Top: PC Toolbox, Right: Stick Mouse, Bottom: Disconnect/Quit (2-wedge sub-ring), Left: Quick Panel
- *  - Center 132dp `#0D1021` hub displaying Cynthia emblem, active wedge title, and muted subtitle
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -77,8 +83,8 @@ fun RadialMenuOverlay(
 
     val sectors = if (disconnectSubRing) {
         listOf(
-            RadialSector("disconnect", "Disconnect", "Keep app running", CynthiaIcon.ARROW_LEFT),
-            RadialSector("quit", "Quit App", "Close host app", CynthiaIcon.POWER, danger = true),
+            RadialSector("disconnect", "Disconnect", "Keep app running", CynthiaIcon.DISCONNECT),
+            RadialSector("quit", "Quit App", "Close host app", CynthiaIcon.QUIT, danger = true),
         )
     } else {
         listOf(
@@ -190,21 +196,27 @@ fun RadialMenuOverlay(
                     val cy = size.height / 2f
                     val rInner = 76.dp.toPx()
                     val rOuter = 162.dp.toPx()
-                    val rMid = 119.dp.toPx()
-                    val iconSizePx = 26.dp.toPx()
+                    val rMid = (rInner + rOuter) / 2f
+                    val gapPx = 6.dp.toPx()
+                    val iconSizePx = 24.dp.toPx()
+                    val iconBox = Size(iconSizePx, iconSizePx)
                     val glyphStroke = Stroke(
                         width = 1.85.dp.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
                     )
 
-                    val centersDeg = if (sectors.size == 2) listOf(-90f, 90f) else listOf(-90f, 0f, 90f, 180f)
-                    val halfSweep = if (sectors.size == 2) 88f else 43f
+                    val wedgeAngles = RadialMenuGeometry.computeParallelWedgeAngles(
+                        rInnerPx = rInner,
+                        rOuterPx = rOuter,
+                        gapPx = gapPx,
+                        sectorCount = sectors.size,
+                    )
+                    val outerRect = Rect(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter)
+                    val innerRect = Rect(cx - rInner, cy - rInner, cx + rInner, cy + rInner)
 
                     sectors.forEachIndexed { idx, sector ->
-                        val mid = centersDeg[idx]
-                        val startDeg = mid - halfSweep
-                        val sweepDeg = halfSweep * 2f
+                        val angles = wedgeAngles[idx]
                         val isSel = idx == safeIndex
 
                         val fillColor = when {
@@ -218,26 +230,34 @@ fun RadialMenuOverlay(
                             isSel -> CynthiaPalette.FocusRing
                             sector.active -> CynthiaPalette.Periwinkle
                             sector.danger -> CynthiaPalette.DangerBorder
-                            else -> CynthiaPalette.BorderStrong
+                            else -> CynthiaPalette.KeylineBorder
                         }
                         val iconTint = when {
                             isSel -> CynthiaPalette.TextPrimary
                             sector.danger -> CynthiaPalette.Danger
-                            else -> CynthiaPalette.TextPrimary.copy(alpha = 0.90f)
+                            else -> CynthiaPalette.TextPrimary.copy(alpha = 0.92f)
                         }
-                        val strokePx = (if (isSel) 2.dp else 1.5.dp).toPx()
+                        val strokePx = (if (isSel) 2.dp else 1.dp).toPx()
 
-                        val outerRect = Rect(cx - rOuter, cy - rOuter, cx + rOuter, cy + rOuter)
-                        val innerRect = Rect(cx - rInner, cy - rInner, cx + rInner, cy + rInner)
                         val wedgePath = Path().apply {
-                            arcTo(outerRect, startDeg, sweepDeg, forceMoveTo = true)
-                            arcTo(innerRect, startDeg + sweepDeg, -sweepDeg, forceMoveTo = false)
+                            arcTo(
+                                rect = outerRect,
+                                startAngleDegrees = angles.outerStartDeg,
+                                sweepAngleDegrees = angles.outerSweepDeg,
+                                forceMoveTo = true,
+                            )
+                            arcTo(
+                                rect = innerRect,
+                                startAngleDegrees = angles.innerStartDeg + angles.innerSweepDeg,
+                                sweepAngleDegrees = -angles.innerSweepDeg,
+                                forceMoveTo = false,
+                            )
                             close()
                         }
                         drawPath(wedgePath, fillColor)
                         drawPath(wedgePath, strokeColor, style = Stroke(width = strokePx))
 
-                        val rad = Math.toRadians(mid.toDouble())
+                        val rad = Math.toRadians(angles.midDeg.toDouble())
                         val iconCenter = Offset(
                             cx + (rMid * cos(rad)).toFloat(),
                             cy + (rMid * sin(rad)).toFloat(),
@@ -250,6 +270,7 @@ fun RadialMenuOverlay(
                                 icon = sector.icon,
                                 tint = iconTint,
                                 stroke = glyphStroke,
+                                glyphSize = iconBox,
                             )
                         }
                     }
@@ -261,21 +282,26 @@ fun RadialMenuOverlay(
                         .size(132.dp)
                         .clip(CircleShape)
                         .background(CynthiaPalette.BgCanvas)
+                        .border(1.dp, CynthiaPalette.KeylineBorder, CircleShape)
                         .padding(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    CynthiaEmblemIcon(size = 32.dp)
+                    CynthiaEmblemIcon(size = 30.dp)
                     Text(
                         text = activeSector.title,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = CynthiaPalette.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = activeSector.subtitle,
                         fontSize = 11.sp,
                         color = CynthiaPalette.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

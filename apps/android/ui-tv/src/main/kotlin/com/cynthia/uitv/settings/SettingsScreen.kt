@@ -2,6 +2,7 @@ package com.cynthia.uitv.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
@@ -35,12 +37,13 @@ import com.cynthia.core.model.VideoCodec
 import com.cynthia.core.model.VideoPacingMode
 import com.cynthia.uitv.hub.OneUiPillActionButton
 import com.cynthia.uitv.state.BitrateStepCatalog
-import com.cynthia.uitv.state.SettingsCategory
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
+import com.cynthia.uitv.state.SettingsCategory
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaMonochromeIcon
 import com.cynthia.uitv.theme.CynthiaPalette
+import com.cynthia.uitv.theme.cynthiaAmbientCanvas
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -51,7 +54,7 @@ fun CynthiaSettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CynthiaPalette.BgCanvas)
+            .cynthiaAmbientCanvas()
             .padding(horizontal = 48.dp, vertical = 32.dp),
     ) {
         Row(
@@ -88,7 +91,8 @@ fun CynthiaSettingsScreen(
             Column(
                 modifier = Modifier
                     .width(220.dp)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 for (category in SettingsCategory.entries) {
@@ -99,11 +103,17 @@ fun CynthiaSettingsScreen(
                         shape = ButtonDefaults.shape(RoundedCornerShape(14.dp)),
                         colors = ButtonDefaults.colors(
                             containerColor = if (selected) CynthiaPalette.Accent else CynthiaPalette.Surface,
-                            focusedContainerColor = CynthiaPalette.Accent,
+                            focusedContainerColor = CynthiaPalette.AccentHover,
                             contentColor = CynthiaPalette.TextPrimary,
-                            focusedContentColor = Color.White,
+                            focusedContentColor = CynthiaPalette.TextPrimary,
                         ),
                         border = ButtonDefaults.border(
+                            border = Border(
+                                BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) CynthiaPalette.AccentHover else CynthiaPalette.KeylineBorder,
+                                )
+                            ),
                             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
                         ),
                         scale = ButtonDefaults.scale(focusedScale = 1.03f),
@@ -115,19 +125,25 @@ fun CynthiaSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            CynthiaMonochromeIcon(category.icon, size = 20.dp, tint = Color.White)
-                            Text(text = category.label, fontWeight = FontWeight.SemiBold)
+                            CynthiaMonochromeIcon(category.icon, size = 20.dp, tint = CynthiaPalette.TextPrimary)
+                            Text(
+                                text = category.label,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
             }
 
-            // Right Panel
+            // Right Panel (with vertical padding so scaled focus borders never clip)
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 when (state.settingsCategory) {
@@ -189,6 +205,20 @@ private fun VideoSettingsPanel(
     )
 
     SettingSegmentRow(
+        title = "Frame Rate (FPS)",
+        subtitle = "Target stream refresh rate saved per host",
+        options = listOf(
+            30 to "30",
+            60 to "60",
+            120 to "120",
+        ),
+        selected = prefs.fps,
+        onSelect = { fps ->
+            callbacks.onUpdatePreferences(prefs.copy(fps = fps))
+        },
+    )
+
+    SettingSegmentRow(
         title = "Codec",
         subtitle = "Zero-copy MediaCodec SurfaceView hardware decoder",
         options = listOf(
@@ -245,7 +275,7 @@ private fun ControllerSettingsPanel(
     SettingReadoutRow(
         title = "Active Controller Profile",
         subtitle = "Bluetooth & 2.4 GHz USB dongle (Razer Wolverine V3 Pro 8K / Xbox / PS)",
-        value = state.connectedControllerLabel,
+        value = state.resolvedControllerProfileLabel,
     )
 
     SettingStepperRow(
@@ -254,6 +284,14 @@ private fun ControllerSettingsPanel(
         valueLabel = "${state.stickDeadzonePct}%",
         onDecrement = { callbacks.onUpdateDeadzonePct((state.stickDeadzonePct - 1).coerceAtLeast(0)) },
         onIncrement = { callbacks.onUpdateDeadzonePct((state.stickDeadzonePct + 1).coerceAtMost(25)) },
+    )
+
+    SettingStepperRow(
+        title = "Stick Mouse Speed",
+        subtitle = "Cursor travel speed when Stick Mouse mode is active",
+        valueLabel = "${state.stickMouseSpeedLevel}",
+        onDecrement = { callbacks.onUpdateStickMouseSpeed((state.stickMouseSpeedLevel - 1).coerceAtLeast(5)) },
+        onIncrement = { callbacks.onUpdateStickMouseSpeed((state.stickMouseSpeedLevel + 1).coerceAtMost(30)) },
     )
 
     SettingSegmentRow(
@@ -308,29 +346,39 @@ private fun ConnectionSettingsPanel(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(CynthiaPalette.Surface)
+                .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(16.dp))
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Remove Saved Host",
+                    text = "Manage Saved Host",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = CynthiaPalette.TextPrimary,
                 )
                 Text(
-                    text = "Delete saved token & host entry for ${host.profile.name}",
+                    text = "Edit address, test connection, reset TOFU cert, or remove ${host.profile.name}",
                     style = MaterialTheme.typography.bodySmall,
                     color = CynthiaPalette.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            OneUiPillActionButton(
-                label = "Remove",
-                icon = CynthiaIcon.CLOSE,
-                danger = true,
-                onClick = { callbacks.onDeleteHost(host.profile.id) },
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OneUiPillActionButton(
+                    label = "Edit Host",
+                    icon = CynthiaIcon.SLIDERS,
+                    onClick = { callbacks.onOpenEditHost(host.profile.id) },
+                )
+                OneUiPillActionButton(
+                    label = "Remove",
+                    icon = CynthiaIcon.TRASH,
+                    danger = true,
+                    onClick = { callbacks.onDeleteHost(host.profile.id) },
+                )
+            }
         }
     }
 }
@@ -349,6 +397,7 @@ private fun SettingReadoutRow(title: String, subtitle: String, value: String) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CynthiaPalette.Surface)
+            .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(16.dp))
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -357,7 +406,14 @@ private fun SettingReadoutRow(title: String, subtitle: String, value: String) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = CynthiaPalette.TextPrimary)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = CynthiaPalette.TextSecondary)
         }
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = CynthiaPalette.Periwinkle)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = CynthiaPalette.Periwinkle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -375,6 +431,7 @@ private fun <T> SettingSegmentRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CynthiaPalette.Surface)
+            .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(16.dp))
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -390,12 +447,18 @@ private fun <T> SettingSegmentRow(
                     onClick = { onSelect(value) },
                     shape = ButtonDefaults.shape(RoundedCornerShape(999.dp)),
                     colors = ButtonDefaults.colors(
-                        containerColor = if (active) CynthiaPalette.Accent else CynthiaPalette.BgCanvas,
-                        focusedContainerColor = CynthiaPalette.Accent,
+                        containerColor = if (active) CynthiaPalette.Accent else CynthiaPalette.BgSurfaceDeep,
+                        focusedContainerColor = CynthiaPalette.AccentHover,
                         contentColor = CynthiaPalette.TextPrimary,
                         focusedContentColor = Color.White,
                     ),
                     border = ButtonDefaults.border(
+                        border = Border(
+                            BorderStroke(
+                                width = if (active) 1.5.dp else 1.dp,
+                                color = if (active) CynthiaPalette.AccentHover else CynthiaPalette.KeylineBorder,
+                            )
+                        ),
                         focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
                     ),
                     scale = ButtonDefaults.scale(focusedScale = 1.03f),
@@ -421,6 +484,7 @@ private fun SettingStepperRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CynthiaPalette.Surface)
+            .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(16.dp))
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -437,10 +501,15 @@ private fun SettingStepperRow(
                 onClick = onDecrement,
                 shape = ButtonDefaults.shape(RoundedCornerShape(999.dp)),
                 colors = ButtonDefaults.colors(
-                    containerColor = CynthiaPalette.BgCanvas,
+                    containerColor = CynthiaPalette.BgSurfaceDeep,
                     focusedContainerColor = CynthiaPalette.Accent,
+                    contentColor = CynthiaPalette.TextPrimary,
+                    focusedContentColor = CynthiaPalette.TextPrimary,
                 ),
-                border = ButtonDefaults.border(focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing))),
+                border = ButtonDefaults.border(
+                    border = Border(BorderStroke(1.dp, CynthiaPalette.KeylineBorder)),
+                    focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
+                ),
             ) {
                 Text("-", fontWeight = FontWeight.Bold)
             }
@@ -449,10 +518,15 @@ private fun SettingStepperRow(
                 onClick = onIncrement,
                 shape = ButtonDefaults.shape(RoundedCornerShape(999.dp)),
                 colors = ButtonDefaults.colors(
-                    containerColor = CynthiaPalette.BgCanvas,
+                    containerColor = CynthiaPalette.BgSurfaceDeep,
                     focusedContainerColor = CynthiaPalette.Accent,
+                    contentColor = CynthiaPalette.TextPrimary,
+                    focusedContentColor = CynthiaPalette.TextPrimary,
                 ),
-                border = ButtonDefaults.border(focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing))),
+                border = ButtonDefaults.border(
+                    border = Border(BorderStroke(1.dp, CynthiaPalette.KeylineBorder)),
+                    focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
+                ),
             ) {
                 Text("+", fontWeight = FontWeight.Bold)
             }

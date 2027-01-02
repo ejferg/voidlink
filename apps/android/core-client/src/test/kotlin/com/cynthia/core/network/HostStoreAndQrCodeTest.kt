@@ -3,9 +3,12 @@ package com.cynthia.core.network
 import com.cynthia.core.model.HostProfile
 import com.cynthia.core.model.JsonFileHostProfileStore
 import com.cynthia.core.model.SavedHostRecord
+import com.cynthia.core.webrtc.HostStreamPreferences
+import com.cynthia.core.webrtc.StreamProfileResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
@@ -57,5 +60,32 @@ class HostStoreAndQrCodeTest {
         assertFalse(qr.isDark(7, 7))
         // Fixed dark module at (8, size - 8)
         assertTrue(qr.isDark(8, qr.size - 8))
+    }
+
+    @Test
+    fun wakeOnLanBuilds102ByteMagicPacketAndValidatesMacAddress() {
+        assertEquals("AA:BB:CC:DD:EE:FF", WakeOnLanSender.normalizeMacAddress("aa-bb-cc-dd-ee-ff"))
+        assertNull(WakeOnLanSender.normalizeMacAddress("not-a-mac"))
+
+        val packet = WakeOnLanSender.buildMagicPacket("00:11:22:33:44:55")
+        assertNotNull(packet)
+        assertEquals(102, packet!!.size)
+        for (i in 0 until 6) {
+            assertEquals(0xFF.toByte(), packet[i])
+        }
+        assertEquals(0x00.toByte(), packet[6])
+        assertEquals(0x55.toByte(), packet[11])
+        assertEquals(0x55.toByte(), packet[101])
+    }
+
+    @Test
+    fun streamProfileResolverPreserves30_60_120FpsSelection() {
+        for (fps in listOf(30, 60, 120)) {
+            val resolved = StreamProfileResolver.resolve(
+                hostAddress = "10.0.0.40",
+                prefs = HostStreamPreferences(hostId = "h1", fps = fps),
+            )
+            assertEquals(fps, resolved.streamConfig.fps)
+        }
     }
 }
