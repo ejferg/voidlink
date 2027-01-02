@@ -29,6 +29,44 @@ enum class StreamOverlay {
     PC_TOOLBOX,
 }
 
+enum class AddHostMode {
+    QR_PAIR,
+    CREDENTIALS,
+    TOKEN,
+}
+
+data class QrPairingSessionUi(
+    val pin: String,
+    val verificationUrl: String,
+    val verificationUrlComplete: String,
+    val hostName: String,
+    val remainingSeconds: Int,
+    val expired: Boolean = false,
+    val locked: Boolean = false,
+)
+
+data class AddHostModalState(
+    val visible: Boolean = false,
+    val mode: AddHostMode = AddHostMode.QR_PAIR,
+    val hostAddress: String = "",
+    val displayName: String = "",
+    val isScanningLan: Boolean = false,
+    val isBusy: Boolean = false,
+    val statusText: String = "",
+    val errorText: String = "",
+    val qrSession: QrPairingSessionUi? = null,
+)
+
+data class SessionConflictState(
+    val app: RemoteApp,
+    val serverError: String,
+)
+
+data class LaunchingStreamState(
+    val appTitle: String,
+    val statusText: String,
+)
+
 enum class SettingsCategory(val label: String, val icon: CynthiaIcon) {
     VIDEO("Video", CynthiaIcon.MONITOR),
     CONTROLLER("Controller", CynthiaIcon.GAMEPAD),
@@ -109,6 +147,9 @@ data class CynthiaTvUiState(
     val stickDeadzonePct: Int = 5,
     val stickMouseCurve: StickMouseCurve = StickMouseCurve.BALANCED,
     val pendingCertRotation: CertRotationPrompt? = null,
+    val addHostModal: AddHostModalState = AddHostModalState(),
+    val sessionConflict: SessionConflictState? = null,
+    val launchingStream: LaunchingStreamState? = null,
     val statusMessage: String = "",
 ) {
     val isStreaming: Boolean
@@ -123,9 +164,21 @@ data class CynthiaTvCallbacks(
     val onCloseSettings: () -> Unit = {},
     val onSelectSettingsCategory: (SettingsCategory) -> Unit = {},
     val onSelectHost: (String) -> Unit = {},
+    val onDeleteHost: (String) -> Unit = {},
     val onLaunchApp: (RemoteApp) -> Unit = {},
     val onRefreshHosts: () -> Unit = {},
     val onAddHost: () -> Unit = {},
+    val onCloseAddHost: () -> Unit = {},
+    val onSelectAddHostMode: (AddHostMode) -> Unit = {},
+    val onUpdateAddHostAddress: (String) -> Unit = {},
+    val onUpdateAddHostDisplayName: (String) -> Unit = {},
+    val onScanLanForHost: () -> Unit = {},
+    val onStartQrPairing: (hostAddress: String, displayName: String) -> Unit = { _, _ -> },
+    val onSubmitDirectCredentials: (hostAddress: String, displayName: String, username: String, password: String) -> Unit = { _, _, _, _ -> },
+    val onSubmitDirectToken: (hostAddress: String, displayName: String, token: String) -> Unit = { _, _, _ -> },
+    val onForceLaunchConflict: () -> Unit = {},
+    val onDismissConflict: () -> Unit = {},
+    val onCancelLaunching: () -> Unit = {},
     val onUpdatePreferences: (HostStreamPreferences) -> Unit = {},
     val onUpdateDeadzonePct: (Int) -> Unit = {},
     val onUpdateStickMouseCurve: (StickMouseCurve) -> Unit = {},

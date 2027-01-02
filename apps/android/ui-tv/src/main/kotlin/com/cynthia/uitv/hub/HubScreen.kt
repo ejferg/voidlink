@@ -188,17 +188,37 @@ fun CynthiaHubScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        CynthiaMonochromeIcon(CynthiaIcon.GAMEPAD, size = 36.dp, tint = CynthiaPalette.TextSecondary)
+                        CynthiaMonochromeIcon(CynthiaIcon.GAMEPAD, size = 36.dp, tint = CynthiaPalette.Periwinkle)
                         Text(
-                            text = "No Gaming PCs or Applications Loaded",
+                            text = if (state.hosts.isEmpty()) "No Gaming PCs Added" else "No Applications Loaded",
                             style = MaterialTheme.typography.titleMedium,
                             color = CynthiaPalette.TextPrimary,
                         )
                         Text(
-                            text = "Add a LAN or Tailscale (100.x.y.z) Vibepollo host to launch 4K60 HDR10 streams directly on :47990.",
+                            text = if (state.hosts.isEmpty()) {
+                                "Add a LAN or Tailscale (100.x.y.z) Vibepollo host to launch 4K60 HDR10 streams directly on :47990."
+                            } else {
+                                "Select Refresh to reload applications from ${state.selectedHost?.profile?.name ?: "your host"}."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = CynthiaPalette.TextSecondary,
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        if (state.hosts.isEmpty()) {
+                            OneUiPillActionButton(
+                                label = "Add Your First Host",
+                                icon = CynthiaIcon.PLUS,
+                                primary = true,
+                                onClick = callbacks.onAddHost,
+                            )
+                        } else {
+                            OneUiPillActionButton(
+                                label = "Refresh Applications",
+                                icon = CynthiaIcon.REFRESH,
+                                primary = true,
+                                onClick = callbacks.onRefreshHosts,
+                            )
+                        }
                     }
                 }
             } else {
@@ -220,6 +240,24 @@ fun CynthiaHubScreen(
             }
         }
 
+        // Add Host / Scan LAN / QR-PIN Pairing Modal
+        if (state.addHostModal.visible) {
+            AddHostModal(
+                modal = state.addHostModal,
+                callbacks = callbacks,
+            )
+        }
+
+        // Active Session Conflict Modal (409 -> Force Quit & Launch)
+        state.sessionConflict?.let { conflict ->
+            SessionConflictModal(
+                appTitle = conflict.app.title,
+                serverError = conflict.serverError,
+                onForceLaunch = callbacks.onForceLaunchConflict,
+                onCancel = callbacks.onDismissConflict,
+            )
+        }
+
         // Explicit TOFU Certificate Rotation Re-Trust Dialog (never silently accepted)
         state.pendingCertRotation?.let { prompt ->
             CertRotationModal(
@@ -227,6 +265,70 @@ fun CynthiaHubScreen(
                 onApprove = { callbacks.onApproveCertRotation(prompt) },
                 onReject = { callbacks.onRejectCertRotation(prompt.hostKey) },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SessionConflictModal(
+    appTitle: String,
+    serverError: String,
+    onForceLaunch: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CynthiaPalette.BgCanvas.copy(alpha = 0.84f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .width(580.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(CynthiaPalette.SurfaceOverlay)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Active Session Conflict",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = CynthiaPalette.TextPrimary,
+            )
+            Text(
+                text = "Another streaming session is active on this host. Close it to launch $appTitle?",
+                style = MaterialTheme.typography.bodyMedium,
+                color = CynthiaPalette.TextSecondary,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CynthiaPalette.DangerBg)
+                    .padding(14.dp),
+            ) {
+                Text(
+                    text = serverError,
+                    fontSize = 12.sp,
+                    color = CynthiaPalette.Danger,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OneUiPillActionButton(label = "Cancel", icon = CynthiaIcon.CLOSE, onClick = onCancel)
+                    OneUiPillActionButton(
+                        label = "Force Quit & Launch",
+                        icon = CynthiaIcon.POWER,
+                        danger = true,
+                        onClick = onForceLaunch,
+                    )
+                }
+            }
         }
     }
 }
