@@ -1,23 +1,23 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Installs the VoidLink Vibepollo LAN Bridge as a real auto-starting Windows
-  Service (`VoidLinkBridge` in services.msc) and configures a Private LAN /
+  Installs the Cynthia Vibepollo LAN Bridge as a real auto-starting Windows
+  Service (`CynthiaBridge` in services.msc) and configures a Private LAN /
   Tailscale Windows Defender Firewall rule on TCP 47991.
 
 .DESCRIPTION
   Run from an elevated (Administrator) PowerShell prompt on your Windows Vibepollo PC
-  (or invoked automatically by VoidLink-Bridge-Setup-x64.exe):
+  (or invoked automatically by Cynthia-Bridge-Setup-x64.exe):
     powershell -ExecutionPolicy Bypass -File .\install-windows-lan-bridge.ps1
 
-  - Automatically detects `VoidLink-Bridge-Windows-x64.exe` next to this script
+  - Automatically detects `Cynthia-Bridge-Windows-x64.exe` next to this script
     for a true zero-Node installation (falls back to `node.exe` +
     `vibepollo-lan-bridge.mjs` only if `-UseNode` is specified or no `.exe` is present).
   - Safe for in-place execution when files are already extracted directly into
     `$InstallDir` (e.g. via Inno Setup `{app}`): skips self-copy when source and
     destination resolve to the same full path.
-  - Compiles a tiny inline .NET `ServiceBase` supervisor (`VoidLinkBridgeService.exe`)
-    via built-in Windows PowerShell `Add-Type` so `VoidLinkBridge` runs natively
+  - Compiles a tiny inline .NET `ServiceBase` supervisor (`CynthiaBridgeService.exe`)
+    via built-in Windows PowerShell `Add-Type` so `CynthiaBridge` runs natively
     under Windows SCM (`services.msc`) before user login with 10s crash recovery.
 #>
 
@@ -25,8 +25,8 @@
 param(
   [int]$Port = 47991,
   [string]$UpstreamTarget = "https://127.0.0.1:47990",
-  [string]$InstallDir = "$env:ProgramFiles\VoidLink-Bridge",
-  [string]$DataDir = "$env:ProgramData\VoidLink-Bridge",
+  [string]$InstallDir = "$env:ProgramFiles\Cynthia-Bridge",
+  [string]$DataDir = "$env:ProgramData\Cynthia-Bridge",
   [string]$BridgeToken = "",
   [switch]$UseNode,
   [switch]$OpenDashboard
@@ -57,7 +57,7 @@ function Copy-FileIfDistinct {
 function Stop-LingeringBridgeProcesses {
   param([string]$TargetDir)
   $normalizedDir = [System.IO.Path]::GetFullPath($TargetDir).TrimEnd('\')
-  foreach ($procName in @("VoidLinkBridgeService", "VoidLink-Bridge-Windows-x64")) {
+  foreach ($procName in @("CynthiaBridgeService", "Cynthia-Bridge-Windows-x64")) {
     $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
     foreach ($p in $procs) {
       try {
@@ -72,35 +72,35 @@ function Stop-LingeringBridgeProcesses {
   }
 }
 
-$ServiceName = "VoidLinkBridge"
-$ServiceDisplayName = "VoidLink Vibepollo Bridge"
-$LegacyTaskName = "VoidLinkVibepolloLanBridge"
-$FirewallRuleName = "VoidLink-Bridge (TCP-In $Port)"
-$LegacyFirewallRuleName = "VoidLink-Tizen Vibepollo LAN Bridge (TCP $Port)"
+$ServiceName = "CynthiaBridge"
+$ServiceDisplayName = "Cynthia Vibepollo Bridge"
+$LegacyTaskName = "CynthiaVibepolloLanBridge"
+$FirewallRuleName = "Cynthia-Bridge (TCP-In $Port)"
+$LegacyFirewallRuleName = "Cynthia-Tizen Vibepollo LAN Bridge (TCP $Port)"
 
 $InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 $DataDir = [System.IO.Path]::GetFullPath($DataDir).TrimEnd('\')
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$SourceExe = Join-Path $ScriptDir "VoidLink-Bridge-Windows-x64.exe"
+$SourceExe = Join-Path $ScriptDir "Cynthia-Bridge-Windows-x64.exe"
 $SourceMjs = Join-Path $ScriptDir "vibepollo-lan-bridge.mjs"
 $SourceToken = Join-Path $ScriptDir "bridge-token.json"
 
 $UseStandaloneExe = (-not $UseNode) -and (Test-Path $SourceExe)
 if (-not $UseStandaloneExe) {
   if (-not (Test-Path $SourceMjs)) {
-    Write-Error "Could not find VoidLink-Bridge-Windows-x64.exe or vibepollo-lan-bridge.mjs in: $ScriptDir"
+    Write-Error "Could not find Cynthia-Bridge-Windows-x64.exe or vibepollo-lan-bridge.mjs in: $ScriptDir"
     exit 1
   }
   $NodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
   if (-not $NodeCmd) {
-    Write-Error "VoidLink-Bridge-Windows-x64.exe was not found and node.exe is not on PATH. Download VoidLink-Bridge-Setup-x64.exe or install Node.js 20+."
+    Write-Error "Cynthia-Bridge-Windows-x64.exe was not found and node.exe is not on PATH. Download Cynthia-Bridge-Setup-x64.exe or install Node.js 20+."
     exit 1
   }
   $NodePath = $NodeCmd.Source
 }
 
-Write-Host "Installing VoidLink Vibepollo Bridge..." -ForegroundColor Cyan
+Write-Host "Installing Cynthia Vibepollo Bridge..." -ForegroundColor Cyan
 Write-Host "  Mode       : $(if ($UseStandaloneExe) { 'Standalone Windows Executable (Zero-Node)' } else { 'Node.js Runtime (' + $NodePath + ')' })"
 Write-Host "  InstallDir : $InstallDir"
 Write-Host "  DataDir    : $DataDir"
@@ -138,7 +138,7 @@ $TokenFilePath = Join-Path $DataDir "bridge-token.json"
 $LogFilePath = Join-Path $DataDir "bridge.log"
 
 if ($UseStandaloneExe) {
-  $TargetExe = Join-Path $InstallDir "VoidLink-Bridge-Windows-x64.exe"
+  $TargetExe = Join-Path $InstallDir "Cynthia-Bridge-Windows-x64.exe"
   Copy-FileIfDistinct -Source $SourceExe -Destination $TargetExe
   $ChildExecutable = $TargetExe
   $ChildArguments = ""
@@ -157,13 +157,13 @@ if ($UseStandaloneExe) {
   $ChildArguments = "`"$TargetMjs`""
 }
 
-# Copy bundled offline VoidLinkTizen.wgt asset (when present in distribution folder)
+# Copy bundled offline CynthiaTizen.wgt asset (when present in distribution folder)
 $SourceAssetsDir = Join-Path $ScriptDir "assets"
-$SourceWgt = Join-Path $SourceAssetsDir "VoidLinkTizen.wgt"
+$SourceWgt = Join-Path $SourceAssetsDir "CynthiaTizen.wgt"
 if (Test-Path $SourceWgt) {
   $TargetAssetsDir = Join-Path $InstallDir "assets"
   New-Item -ItemType Directory -Path $TargetAssetsDir -Force | Out-Null
-  foreach ($assetFile in @("VoidLinkTizen.wgt", "VoidLinkTizen.wgt.sha256", "VoidLinkTizen.wgt.json")) {
+  foreach ($assetFile in @("CynthiaTizen.wgt", "CynthiaTizen.wgt.sha256", "CynthiaTizen.wgt.json")) {
     $assetSrc = Join-Path $SourceAssetsDir $assetFile
     if (Test-Path $assetSrc) {
       Copy-FileIfDistinct -Source $assetSrc -Destination (Join-Path $TargetAssetsDir $assetFile)
@@ -213,8 +213,8 @@ $configLines = @(
 )
 [System.IO.File]::WriteAllLines($ConfigFilePath, $configLines, (New-Object System.Text.UTF8Encoding($false)))
 
-# 3. Compile native C# Windows ServiceBase host (VoidLinkBridgeService.exe) via Add-Type
-$ServiceWrapperExe = Join-Path $InstallDir "VoidLinkBridgeService.exe"
+# 3. Compile native C# Windows ServiceBase host (CynthiaBridgeService.exe) via Add-Type
+$ServiceWrapperExe = Join-Path $InstallDir "CynthiaBridgeService.exe"
 $ServiceSource = @"
 using System;
 using System.Collections.Generic;
@@ -223,7 +223,7 @@ using System.IO;
 using System.ServiceProcess;
 using System.Threading;
 
-namespace VoidLinkBridgeHost
+namespace CynthiaBridgeHost
 {
     public sealed class BridgeService : ServiceBase
     {
@@ -234,7 +234,7 @@ namespace VoidLinkBridgeHost
 
         public BridgeService()
         {
-            ServiceName = "VoidLinkBridge";
+            ServiceName = "CynthiaBridge";
             CanStop = true;
             CanShutdown = true;
             AutoLog = true;
@@ -322,7 +322,7 @@ namespace VoidLinkBridgeHost
                     proc.ErrorDataReceived += (s, e) => { if (e.Data != null) AppendLog(logFile, "ERR: " + e.Data); };
 
                     lock (_procLock) { _childProcess = proc; }
-                    AppendLog(logFile, "Starting VoidLink Bridge process...");
+                    AppendLog(logFile, "Starting Cynthia Bridge process...");
                     proc.Start();
                     proc.BeginOutputReadLine();
                     proc.BeginErrorReadLine();
@@ -415,7 +415,7 @@ try {
   } else {
     & sc.exe config $ServiceName binPath= "`"$ServiceWrapperExe`"" start= auto DisplayName= "$ServiceDisplayName" | Out-Null
   }
-  & sc.exe description $ServiceName "VoidLink HTTP-to-HTTPS LAN Bridge & RFC 8628 TV Pairing Service (TCP $Port -> Vibepollo $UpstreamTarget)." | Out-Null
+  & sc.exe description $ServiceName "Cynthia HTTP-to-HTTPS LAN Bridge & RFC 8628 TV Pairing Service (TCP $Port -> Vibepollo $UpstreamTarget)." | Out-Null
   & sc.exe failure $ServiceName reset= 86400 actions= restart/10000/restart/10000/restart/10000 | Out-Null
 
   Start-Service -Name $ServiceName
@@ -440,7 +440,7 @@ try {
 
   Register-ScheduledTask `
     -TaskName $taskName `
-    -Description "VoidLink Vibepollo Bridge (TCP $Port -> $UpstreamTarget)" `
+    -Description "Cynthia Vibepollo Bridge (TCP $Port -> $UpstreamTarget)" `
     -Action $action `
     -Trigger $triggerStartup `
     -Principal $principalTask `
@@ -455,7 +455,7 @@ Get-NetFirewallRule -DisplayName $LegacyFirewallRuleName -ErrorAction SilentlyCo
 
 New-NetFirewallRule `
   -DisplayName $FirewallRuleName `
-  -Description "Allows Samsung Tizen TVs on Private LAN and Tailscale clients to reach VoidLink Vibepollo Bridge on TCP $Port." `
+  -Description "Allows Samsung Tizen TVs on Private LAN and Tailscale clients to reach Cynthia Vibepollo Bridge on TCP $Port." `
   -Direction Inbound `
   -Action Allow `
   -Protocol TCP `
@@ -477,7 +477,7 @@ for ($attempt = 1; $attempt -le 10; $attempt++) {
 
 $AdminDashboardUrl = "http://127.0.0.1:$Port/admin"
 if ($ping -and ($ping.bridge -eq "ok" -or $ping.vibepollo -eq $true)) {
-  Write-Host "`nSUCCESS: VoidLink Vibepollo Bridge is running and healthy!" -ForegroundColor Green
+  Write-Host "`nSUCCESS: Cynthia Vibepollo Bridge is running and healthy!" -ForegroundColor Green
   Write-Host "  Hostname : $($ping.hostname)"
   Write-Host "  Host Mode: $(if ($InstalledAsService) { 'Windows Service (services.msc -> ' + $ServiceName + ')' } else { 'SYSTEM Scheduled Task' })"
   Write-Host "  Admin UI : $AdminDashboardUrl  (Local PC only - TV Deployer & Certificate Wizard)"
@@ -490,7 +490,7 @@ if ($ping -and ($ping.bridge -eq "ok" -or $ping.vibepollo -eq $true)) {
     Write-Host "  TV URL   : http://${ip}:$Port  ($tag)"
     Write-Host "  Pair URL : http://${ip}:$Port/pair"
   }
-  Write-Host "`nTip: Open $AdminDashboardUrl on this PC to deploy & auto-pair VoidLink to your Samsung TV." -ForegroundColor Cyan
+  Write-Host "`nTip: Open $AdminDashboardUrl on this PC to deploy & auto-pair Cynthia to your Samsung TV." -ForegroundColor Cyan
   if ($OpenDashboard) {
     try {
       Start-Process $AdminDashboardUrl

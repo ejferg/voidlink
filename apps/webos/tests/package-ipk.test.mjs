@@ -14,7 +14,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(__dirname, "..");
 
-describe("@voidlink/webos appinfo.json audit, .ipk packager, and chrome79 CSS invariants", () => {
+describe("@cynthia/webos appinfo.json audit, .ipk packager, and chrome79 CSS invariants", () => {
   it("sanitizes versions strictly to X.Y.Z and audits appinfo.json invariants", () => {
     assert.equal(sanitizeWebOsVersion("v1.2.3"), "1.2.3");
     assert.equal(sanitizeWebOsVersion("1.0.0-rc.1"), "1.0.0");
@@ -23,7 +23,7 @@ describe("@voidlink/webos appinfo.json audit, .ipk packager, and chrome79 CSS in
 
     const appInfo = JSON.parse(fs.readFileSync(path.join(appDir, "webos/appinfo.json"), "utf8"));
     const meta = auditWebOsAppInfo(appInfo);
-    assert.equal(meta.id, "com.voidlink.webos");
+    assert.equal(meta.id, "io.github.cynthiaplay.cynthia");
     assert.equal(meta.icon, "icon.png");
     assert.equal(meta.largeIcon, "largeIcon.png");
 
@@ -39,11 +39,11 @@ describe("@voidlink/webos appinfo.json audit, .ipk packager, and chrome79 CSS in
   });
 
   it("packages a spec-compliant opkg/webOS .ipk archive verifiable by ar and tar", () => {
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-ipk-test-"));
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-ipk-test-"));
     try {
       const fakeDist = path.join(tmpRoot, "dist");
       const fakeStage = path.join(tmpRoot, "stage");
-      const outIpk = path.join(tmpRoot, "release", "com.voidlink.webos_1.4.0_all.ipk");
+      const outIpk = path.join(tmpRoot, "release", "io.github.cynthiaplay.cynthia_1.4.0_all.ipk");
       fs.mkdirSync(path.join(fakeDist, "assets"), { recursive: true });
 
       fs.copyFileSync(path.join(appDir, "webos/appinfo.json"), path.join(fakeDist, "appinfo.json"));
@@ -54,7 +54,7 @@ describe("@voidlink/webos appinfo.json audit, .ipk packager, and chrome79 CSS in
         '<!doctype html><html><head><script defer src="./assets/app.js"></script></head><body></body></html>',
         "utf8"
       );
-      fs.writeFileSync(path.join(fakeDist, "assets/app.js"), "console.log('voidlink-webos');", "utf8");
+      fs.writeFileSync(path.join(fakeDist, "assets/app.js"), "console.log('cynthia-webos');", "utf8");
       fs.writeFileSync(path.join(fakeDist, ".DS_Store"), "junk", "utf8");
       fs.mkdirSync(path.join(fakeDist, "__MACOSX"), { recursive: true });
       fs.writeFileSync(path.join(fakeDist, "__MACOSX/junk"), "junk", "utf8");
@@ -69,7 +69,7 @@ describe("@voidlink/webos appinfo.json audit, .ipk packager, and chrome79 CSS in
         skipBuild: true,
       });
 
-      assert.equal(result.id, "com.voidlink.webos");
+      assert.equal(result.id, "io.github.cynthiaplay.cynthia");
       assert.equal(result.version, "1.4.0");
       assert.ok(fs.existsSync(outIpk));
       assert.equal(
@@ -97,7 +97,7 @@ describe("@voidlink/webos appinfo.json audit, .ipk packager, and chrome79 CSS in
           input: controlTarGz,
           encoding: "utf8",
         });
-        assert.ok(controlText.includes("Package: com.voidlink.webos"));
+        assert.ok(controlText.includes("Package: io.github.cynthiaplay.cynthia"));
         assert.ok(controlText.includes("Version: 1.4.0"));
         assert.ok(controlText.includes("webOS-Package-Format-Version: 2"));
 
@@ -106,11 +106,11 @@ describe("@voidlink/webos appinfo.json audit, .ipk packager, and chrome79 CSS in
           input: dataTarGz,
           encoding: "utf8",
         });
-        assert.ok(dataListing.includes("./usr/palm/applications/com.voidlink.webos/appinfo.json"));
-        assert.ok(dataListing.includes("./usr/palm/applications/com.voidlink.webos/index.html"));
-        assert.ok(dataListing.includes("./usr/palm/applications/com.voidlink.webos/icon.png"));
-        assert.ok(dataListing.includes("./usr/palm/applications/com.voidlink.webos/largeIcon.png"));
-        assert.ok(dataListing.includes("./usr/palm/applications/com.voidlink.webos/assets/app.js"));
+        assert.ok(dataListing.includes("./usr/palm/applications/io.github.cynthiaplay.cynthia/appinfo.json"));
+        assert.ok(dataListing.includes("./usr/palm/applications/io.github.cynthiaplay.cynthia/index.html"));
+        assert.ok(dataListing.includes("./usr/palm/applications/io.github.cynthiaplay.cynthia/icon.png"));
+        assert.ok(dataListing.includes("./usr/palm/applications/io.github.cynthiaplay.cynthia/largeIcon.png"));
+        assert.ok(dataListing.includes("./usr/palm/applications/io.github.cynthiaplay.cynthia/assets/app.js"));
       } catch (err) {
         if (/** @type {NodeJS.ErrnoException} */ (err).code !== "ENOENT") {
           throw err;

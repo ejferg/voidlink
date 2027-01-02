@@ -1,4 +1,4 @@
-name: VoidLink CI & Release
+name: Cynthia CI & Release
 
 on:
   push:
@@ -60,7 +60,7 @@ jobs:
           fi
 
   build-tizen-wgt:
-    name: Build & Verify Unsigned VoidLinkTizen.wgt
+    name: Build & Verify Unsigned CynthiaTizen.wgt
     needs: [changes]
     if: ${{ needs.changes.outputs.tizen == 'true' }}
     runs-on: ubuntu-latest
@@ -81,24 +81,24 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck & unit-test @voidlink/core and @voidlink/tizen
+      - name: Typecheck & unit-test @cynthia/core and @cynthia/tizen
         run: |
-          pnpm --filter @voidlink/core typecheck
-          pnpm --filter @voidlink/core build
-          pnpm --filter @voidlink/core test
-          pnpm --filter @voidlink/tizen typecheck
-          pnpm --filter @voidlink/tizen test
+          pnpm --filter @cynthia/core typecheck
+          pnpm --filter @cynthia/core build
+          pnpm --filter @cynthia/core test
+          pnpm --filter @cynthia/tizen typecheck
+          pnpm --filter @cynthia/tizen test
 
-      - name: Build unsigned VoidLinkTizen.wgt
+      - name: Build unsigned CynthiaTizen.wgt
         env:
           RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: pnpm build:wgt:unsigned
 
-      - name: Verify unsigned VoidLinkTizen.wgt layout, version, privileges & cleanliness
+      - name: Verify unsigned CynthiaTizen.wgt layout, version, privileges & cleanliness
         shell: bash
         run: |
           set -euo pipefail
-          WGT="apps/tizen/release/VoidLinkTizen.wgt"
+          WGT="apps/tizen/release/CynthiaTizen.wgt"
           if [[ ! -s "$WGT" ]]; then
             echo "::error::Missing or empty $WGT" >&2
             exit 1
@@ -116,25 +116,25 @@ jobs:
 
           # 1. Assert config.xml, index.html, and icon.png exist directly at archive root (not under dist/)
           if ! grep -Fxq "config.xml" "$TMP_VERIFY_DIR/entries.txt"; then
-            echo "::error::config.xml is not at the root of VoidLinkTizen.wgt!" >&2
+            echo "::error::config.xml is not at the root of CynthiaTizen.wgt!" >&2
             exit 1
           fi
           if ! grep -Fxq "index.html" "$TMP_VERIFY_DIR/entries.txt"; then
-            echo "::error::index.html is not at the root of VoidLinkTizen.wgt!" >&2
+            echo "::error::index.html is not at the root of CynthiaTizen.wgt!" >&2
             exit 1
           fi
           if ! grep -Fxq "icon.png" "$TMP_VERIFY_DIR/entries.txt"; then
-            echo "::error::icon.png is not at the root of VoidLinkTizen.wgt!" >&2
+            echo "::error::icon.png is not at the root of CynthiaTizen.wgt!" >&2
             exit 1
           fi
           if grep -Eq '^dist/' "$TMP_VERIFY_DIR/entries.txt"; then
-            echo "::error::VoidLinkTizen.wgt must not wrap files inside a dist/ subfolder!" >&2
+            echo "::error::CynthiaTizen.wgt must not wrap files inside a dist/ subfolder!" >&2
             exit 1
           fi
 
           # 2. Assert zero signature XMLs or macOS junk exist inside the public archive
           if grep -Eiq '(^|/)(author-signature\.xml|signature[0-9]*\.xml|\.DS_Store|Thumbs\.db)$|(^|/)__MACOSX(/|$)' "$TMP_VERIFY_DIR/entries.txt"; then
-            echo "::error::VoidLinkTizen.wgt contains forbidden signature XML or OS junk!" >&2
+            echo "::error::CynthiaTizen.wgt contains forbidden signature XML or OS junk!" >&2
             exit 1
           fi
 
@@ -161,17 +161,17 @@ jobs:
             exit 1
           fi
 
-          echo "==> Unsigned VoidLinkTizen.wgt verification passed!"
+          echo "==> Unsigned CynthiaTizen.wgt verification passed!"
 
-      - name: Upload VoidLinkTizen.wgt artifact
+      - name: Upload CynthiaTizen.wgt artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VoidLinkTizen-wgt
-          path: apps/tizen/release/VoidLinkTizen.wgt
+          name: CynthiaTizen-wgt
+          path: apps/tizen/release/CynthiaTizen.wgt
           if-no-files-found: error
 
   build-windows-exe:
-    name: Build & E2E Test VoidLink-Bridge-Setup-x64.exe
+    name: Build & E2E Test Cynthia-Bridge-Setup-x64.exe
     needs: [changes, build-tizen-wgt]
     if: ${{ always() && needs.changes.outputs.bridge == 'true' && (needs.build-tizen-wgt.result == 'success' || needs.build-tizen-wgt.result == 'skipped') }}
     runs-on: windows-latest
@@ -192,42 +192,42 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck & unit-test @voidlink/core and @voidlink/bridge
+      - name: Typecheck & unit-test @cynthia/core and @cynthia/bridge
         run: |
-          pnpm --filter @voidlink/core typecheck
-          pnpm --filter @voidlink/core build
-          pnpm --filter @voidlink/core test
-          pnpm --filter @voidlink/bridge typecheck
-          pnpm --filter @voidlink/bridge test
+          pnpm --filter @cynthia/core typecheck
+          pnpm --filter @cynthia/core build
+          pnpm --filter @cynthia/core test
+          pnpm --filter @cynthia/bridge typecheck
+          pnpm --filter @cynthia/bridge test
 
-      - name: Download unsigned VoidLinkTizen.wgt artifact (when built by build-tizen-wgt)
+      - name: Download unsigned CynthiaTizen.wgt artifact (when built by build-tizen-wgt)
         if: ${{ needs.build-tizen-wgt.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
-          name: VoidLinkTizen-wgt
+          name: CynthiaTizen-wgt
           path: apps/tizen/release
 
-      - name: Build unsigned VoidLinkTizen.wgt locally (when build-tizen-wgt was skipped)
+      - name: Build unsigned CynthiaTizen.wgt locally (when build-tizen-wgt was skipped)
         if: ${{ needs.build-tizen-wgt.result != 'success' }}
         env:
           RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: pnpm build:wgt:unsigned
 
-      - name: Build standalone VoidLink-Bridge-Windows-x64.exe & Inno Setup wizard
+      - name: Build standalone Cynthia-Bridge-Windows-x64.exe & Inno Setup wizard
         env:
           RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
-          pnpm --filter @voidlink/bridge build
-          pnpm --filter @voidlink/bridge build:exe
-          pnpm --filter @voidlink/bridge build:installer
+          pnpm --filter @cynthia/bridge build
+          pnpm --filter @cynthia/bridge build:exe
+          pnpm --filter @cynthia/bridge build:installer
 
       - name: E2E Smoke-Test Silent Install, Windows Service, Firewall, HTTP API & Uninstall
         shell: pwsh
         run: |
-          $setupExe = Resolve-Path "apps\bridge\dist\VoidLink-Bridge-Setup-x64.exe"
-          $installLog = Join-Path $env:TEMP "voidlink-install.log"
-          $uninstallLog = Join-Path $env:TEMP "voidlink-uninstall.log"
-          $installDir = Join-Path $env:ProgramFiles "VoidLink-Bridge"
+          $setupExe = Resolve-Path "apps\bridge\dist\Cynthia-Bridge-Setup-x64.exe"
+          $installLog = Join-Path $env:TEMP "cynthia-install.log"
+          $uninstallLog = Join-Path $env:TEMP "cynthia-uninstall.log"
+          $installDir = Join-Path $env:ProgramFiles "Cynthia-Bridge"
 
           Write-Host "==> Running silent installer: $setupExe"
           $installProc = Start-Process `
@@ -242,26 +242,26 @@ jobs:
             exit $installProc.ExitCode
           }
 
-          # 1. Assert Windows Service `VoidLinkBridge` exists and is Running
+          # 1. Assert Windows Service `CynthiaBridge` exists and is Running
           $svc = $null
           for ($i = 1; $i -le 15; $i++) {
-            $svc = Get-Service -Name "VoidLinkBridge" -ErrorAction SilentlyContinue
+            $svc = Get-Service -Name "CynthiaBridge" -ErrorAction SilentlyContinue
             if ($svc -and $svc.Status -eq "Running") { break }
             Start-Sleep -Seconds 1
           }
           if (-not $svc -or $svc.Status -ne "Running") {
-            Write-Host "::error::VoidLinkBridge service is not Running (state: $($svc.Status))"
+            Write-Host "::error::CynthiaBridge service is not Running (state: $($svc.Status))"
             if (Test-Path $installLog) { Get-Content $installLog -Tail 120 }
-            $bridgeLog = Join-Path $env:ProgramData "VoidLink-Bridge\bridge.log"
+            $bridgeLog = Join-Path $env:ProgramData "Cynthia-Bridge\bridge.log"
             if (Test-Path $bridgeLog) { Get-Content $bridgeLog -Tail 80 }
             exit 1
           }
           Write-Host "==> Service verified: $($svc.Name) ($($svc.Status))"
 
           # 2. Assert Firewall Rule for TCP 47991 exists
-          $fwRule = Get-NetFirewallRule -DisplayName "VoidLink-Bridge (TCP-In 47991)" -ErrorAction SilentlyContinue
+          $fwRule = Get-NetFirewallRule -DisplayName "Cynthia-Bridge (TCP-In 47991)" -ErrorAction SilentlyContinue
           if (-not $fwRule) {
-            throw "Expected Windows Firewall rule 'VoidLink-Bridge (TCP-In 47991)' was not created!"
+            throw "Expected Windows Firewall rule 'Cynthia-Bridge (TCP-In 47991)' was not created!"
           }
           Write-Host "==> Firewall rule verified: $($fwRule.DisplayName)"
 
@@ -292,19 +292,19 @@ jobs:
           }
           Write-Host "==> Pair Start OK: pin=$($pairStart.pin) hostName=$($pairStart.hostName)"
 
-          # 3b. Assert offline VoidLinkTizen.wgt is installed under Program Files & resolved by Admin API
-          $installedWgt = Join-Path $installDir "assets\VoidLinkTizen.wgt"
+          # 3b. Assert offline CynthiaTizen.wgt is installed under Program Files & resolved by Admin API
+          $installedWgt = Join-Path $installDir "assets\CynthiaTizen.wgt"
           if (-not (Test-Path $installedWgt) -or (Get-Item $installedWgt).Length -lt 1024) {
-            throw "Expected bundled unsigned VoidLinkTizen.wgt not found or empty at: $installedWgt"
+            throw "Expected bundled unsigned CynthiaTizen.wgt not found or empty at: $installedWgt"
           }
           Write-Host "==> Offline WGT installed: $installedWgt ($((Get-Item $installedWgt).Length) bytes)"
 
           $rootDash = Invoke-WebRequest -Uri "http://127.0.0.1:47991/" -Headers @{ Accept = "text/html" } -UseBasicParsing -TimeoutSec 5
-          if ($rootDash.StatusCode -ne 200 -or $rootDash.Content -notmatch "VoidLink Bridge") {
+          if ($rootDash.StatusCode -ne 200 -or $rootDash.Content -notmatch "Cynthia Bridge") {
             throw "Expected 200 OK Admin Dashboard HTML on loopback GET /, got $($rootDash.StatusCode)"
           }
           $adminDash = Invoke-WebRequest -Uri "http://127.0.0.1:47991/admin" -UseBasicParsing -TimeoutSec 5
-          if ($adminDash.StatusCode -ne 200 -or $adminDash.Content -notmatch "VoidLink Bridge") {
+          if ($adminDash.StatusCode -ne 200 -or $adminDash.Content -notmatch "Cynthia Bridge") {
             throw "Expected 200 OK Admin Dashboard HTML on loopback GET /admin, got $($adminDash.StatusCode)"
           }
           $adminStatus = Invoke-RestMethod -Uri "http://127.0.0.1:47991/vibepollo-bridge/admin/status" -TimeoutSec 5
@@ -383,24 +383,24 @@ jobs:
           }
 
           Start-Sleep -Seconds 2
-          $svcAfter = Get-Service -Name "VoidLinkBridge" -ErrorAction SilentlyContinue
+          $svcAfter = Get-Service -Name "CynthiaBridge" -ErrorAction SilentlyContinue
           if ($svcAfter) {
-            throw "VoidLinkBridge service still exists after uninstall (status: $($svcAfter.Status))!"
+            throw "CynthiaBridge service still exists after uninstall (status: $($svcAfter.Status))!"
           }
-          $fwAfter = Get-NetFirewallRule -DisplayName "VoidLink-Bridge (TCP-In 47991)" -ErrorAction SilentlyContinue
+          $fwAfter = Get-NetFirewallRule -DisplayName "Cynthia-Bridge (TCP-In 47991)" -ErrorAction SilentlyContinue
           if ($fwAfter) {
-            throw "Firewall rule 'VoidLink-Bridge (TCP-In 47991)' still exists after uninstall!"
+            throw "Firewall rule 'Cynthia-Bridge (TCP-In 47991)' still exists after uninstall!"
           }
           Write-Host "==> Clean uninstall verified (service & firewall rule removed)!"
 
-      - name: Package portable VoidLink-Bridge-Windows-x64.zip
+      - name: Package portable Cynthia-Bridge-Windows-x64.zip
         shell: pwsh
         run: |
           $stageDir = "apps\bridge\build\release-stage"
           if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
           New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
-          Copy-Item "apps\bridge\dist\VoidLink-Bridge-Windows-x64.exe" -Destination $stageDir
+          Copy-Item "apps\bridge\dist\Cynthia-Bridge-Windows-x64.exe" -Destination $stageDir
           Copy-Item "apps\bridge\install-windows-lan-bridge.ps1" -Destination $stageDir
           Copy-Item "apps\bridge\uninstall-windows-lan-bridge.ps1" -Destination $stageDir
           Copy-Item "apps\bridge\README.txt" -Destination $stageDir
@@ -408,23 +408,23 @@ jobs:
             Copy-Item "apps\bridge\dist\assets" -Destination (Join-Path $stageDir "assets") -Recurse -Force
           }
 
-          $zipPath = "VoidLink-Bridge-Windows-x64.zip"
+          $zipPath = "Cynthia-Bridge-Windows-x64.zip"
           if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
           Compress-Archive -Path "$stageDir\*" -DestinationPath $zipPath -CompressionLevel Optimal
           Get-Item $zipPath | Select-Object Name, Length
 
-      - name: Upload VoidLink-Bridge-Setup-x64.exe (Primary Installer Artifact)
+      - name: Upload Cynthia-Bridge-Setup-x64.exe (Primary Installer Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: VoidLink-Bridge-Setup-x64
-          path: apps/bridge/dist/VoidLink-Bridge-Setup-x64.exe
+          name: Cynthia-Bridge-Setup-x64
+          path: apps/bridge/dist/Cynthia-Bridge-Setup-x64.exe
           if-no-files-found: error
 
-      - name: Upload VoidLink-Bridge-Windows-x64.zip (Portable Artifact)
+      - name: Upload Cynthia-Bridge-Windows-x64.zip (Portable Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: VoidLink-Bridge-Windows-x64-portable
-          path: VoidLink-Bridge-Windows-x64.zip
+          name: Cynthia-Bridge-Windows-x64-portable
+          path: Cynthia-Bridge-Windows-x64.zip
           if-no-files-found: error
 
   publish-release:
@@ -449,9 +449,9 @@ jobs:
           cd release-assets
 
           REQUIRED_FILES=(
-            "VoidLink-Bridge-Setup-x64.exe"
-            "VoidLink-Bridge-Windows-x64.zip"
-            "VoidLinkTizen.wgt"
+            "Cynthia-Bridge-Setup-x64.exe"
+            "Cynthia-Bridge-Windows-x64.zip"
+            "CynthiaTizen.wgt"
           )
 
           for file in "${REQUIRED_FILES[@]}"; do
@@ -473,10 +473,10 @@ jobs:
           body: |
             ### Quick Install Notes
 
-            - **Windows LAN Bridge (`VoidLink-Bridge-Setup-x64.exe`):** Unsigned open-source installer — if Windows SmartScreen prompts, click **More info → Run anyway** (you can verify the file hash against `SHA256SUMS.txt` first). Ensure your PC's Windows network profile is set to **Private** so TCP `47991` and WebRTC UDP ports are reachable from your Samsung TV.
-            - **Samsung Tizen TV (`VoidLinkTizen.wgt`):** Unsigned public widget package ready for sideloading via **Apps2Samsung**, **TizenBrew**, or **Tizen Studio CLI** (`./scripts/deploy-tvs.sh`).
+            - **Windows LAN Bridge (`Cynthia-Bridge-Setup-x64.exe`):** Unsigned open-source installer — if Windows SmartScreen prompts, click **More info → Run anyway** (you can verify the file hash against `SHA256SUMS.txt` first). Ensure your PC's Windows network profile is set to **Private** so TCP `47991` and WebRTC UDP ports are reachable from your Samsung TV.
+            - **Samsung Tizen TV (`CynthiaTizen.wgt`):** Unsigned public widget package ready for sideloading via **Apps2Samsung**, **TizenBrew**, or **Tizen Studio CLI** (`./scripts/deploy-tvs.sh`).
           files: |
-            release-assets/VoidLink-Bridge-Setup-x64.exe
-            release-assets/VoidLink-Bridge-Windows-x64.zip
-            release-assets/VoidLinkTizen.wgt
+            release-assets/Cynthia-Bridge-Setup-x64.exe
+            release-assets/Cynthia-Bridge-Windows-x64.zip
+            release-assets/CynthiaTizen.wgt
             release-assets/SHA256SUMS.txt

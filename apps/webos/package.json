@@ -1,8 +1,8 @@
 {
-  "name": "@voidlink/webos",
+  "name": "@cynthia/webos",
   "version": "1.0.0",
   "private": true,
-  "description": "VoidLink-webOS low-latency WebRTC game streaming client for LG webOS 6–26 Smart TVs and Smart Monitors",
+  "description": "Cynthia-webOS low-latency WebRTC game streaming client for LG webOS 6–26 Smart TVs and Smart Monitors",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -18,8 +18,8 @@
     "deploy:tv": "ares-install --device lg-tv ./*.ipk"
   },
   "dependencies": {
-    "@voidlink/client-ui": "workspace:*",
-    "@voidlink/core": "workspace:*"
+    "@cynthia/client-ui": "workspace:*",
+    "@cynthia/core": "workspace:*"
   },
   "devDependencies": {
     "@webos-tools/cli": "^3.2.6",

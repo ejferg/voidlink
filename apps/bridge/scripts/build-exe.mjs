@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Compiles `apps/bridge/build/bridge.cjs` into a standalone zero-Node Windows
- * x64 executable at `apps/bridge/dist/VoidLink-Bridge-Windows-x64.exe` using
+ * x64 executable at `apps/bridge/dist/Cynthia-Bridge-Windows-x64.exe` using
  * `@yao-pkg/pkg` (`node20-win-x64`).
  */
 
@@ -14,7 +14,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(__dirname, "..");
 const distDir = resolve(appDir, "dist");
 const cjsBundle = resolve(appDir, "build/bridge.cjs");
-const outExe = resolve(distDir, "VoidLink-Bridge-Windows-x64.exe");
+const outExe = resolve(distDir, "Cynthia-Bridge-Windows-x64.exe");
 
 // 1. Always refresh the CJS bundle first.
 execFileSync(process.execPath, [resolve(__dirname, "build-cjs.mjs")], {

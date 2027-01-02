@@ -15,7 +15,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(__dirname, "..");
 
-describe("@voidlink/tizen unsigned .wgt version sanitizer & public packager", () => {
+describe("@cynthia/tizen unsigned .wgt version sanitizer & public packager", () => {
   it("sanitizes release tags and semver strings strictly to X.Y.Z", () => {
     assert.equal(sanitizeTizenVersion("v1.2.3"), "1.2.3");
     assert.equal(sanitizeTizenVersion("V10.20.30"), "10.20.30");
@@ -57,11 +57,11 @@ describe("@voidlink/tizen unsigned .wgt version sanitizer & public packager", ()
   });
 
   it("packages a flat unsigned .wgt with sanitized version and strips signature XMLs & OS junk", () => {
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-wgt-test-"));
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-wgt-test-"));
     try {
       const fakeDist = path.join(tmpRoot, "dist");
       const fakeStage = path.join(tmpRoot, "stage");
-      const outWgt = path.join(tmpRoot, "release", "VoidLinkTizen.wgt");
+      const outWgt = path.join(tmpRoot, "release", "CynthiaTizen.wgt");
       fs.mkdirSync(path.join(fakeDist, "assets"), { recursive: true });
 
       fs.copyFileSync(path.join(appDir, "tizen/config.xml"), path.join(fakeDist, "config.xml"));
@@ -71,7 +71,7 @@ describe("@voidlink/tizen unsigned .wgt version sanitizer & public packager", ()
         '<!doctype html><html><head><script type="text/javascript" src="$WEBAPIS/webapis/webapis.js"></script></head><body><script defer src="./assets/app.js"></script></body></html>',
         "utf8"
       );
-      fs.writeFileSync(path.join(fakeDist, "assets/app.js"), "console.log('voidlink');", "utf8");
+      fs.writeFileSync(path.join(fakeDist, "assets/app.js"), "console.log('cynthia');", "utf8");
 
       // Inject forbidden signing and OS files that must be stripped before archiving
       fs.writeFileSync(path.join(fakeDist, "author-signature.xml"), "<Signature/>", "utf8");
@@ -90,7 +90,7 @@ describe("@voidlink/tizen unsigned .wgt version sanitizer & public packager", ()
       });
 
       assert.equal(result.version, "1.3.0");
-      assert.ok(fs.existsSync(outWgt), "Expected VoidLinkTizen.wgt to be written");
+      assert.ok(fs.existsSync(outWgt), "Expected CynthiaTizen.wgt to be written");
       assert.ok(result.entryNames.includes("config.xml"));
       assert.ok(result.entryNames.includes("index.html"));
       assert.ok(result.entryNames.includes("icon.png"));

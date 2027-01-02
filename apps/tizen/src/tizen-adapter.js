@@ -1,5 +1,5 @@
 /**
- * Samsung Tizen 6.5–10 PlatformAdapter implementation for `@voidlink/client-ui`.
+ * Samsung Tizen 6.5–10 PlatformAdapter implementation for `@cynthia/client-ui`.
  *
  * Strictly Chrome 80+ compatible. Encapsulates all Samsung Tizen APIs:
  *  - Native Tizen + `?tizen=1` local Mac emulation (`html.is-tizen` + `html.is-tv`)
@@ -10,8 +10,8 @@
  *  - `window.MoonlightStorage` / `DurableStorage` persistence with Tizen storage keys
  */
 
-import { extractSubnetFromString } from "@voidlink/core";
-import { DEFAULT_STORAGE_KEYS, createDefaultPlatformAdapter } from "@voidlink/client-ui";
+import { extractSubnetFromString } from "@cynthia/core";
+import { DEFAULT_STORAGE_KEYS, createDefaultPlatformAdapter } from "@cynthia/client-ui";
 import { detectTizenMode } from "./ui/tizen-env.js";
 
 const TIZEN_BACK_KEYCODE = 10009;
@@ -162,7 +162,7 @@ export function detectTizenDeviceName(isTizen) {
       }
     }
   } catch (_err) {}
-  return isTizen ? "Samsung Tizen TV" : "VoidLink Web Client";
+  return isTizen ? "Samsung Tizen TV" : "Cynthia Web Client";
 }
 
 export function createTizenPlatformAdapter() {
@@ -172,9 +172,9 @@ export function createTizenPlatformAdapter() {
 
   return createDefaultPlatformAdapter({
     id: "tizen",
-    appName: "VoidLink-Tizen",
-    logPrefix: "[VoidLink-Tizen]",
-    designSystemLabel: "One UI Tizen 2026 × VoidLink TV",
+    appName: "Cynthia",
+    logPrefix: "[Cynthia-Tizen]",
+    designSystemLabel: "One UI Tizen 2026 × Cynthia TV",
     fpsHintText:
       "Stream refresh cadence (60 FPS recommended on Samsung Tizen TVs for lowest WebRTC latency)",
     storageKeys: DEFAULT_STORAGE_KEYS,

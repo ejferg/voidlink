@@ -1,6 +1,6 @@
 /**
  * Pure, environment-agnostic WebRTC SDP munging and H.264/HEVC parameter
- * helpers shared across VoidLink clients.
+ * helpers shared across Cynthia clients.
  *
  * Strictly ES2020 / Chrome 80 compatible with zero DOM or browser globals.
  */

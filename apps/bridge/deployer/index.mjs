@@ -1,5 +1,5 @@
 /**
- * VoidLink Bridge — Core Samsung TV Deployer Engine (Zero-Dependency Pure Node.js)
+ * Cynthia Bridge — Core Samsung TV Deployer Engine (Zero-Dependency Pure Node.js)
  *
  * Orchestrates:
  *  1. LAN Samsung TV Discovery (`:8001/api/v2/`, optional SSDP, TCP `:26101`)
@@ -142,9 +142,9 @@ import {
   ADMIN_WGT_CHECK_UPDATE_PATH,
   renderAdminDashboardPage,
 } from "./admin-dashboard.mjs";
-/** @typedef {import("@voidlink/core").BootstrapHostPayload} BootstrapHostPayload */
-/** @typedef {import("@voidlink/core").DiscoveredSamsungTv} DiscoveredSamsungTv */
-/** @typedef {import("@voidlink/core").SdbDeployProgressEvent} SdbDeployProgressEvent */
+/** @typedef {import("@cynthia/core").BootstrapHostPayload} BootstrapHostPayload */
+/** @typedef {import("@cynthia/core").DiscoveredSamsungTv} DiscoveredSamsungTv */
+/** @typedef {import("@cynthia/core").SdbDeployProgressEvent} SdbDeployProgressEvent */
 /** @typedef {import("./wgt-signer.mjs").SignerCredentialInput} SignerCredentialInput */
 
 export {
@@ -306,7 +306,7 @@ export async function deployWgtToSamsungTv(options) {
     emit({
       phase: "signing_wgt",
       percent: 35,
-      message: "Signing VoidLinkTizen.wgt for this Samsung TV…",
+      message: "Signing CynthiaTizen.wgt for this Samsung TV…",
       tvIp: options.tvIp,
       duid,
     });
@@ -333,7 +333,7 @@ export async function deployWgtToSamsungTv(options) {
       bootstrapHost: options.bootstrapHost || null,
     });
 
-    // Try standard Tizen SDK temp path first, falling back to `/tmp/VoidLinkTizen.wgt` for older Tizen 6.5 TVs.
+    // Try standard Tizen SDK temp path first, falling back to `/tmp/CynthiaTizen.wgt` for older Tizen 6.5 TVs.
     let uploadedPath = SAMSUNG_WGT_PRIMARY_TMP;
     try {
       await client.pushFile(SAMSUNG_WGT_PRIMARY_TMP, signedWgt, { onProgress: emit });
@@ -354,7 +354,7 @@ export async function deployWgtToSamsungTv(options) {
     emit({
       phase: "complete",
       percent: 100,
-      message: "VoidLink installed on Samsung TV!",
+      message: "Cynthia installed on Samsung TV!",
       tvIp: options.tvIp,
       duid,
     });

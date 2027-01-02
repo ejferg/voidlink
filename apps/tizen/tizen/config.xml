@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget id="http://voidlink-tizen.local/VoidLinkTizen" version="1.0.0" viewmodes="maximized" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">
+<widget id="https://github.com/cynthia-play/cynthia" version="1.0.0" viewmodes="maximized" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">
     <access origin="*" subdomains="true"/>
+    <author href="https://github.com/cynthia-play">Cynthia Play</author>
     <content src="index.html"/>
     <icon src="icon.png"/>
-    <name>VoidLink</name>
-    <tizen:application id="VdLnkTz001.VoidLinkTizen" package="VdLnkTz001" required_version="6.5"/>
+    <name>Cynthia</name>
+    <tizen:application id="CynthiaPly.Cynthia" package="CynthiaPly" required_version="6.5"/>
     <tizen:metadata key="http://samsung.com/tv/metadata/use.game.mode" value="true"/>
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>

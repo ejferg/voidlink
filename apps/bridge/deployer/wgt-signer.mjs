@@ -9,7 +9,7 @@
 import crypto from "node:crypto";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
-/** @typedef {import("@voidlink/core").BootstrapHostPayload} BootstrapHostPayload */
+/** @typedef {import("@cynthia/core").BootstrapHostPayload} BootstrapHostPayload */
 
 export const BOOTSTRAP_HOST_FILENAME = "bootstrap-host.json";
 export const AUTHOR_SIGNATURE_FILENAME = "author-signature.xml";
@@ -311,7 +311,7 @@ export function writeZipEntries(entries) {
 }
 
 // ---------------------------------------------------------------------------
-// Zero-Dep Bootstrap Payload Validation (mirrors @voidlink/core)
+// Zero-Dep Bootstrap Payload Validation (mirrors @cynthia/core)
 // ---------------------------------------------------------------------------
 
 /**
@@ -545,7 +545,7 @@ export function buildW3cWidgetSignatureXml(params) {
 }
 
 /**
- * Reads an unsigned `VoidLinkTizen.wgt`, strips any stale signature XMLs,
+ * Reads an unsigned `CynthiaTizen.wgt`, strips any stale signature XMLs,
  * optionally injects `bootstrap-host.json`, generates compliant W3C XML-DSig
  * `author-signature.xml` + `signature1.xml`, and emits a valid signed `.wgt` Buffer.
  *

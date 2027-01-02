@@ -22,8 +22,8 @@ async function importWebOsAdapterModule() {
 
   const raw = fs.readFileSync(path.join(appDir, "src/webos-adapter.js"), "utf8");
   const rewritten = raw
-    .replace(/from\s+["']@voidlink\/core["']/g, `from ${JSON.stringify(coreDistUrl)}`)
-    .replace(/from\s+["']@voidlink\/client-ui["']/g, `from ${JSON.stringify(stubClientUi)}`)
+    .replace(/from\s+["']@cynthia\/core["']/g, `from ${JSON.stringify(coreDistUrl)}`)
+    .replace(/from\s+["']@cynthia\/client-ui["']/g, `from ${JSON.stringify(stubClientUi)}`)
     .replace(/from\s+["']\.\/webos-env\.js["']/g, `from ${JSON.stringify(webosEnvUrl)}`);
   const dataUrl = "data:text/javascript;base64," + Buffer.from(rewritten, "utf8").toString("base64");
   return import(dataUrl);
@@ -38,7 +38,7 @@ function createMemoryStorage() {
   };
 }
 
-describe("@voidlink/webos PlatformAdapter (Back 461, Magic Remote, Luna subnet, device model)", () => {
+describe("@cynthia/webos PlatformAdapter (Back 461, Magic Remote, Luna subnet, device model)", () => {
   it("detects native webOS runtimes and ?webos=1 / ?webos=0 sessionStorage emulation", () => {
     const ss = createMemoryStorage();
     assert.equal(detectWebOsMode({ location: { search: "" } }, { userAgent: "Chrome/120" }, ss), false);

@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Cleanly uninstalls the VoidLink Vibepollo Bridge Windows Service (`VoidLinkBridge`),
+  Cleanly uninstalls the Cynthia Vibepollo Bridge Windows Service (`CynthiaBridge`),
   any legacy Scheduled Task, Windows Defender Firewall rules, and (unless `-KeepFiles`
   is specified) installed binaries.
 
@@ -12,14 +12,14 @@
 
   When invoked by Inno Setup's `[UninstallRun]` with `-KeepFiles`, stops and removes
   the service, Scheduled Task fallback, and Firewall rules while letting Inno Setup
-  handle removing `{app}` and `VoidLinkBridgeService.exe`.
+  handle removing `{app}` and `CynthiaBridgeService.exe`.
 #>
 
 [CmdletBinding()]
 param(
   [int]$Port = 47991,
-  [string]$InstallDir = "$env:ProgramFiles\VoidLink-Bridge",
-  [string]$DataDir = "$env:ProgramData\VoidLink-Bridge",
+  [string]$InstallDir = "$env:ProgramFiles\Cynthia-Bridge",
+  [string]$DataDir = "$env:ProgramData\Cynthia-Bridge",
   [switch]$KeepFiles,
   [switch]$PurgeData
 )
@@ -32,10 +32,10 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
   exit 1
 }
 
-$ServiceName = "VoidLinkBridge"
-$LegacyTaskName = "VoidLinkVibepolloLanBridge"
-$FirewallRuleName = "VoidLink-Bridge (TCP-In $Port)"
-$LegacyFirewallRuleName = "VoidLink-Tizen Vibepollo LAN Bridge (TCP $Port)"
+$ServiceName = "CynthiaBridge"
+$LegacyTaskName = "CynthiaVibepolloLanBridge"
+$FirewallRuleName = "Cynthia-Bridge (TCP-In $Port)"
+$LegacyFirewallRuleName = "Cynthia-Tizen Vibepollo LAN Bridge (TCP $Port)"
 
 $InstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 
@@ -60,7 +60,7 @@ if ($existingSvc) {
 }
 
 # Terminate any lingering bridge processes in InstallDir so Inno Setup can delete files cleanly
-foreach ($procName in @("VoidLinkBridgeService", "VoidLink-Bridge-Windows-x64")) {
+foreach ($procName in @("CynthiaBridgeService", "Cynthia-Bridge-Windows-x64")) {
   $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
   foreach ($p in $procs) {
     try {
@@ -109,4 +109,4 @@ if ($PurgeData -and (Test-Path $DataDir)) {
   Write-Host "Preserved data directory ($DataDir). Re-run with -PurgeData to delete logs & bridge-token.json." -ForegroundColor Gray
 }
 
-Write-Host "VoidLink Vibepollo Bridge uninstalled cleanly." -ForegroundColor Cyan
+Write-Host "Cynthia Vibepollo Bridge uninstalled cleanly." -ForegroundColor Cyan

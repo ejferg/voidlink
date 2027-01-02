@@ -10,7 +10,7 @@
  *  - Nintendo (A<->B & X<->Y physical swap)
  */
 
-const STORAGE_KEY = "voidlink.tizen.gamepad-profiles.v1";
+const STORAGE_KEY = "cynthia_tizen_gamepad_profiles_v1";
 
 export const LOGICAL_BUTTONS = [
   { key: "A", label: "A / Cross", defaultIndex: 0 },

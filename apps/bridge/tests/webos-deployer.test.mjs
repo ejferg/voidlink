@@ -42,10 +42,10 @@ function makeSampleIpkBuffer(version = "1.2.0", appId = WEBOS_DEFAULT_APP_ID) {
       {
         id: appId,
         version,
-        vendor: "VoidLink",
+        vendor: "Cynthia",
         type: "web",
         main: "index.html",
-        title: "VoidLink",
+        title: "Cynthia",
         icon: "icon.png",
         largeIcon: "largeIcon.png",
         disableBackHistoryAPI: true,
@@ -56,7 +56,7 @@ function makeSampleIpkBuffer(version = "1.2.0", appId = WEBOS_DEFAULT_APP_ID) {
     "utf8"
   );
   const indexHtmlBuf = Buffer.from(
-    '<!doctype html><html><head><title>VoidLink-webOS</title></head><body><script defer src="./assets/app.js"></script></body></html>',
+    '<!doctype html><html><head><title>Cynthia-webOS</title></head><body><script defer src="./assets/app.js"></script></body></html>',
     "utf8"
   );
   const controlBuf = Buffer.from(
@@ -67,8 +67,8 @@ function makeSampleIpkBuffer(version = "1.2.0", appId = WEBOS_DEFAULT_APP_ID) {
       "Priority: optional",
       "Architecture: all",
       `Installed-Size: ${appInfoBuf.length + indexHtmlBuf.length}`,
-      "Maintainer: VoidLink <voidlink@local>",
-      "Description: VoidLink LG webOS client",
+      "Maintainer: Cynthia <cynthia-play@users.noreply.github.com>",
+      "Description: Cynthia LG webOS client",
       "webOS-Package-Format-Version: 2",
       "",
     ].join("\n"),
@@ -165,11 +165,11 @@ async function invokeServer(server, { method = "GET", url = "/", remoteAddress =
   });
 }
 
-describe("@voidlink/bridge LG webOS .ipk resolver, Auto-Pair SSH deployer & /admin routes", () => {
+describe("@cynthia/bridge LG webOS .ipk resolver, Auto-Pair SSH deployer & /admin routes", () => {
   it("inspects .ipk metadata, injects bootstrap-host.json in memory, and resolves override/bundled precedence", () => {
     const sampleIpk = makeSampleIpkBuffer("1.5.0");
     const meta = inspectIpkMetadata(sampleIpk);
-    assert.equal(meta.appId, "com.voidlink.webos");
+    assert.equal(meta.appId, "io.github.cynthiaplay.cynthia");
     assert.equal(meta.version, "1.5.0");
     assert.equal(meta.disableBackHistoryAPI, true);
 
@@ -182,7 +182,7 @@ describe("@voidlink/bridge LG webOS .ipk resolver, Auto-Pair SSH deployer & /adm
       apiToken: "tok_webos_secret_123",
     });
     assert.equal(injected.injectedBootstrap, true);
-    assert.equal(injected.appId, "com.voidlink.webos");
+    assert.equal(injected.appId, "io.github.cynthiaplay.cynthia");
 
     // Confirm bootstrap-host.json is inside data.tar.gz and Installed-Size increased
     const arMembers = parseArArchive(injected.ipkBuffer);
@@ -190,18 +190,18 @@ describe("@voidlink/bridge LG webOS .ipk resolver, Auto-Pair SSH deployer & /adm
       gunzipSync(arMembers.find((m) => m.name === "data.tar.gz").content)
     );
     const bootEntry = dataEntries.find(
-      (e) => e.name === "./usr/palm/applications/com.voidlink.webos/bootstrap-host.json"
+      (e) => e.name === "./usr/palm/applications/io.github.cynthiaplay.cynthia/bootstrap-host.json"
     );
     assert.ok(bootEntry, "Expected bootstrap-host.json inside .ipk data.tar.gz");
     const parsedBoot = JSON.parse(bootEntry.content.toString("utf8"));
     assert.equal(parsedBoot.apiToken, "tok_webos_secret_123");
     assert.equal(parsedBoot.baseUrl, "http://10.0.0.40:47991");
 
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-ipk-resolve-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-ipk-resolve-"));
     try {
       const assetsDir = path.join(tmpDir, "assets");
       fs.mkdirSync(assetsDir, { recursive: true });
-      fs.writeFileSync(path.join(assetsDir, "VoidLinkWebOS.ipk"), sampleIpk);
+      fs.writeFileSync(path.join(assetsDir, "CynthiaWebOS.ipk"), sampleIpk);
 
       const resolved = resolveIpkInfo({ runtimeDir: tmpDir, cacheDir: path.join(tmpDir, "cache") });
       assert.equal(resolved.available, true);
@@ -245,7 +245,7 @@ describe("@voidlink/bridge LG webOS .ipk resolver, Auto-Pair SSH deployer & /adm
       false
     );
 
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-webos-deploy-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-webos-deploy-"));
     try {
       const keyStore = createWebOsKeyStore({ dir: path.join(tmpDir, "keys") });
       const sampleIpk = makeSampleIpkBuffer("1.0.0");
@@ -296,7 +296,7 @@ describe("@voidlink/bridge LG webOS .ipk resolver, Auto-Pair SSH deployer & /adm
         onProgress: (ev) => phases.push(ev.phase),
       });
 
-      assert.equal(res.appId, "com.voidlink.webos");
+      assert.equal(res.appId, "io.github.cynthiaplay.cynthia");
       assert.equal(res.injectedBootstrap, true);
       assert.equal(res.launched, true);
       assert.equal(res.remotePath, WEBOS_IPK_TMP_PATH);
@@ -336,14 +336,14 @@ describe("@voidlink/bridge LG webOS .ipk resolver, Auto-Pair SSH deployer & /adm
       csrfToken: "csrf-test",
     });
     assert.ok(html.includes("LG webOS TVs &amp; Smart Monitors"));
-    assert.ok(html.includes("VoidLinkWebOS.ipk Payload"));
+    assert.ok(html.includes("CynthiaWebOS.ipk Payload"));
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
     assert.ok(scriptMatch, "Expected inline script in admin dashboard HTML");
     assert.doesNotThrow(() => new vm.Script(scriptMatch[1]));
 
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-webos-admin-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-webos-admin-"));
     try {
-      const ipkPath = path.join(tmpDir, "VoidLinkWebOS.ipk");
+      const ipkPath = path.join(tmpDir, "CynthiaWebOS.ipk");
       fs.writeFileSync(ipkPath, makeSampleIpkBuffer("1.1.0"));
       const tokenFile = path.join(tmpDir, "bridge-token.json");
       fs.writeFileSync(tokenFile, JSON.stringify({ token: "tok_saved_host_456" }), "utf8");
@@ -380,7 +380,7 @@ describe("@voidlink/bridge LG webOS .ipk resolver, Auto-Pair SSH deployer & /adm
       });
       assert.equal(lanDenied.statusCode, 403);
 
-      // Status reports VoidLinkWebOS.ipk metadata without leaking keys
+      // Status reports CynthiaWebOS.ipk metadata without leaking keys
       const statusRes = await invokeServer(bridge.server, {
         method: "GET",
         url: ADMIN_STATUS_PATH,
@@ -390,7 +390,7 @@ describe("@voidlink/bridge LG webOS .ipk resolver, Auto-Pair SSH deployer & /adm
       const statusJson = JSON.parse(statusRes.body);
       assert.equal(statusJson.ipk.available, true);
       assert.equal(statusJson.ipk.version, "1.1.0");
-      assert.equal(statusJson.ipk.appId, "com.voidlink.webos");
+      assert.equal(statusJson.ipk.appId, "io.github.cynthiaplay.cynthia");
       assert.deepEqual(statusJson.webosPairedIps, []);
 
       // Probe rejects public IP

@@ -228,20 +228,20 @@ function invokeHttp(
 }
 
 function makeSampleUnsignedWgtFile(dir) {
-  const wgtPath = path.join(dir, "VoidLinkTizen.wgt");
+  const wgtPath = path.join(dir, "CynthiaTizen.wgt");
   const buf = writeZipEntries([
     {
       name: "config.xml",
       data: Buffer.from(
         '<?xml version="1.0" encoding="UTF-8"?>' +
-          '<widget id="http://voidlink-tizen.local/VoidLinkTizen" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">' +
-          '<content src="index.html"/><icon src="icon.png"/><name>VoidLink</name>' +
-          '<tizen:application id="VdLnkTz001.VoidLinkTizen" package="VdLnkTz001" required_version="6.5"/>' +
+          '<widget id="https://github.com/cynthia-play/cynthia" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">' +
+          '<content src="index.html"/><icon src="icon.png"/><name>Cynthia</name>' +
+          '<tizen:application id="CynthiaPly.Cynthia" package="CynthiaPly" required_version="6.5"/>' +
           "</widget>",
         "utf8"
       ),
     },
-    { name: "index.html", data: Buffer.from("<!doctype html><html><body>VoidLink</body></html>", "utf8") },
+    { name: "index.html", data: Buffer.from("<!doctype html><html><body>Cynthia</body></html>", "utf8") },
     { name: "icon.png", data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) },
   ]);
   fs.writeFileSync(wgtPath, buf);
@@ -366,9 +366,9 @@ function createMockSdbSocketFactory(duidToReturn) {
 // 1. Strict Loopback Boundary & CSRF Tests
 // ---------------------------------------------------------------------------
 
-describe("@voidlink/bridge strict loopback admin boundary & CSRF guard", () => {
+describe("@cynthia/bridge strict loopback admin boundary & CSRF guard", () => {
   it("allows loopback (127.0.0.1 / ::1) with valid CSRF, blocks missing/bad CSRF, and rejects LAN & Tailscale with 403 while /ping stays 200", async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-admin-sec-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-admin-sec-"));
     const origRequest = http.request;
     http.request = function mockPing(_opts, cb) {
       const req = new PassThrough();
@@ -401,7 +401,7 @@ describe("@voidlink/bridge strict loopback admin boundary & CSRF guard", () => {
         headers: { accept: "text/html,application/xhtml+xml" },
       });
       assert.equal(rootHtml.status, 200);
-      assert.ok(rootHtml.text.includes("VoidLink Bridge"));
+      assert.ok(rootHtml.text.includes("Cynthia Bridge"));
       assert.equal(rootHtml.headers["Access-Control-Allow-Origin"], undefined);
 
       const adminHtml = await invokeHttp(bridge.server, {
@@ -539,11 +539,11 @@ describe("@voidlink/bridge strict loopback admin boundary & CSRF guard", () => {
 // 2. PKCS#10 CSR Generation & Multi-TV DUID Certificate Lifecycle Tests
 // ---------------------------------------------------------------------------
 
-describe("@voidlink/bridge PKCS#10 CSR & Multi-TV Samsung Certificate Store", () => {
+describe("@cynthia/bridge PKCS#10 CSR & Multi-TV Samsung Certificate Store", () => {
   it("builds cryptographically verifiable RSA-2048 PKCS#10 CSRs with embedded Samsung DUIDs", () => {
     const { csrPem } = buildPkcs10CsrPem({
       commonName: "Tizen VD Public Distributor",
-      organization: "VoidLink",
+      organization: "Cynthia",
       duids: ["TVDUID0000001", "TVDUID0000002"],
     });
     assert.ok(csrPem.includes("-----BEGIN CERTIFICATE REQUEST-----"));
@@ -553,7 +553,7 @@ describe("@voidlink/bridge PKCS#10 CSR & Multi-TV Samsung Certificate Store", ()
   });
 
   it("preserves Author keypair across multi-TV Distributor DUID updates and supports 0-login cache hits", async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-certstore-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-certstore-"));
     const store = createCertStore({ storeDir: tmpDir });
     const issuedRoles = [];
 
@@ -575,7 +575,7 @@ describe("@voidlink/bridge PKCS#10 CSR & Multi-TV Samsung Certificate Store", ()
         issuedRoles.push(isAuthor ? "author" : "distributor");
         const certPem = signTestCertFromCsrPem(
           csrMatch[0],
-          isAuthor ? "VoidLink Author" : "VoidLink Distributor"
+          isAuthor ? "Cynthia Author" : "Cynthia Distributor"
         );
 
         queueMicrotask(() => {
@@ -679,7 +679,7 @@ describe("@voidlink/bridge PKCS#10 CSR & Multi-TV Samsung Certificate Store", ()
     const validated = validatePemKeyCertPair(parsed.key, parsed.certs, "p12");
     assert.match(validated.summary.subject, /WinPS51 Leaf/);
 
-    const payload = Buffer.from("voidlink-win-ps51-rsa-pkcs8-roundtrip", "utf8");
+    const payload = Buffer.from("cynthia-win-ps51-rsa-pkcs8-roundtrip", "utf8");
     const signer = crypto.createSign("RSA-SHA512");
     signer.update(payload);
     signer.end();
@@ -696,9 +696,9 @@ describe("@voidlink/bridge PKCS#10 CSR & Multi-TV Samsung Certificate Store", ()
 // 3. End-to-End Mocked Admin Deploy Flow (SSE Progress + bootstrap-host.json)
 // ---------------------------------------------------------------------------
 
-describe("@voidlink/bridge end-to-end admin deploy SSE pipeline", () => {
+describe("@cynthia/bridge end-to-end admin deploy SSE pipeline", () => {
   it("streams SSE progress, signs WGT with bootstrap-host.json, handles new DUID prompt, and never leaks secrets", async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-admin-e2e-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-admin-e2e-"));
     const tokenFile = path.join(tmpDir, "bridge-token.json");
     const SECRET_TOKEN = "vb_super_secret_autopair_token_777";
     fs.writeFileSync(tokenFile, JSON.stringify({ token: SECRET_TOKEN }), "utf8");
@@ -802,7 +802,7 @@ describe("@voidlink/bridge end-to-end admin deploy SSE pipeline", () => {
 
       // Verify uploaded WGT on mock TV is cryptographically signed + has valid bootstrap-host.json
       const uploadedWgt = mockSdb.receivedFiles.get(
-        "/home/owner/share/tmp/sdk_tools/tmp/VoidLinkTizen.wgt"
+        "/home/owner/share/tmp/sdk_tools/tmp/CynthiaTizen.wgt"
       );
       assert.ok(Buffer.isBuffer(uploadedWgt));
       const verified = verifyWgtSignatures(uploadedWgt);
@@ -1066,9 +1066,9 @@ function makeStreamResponse(status, contentType, bodyText) {
   };
 }
 
-describe("@voidlink/bridge /admin synchronous /deploy error handling & Auto-Pair UX", () => {
+describe("@cynthia/bridge /admin synchronous /deploy error handling & Auto-Pair UX", () => {
   it("returns HTTP 400 JSON with AUTO_PAIR_CREDENTIALS_REQUIRED when Auto-Pair has no saved token or credentials", async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-autopair-400-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-autopair-400-"));
     const wgtPath = makeSampleUnsignedWgtFile(tmpDir);
     const bridge = createBridgeServer({
       listenHost: "0.0.0.0",
@@ -1247,7 +1247,7 @@ describe("@voidlink/bridge /admin synchronous /deploy error handling & Auto-Pair
       200,
       "text/event-stream; charset=utf-8",
       'event: progress\ndata: {"phase":"uploading","percent":60,"message":"Uploading (60%)…"}\n\n' +
-        'event: progress\ndata: {"phase":"complete","percent":100,"message":"VoidLink installed on Samsung TV!"}\n\n'
+        'event: progress\ndata: {"phase":"complete","percent":100,"message":"Cynthia installed on Samsung TV!"}\n\n'
     );
     vpUser.value = "";
     vpPass.value = "";
@@ -1258,7 +1258,7 @@ describe("@voidlink/bridge /admin synchronous /deploy error handling & Auto-Pair
     assert.equal(deployBtn2.disabled, false);
     assert.equal(progBox2.classList.contains("is-error"), false);
     assert.equal(progTrack2.classList.contains("hidden"), false);
-    assert.equal(progMsg2.textContent, "VoidLink installed on Samsung TV!");
+    assert.equal(progMsg2.textContent, "Cynthia installed on Samsung TV!");
     assert.equal(harness.byId.get("prog-bar-" + safeId) !== progBar, true);
   });
 });
