@@ -4,9 +4,9 @@
  * `apps/bridge/dist/` that can be copied straight onto a Windows Vibepollo PC
  * without needing pnpm, node_modules, or the rest of the monorepo.
  *
- * Also bundles the unsigned `VoidLinkTizen.wgt` (+ `.sha256` & `.json` manifest)
+ * Also bundles the unsigned `CynthiaTizen.wgt` (+ `.sha256` & `.json` manifest)
  * into `apps/bridge/dist/assets/` when available so TV deployment works offline
- * out-of-the-box. Preserves an already-built `VoidLink-Bridge-Windows-x64.exe`
+ * out-of-the-box. Preserves an already-built `Cynthia-Bridge-Windows-x64.exe`
  * in `dist/` if present.
  */
 
@@ -49,11 +49,11 @@ for (const name of filesToCopy) {
   copyFileSync(src, resolve(distDir, name));
 }
 
-// Optionally bundle unsigned VoidLinkTizen.wgt into dist/assets/ for offline TV deployment
+// Optionally bundle unsigned CynthiaTizen.wgt into dist/assets/ for offline TV deployment
 const wgtCandidates = [
-  ...(process.env.VOIDLINK_WGT_PATH ? [resolve(process.env.VOIDLINK_WGT_PATH)] : []),
-  resolve(appDir, "../tizen/release/VoidLinkTizen.wgt"),
-  resolve(appDir, "../tizen/VoidLinkTizen.wgt"),
+  ...(process.env.CYNTHIA_WGT_PATH ? [resolve(process.env.CYNTHIA_WGT_PATH)] : []),
+  resolve(appDir, "../tizen/release/CynthiaTizen.wgt"),
+  resolve(appDir, "../tizen/CynthiaTizen.wgt"),
 ];
 const sourceWgt = wgtCandidates.find((p) => {
   try {
@@ -66,7 +66,7 @@ const sourceWgt = wgtCandidates.find((p) => {
 if (sourceWgt) {
   const assetsDir = resolve(distDir, "assets");
   mkdirSync(assetsDir, { recursive: true });
-  const targetWgt = resolve(assetsDir, "VoidLinkTizen.wgt");
+  const targetWgt = resolve(assetsDir, "CynthiaTizen.wgt");
   copyFileSync(sourceWgt, targetWgt);
 
   const wgtBuf = readFileSync(targetWgt);
@@ -74,12 +74,12 @@ if (sourceWgt) {
   const meta = inspectWgtMetadata(wgtBuf);
 
   writeFileSync(
-    resolve(assetsDir, "VoidLinkTizen.wgt.sha256"),
-    `${sha256}  VoidLinkTizen.wgt\n`,
+    resolve(assetsDir, "CynthiaTizen.wgt.sha256"),
+    `${sha256}  CynthiaTizen.wgt\n`,
     "utf8"
   );
   writeFileSync(
-    resolve(assetsDir, "VoidLinkTizen.wgt.json"),
+    resolve(assetsDir, "CynthiaTizen.wgt.json"),
     JSON.stringify(
       {
         version: meta.version,
@@ -94,15 +94,15 @@ if (sourceWgt) {
     "utf8"
   );
   console.log(
-    `Bundled offline VoidLinkTizen.wgt v${meta.version} (${(wgtBuf.length / 1024).toFixed(1)} KB, sha256:${sha256.slice(0, 12)}…) into ${assetsDir}`
+    `Bundled offline CynthiaTizen.wgt v${meta.version} (${(wgtBuf.length / 1024).toFixed(1)} KB, sha256:${sha256.slice(0, 12)}…) into ${assetsDir}`
   );
 } else {
   console.log(
-    "Note: unsigned VoidLinkTizen.wgt not found yet (run `pnpm build:wgt` before `pnpm build` to embed offline assets/VoidLinkTizen.wgt)."
+    "Note: unsigned CynthiaTizen.wgt not found yet (run `pnpm build:wgt` before `pnpm build` to embed offline assets/CynthiaTizen.wgt)."
   );
 }
 
-// Optionally bundle VoidLinkWebOS.ipk into dist/assets/ for offline LG webOS TV deployment
+// Optionally bundle CynthiaWebOS.ipk into dist/assets/ for offline LG webOS TV deployment
 const webosReleaseDir = resolve(appDir, "../webos/release");
 const webosReleaseIpks = existsSync(webosReleaseDir)
   ? readdirSync(webosReleaseDir)
@@ -112,9 +112,9 @@ const webosReleaseIpks = existsSync(webosReleaseDir)
       .map((f) => resolve(webosReleaseDir, f))
   : [];
 const ipkCandidates = [
-  ...(process.env.VOIDLINK_IPK_PATH ? [resolve(process.env.VOIDLINK_IPK_PATH)] : []),
+  ...(process.env.CYNTHIA_IPK_PATH ? [resolve(process.env.CYNTHIA_IPK_PATH)] : []),
   ...webosReleaseIpks,
-  resolve(appDir, "../webos/VoidLinkWebOS.ipk"),
+  resolve(appDir, "../webos/CynthiaWebOS.ipk"),
 ];
 const sourceIpk = ipkCandidates.find((p) => {
   try {
@@ -127,7 +127,7 @@ const sourceIpk = ipkCandidates.find((p) => {
 if (sourceIpk) {
   const assetsDir = resolve(distDir, "assets");
   mkdirSync(assetsDir, { recursive: true });
-  const targetIpk = resolve(assetsDir, "VoidLinkWebOS.ipk");
+  const targetIpk = resolve(assetsDir, "CynthiaWebOS.ipk");
   copyFileSync(sourceIpk, targetIpk);
 
   const ipkBuf = readFileSync(targetIpk);
@@ -135,12 +135,12 @@ if (sourceIpk) {
   const meta = inspectIpkMetadata(ipkBuf);
 
   writeFileSync(
-    resolve(assetsDir, "VoidLinkWebOS.ipk.sha256"),
-    `${sha256}  VoidLinkWebOS.ipk\n`,
+    resolve(assetsDir, "CynthiaWebOS.ipk.sha256"),
+    `${sha256}  CynthiaWebOS.ipk\n`,
     "utf8"
   );
   writeFileSync(
-    resolve(assetsDir, "VoidLinkWebOS.ipk.json"),
+    resolve(assetsDir, "CynthiaWebOS.ipk.json"),
     JSON.stringify(
       {
         version: meta.version,
@@ -155,26 +155,26 @@ if (sourceIpk) {
     "utf8"
   );
   console.log(
-    `Bundled offline VoidLinkWebOS.ipk v${meta.version} (${(ipkBuf.length / 1024).toFixed(1)} KB, sha256:${sha256.slice(0, 12)}…) into ${assetsDir}`
+    `Bundled offline CynthiaWebOS.ipk v${meta.version} (${(ipkBuf.length / 1024).toFixed(1)} KB, sha256:${sha256.slice(0, 12)}…) into ${assetsDir}`
   );
 } else {
   console.log(
-    "Note: VoidLinkWebOS.ipk not found yet (run `pnpm build:ipk` before `pnpm build` to embed offline assets/VoidLinkWebOS.ipk)."
+    "Note: CynthiaWebOS.ipk not found yet (run `pnpm build:ipk` before `pnpm build` to embed offline assets/CynthiaWebOS.ipk)."
   );
 }
 
-// Optionally bundle @voidlink/web static build into dist/play/ for Bridge /play route
-const webDistDir = process.env.VOIDLINK_WEB_DIR
-  ? resolve(process.env.VOIDLINK_WEB_DIR)
+// Optionally bundle @cynthia/web static build into dist/play/ for Bridge /play route
+const webDistDir = process.env.CYNTHIA_WEB_DIR
+  ? resolve(process.env.CYNTHIA_WEB_DIR)
   : resolve(appDir, "../web/dist");
 if (existsSync(resolve(webDistDir, "index.html"))) {
   const playTargetDir = resolve(distDir, "play");
   rmSync(playTargetDir, { recursive: true, force: true });
   cpSync(webDistDir, playTargetDir, { recursive: true });
-  console.log(`Bundled @voidlink/web static client into ${playTargetDir} (served at /play/)`);
+  console.log(`Bundled @cynthia/web static client into ${playTargetDir} (served at /play/)`);
 } else {
   console.log(
-    "Note: @voidlink/web dist/ not found yet (run `pnpm build:web` before `pnpm build` to enable Bridge /play static bundle)."
+    "Note: @cynthia/web dist/ not found yet (run `pnpm build:web` before `pnpm build` to enable Bridge /play static bundle)."
   );
 }
 

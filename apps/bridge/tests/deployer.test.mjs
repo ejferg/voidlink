@@ -144,15 +144,15 @@ function generateTestSelfSignedRsaCert(commonName) {
 function makeSampleUnsignedWgt(extraEntries = []) {
   const configXml = Buffer.from(
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<widget id="http://voidlink-tizen.local/VoidLinkTizen" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">' +
-      '<content src="index.html"/><icon src="icon.png"/><name>VoidLink</name>' +
-      '<tizen:application id="VdLnkTz001.VoidLinkTizen" package="VdLnkTz001" required_version="6.5"/>' +
+      '<widget id="https://github.com/cynthia-play/cynthia" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">' +
+      '<content src="index.html"/><icon src="icon.png"/><name>Cynthia</name>' +
+      '<tizen:application id="CynthiaPly.Cynthia" package="CynthiaPly" required_version="6.5"/>' +
       "</widget>\n",
     "utf8"
   );
-  const indexHtml = Buffer.from("<!doctype html><html><body>VoidLink</body></html>\n", "utf8");
+  const indexHtml = Buffer.from("<!doctype html><html><body>Cynthia</body></html>\n", "utf8");
   const iconPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
-  const appJs = Buffer.from("console.log('VoidLink');\n".repeat(400), "utf8");
+  const appJs = Buffer.from("console.log('Cynthia');\n".repeat(400), "utf8");
 
   return writeZipEntries([
     { name: "config.xml", data: configXml },
@@ -167,10 +167,10 @@ function makeSampleUnsignedWgt(extraEntries = []) {
 // 1. Pure-Node ZIP Injector & W3C XML-DSig Signer Tests
 // ---------------------------------------------------------------------------
 
-describe("@voidlink/bridge WGT ZIP injector & W3C XML-DSig signer", () => {
+describe("@cynthia/bridge WGT ZIP injector & W3C XML-DSig signer", () => {
   it("strips stale signatures, injects bootstrap-host.json, and generates verifiable author-signature.xml + signature1.xml", async () => {
-    const author = generateTestSelfSignedRsaCert("VoidLink Test Author");
-    const distributor = generateTestSelfSignedRsaCert("VoidLink Test Distributor");
+    const author = generateTestSelfSignedRsaCert("Cynthia Test Author");
+    const distributor = generateTestSelfSignedRsaCert("Cynthia Test Distributor");
 
     // Include stale signature XMLs to verify they are cleanly stripped before re-signing
     const unsignedWgt = makeSampleUnsignedWgt([
@@ -351,7 +351,7 @@ function makeMockPortProbeFactory(isOpenFn) {
   };
 }
 
-describe("@voidlink/bridge Samsung TV LAN Discovery", () => {
+describe("@cynthia/bridge Samsung TV LAN Discovery", () => {
   it("parses :8001/api/v2/ metadata, probes SDB :26101, computes diagnostics, and rejects public IPs", async () => {
     assert.equal(await probeSamsungTvHttp("8.8.8.8"), null);
 
@@ -567,7 +567,7 @@ function createMockSdbSocketFactory(handlers = {}) {
   return { socketFactory, receivedFiles, commandsSeen };
 }
 
-describe("@voidlink/bridge Pure-Node SDB client & full deploy pipeline", () => {
+describe("@cynthia/bridge Pure-Node SDB client & full deploy pipeline", () => {
   it("handles CNXN approval callback, DUID fallback, sync:SEND streaming, and was_install progress", async () => {
     const author = generateTestSelfSignedRsaCert("Deploy Test Author");
     const distributor = generateTestSelfSignedRsaCert("Deploy Test Distributor");
@@ -621,7 +621,7 @@ describe("@voidlink/bridge Pure-Node SDB client & full deploy pipeline", () => {
 
     assert.equal(result.duid, "SAMSUNGDUID98765");
     assert.equal(result.injectedBootstrap, true);
-    assert.equal(result.remotePath, "/home/owner/share/tmp/sdk_tools/tmp/VoidLinkTizen.wgt");
+    assert.equal(result.remotePath, "/home/owner/share/tmp/sdk_tools/tmp/CynthiaTizen.wgt");
 
     // Verify full progress phase progression
     const phases = events.map((e) => e.phase);
@@ -646,7 +646,7 @@ describe("@voidlink/bridge Pure-Node SDB client & full deploy pipeline", () => {
 
     // Verify the signed WGT received over sync: on the mock TV is cryptographically valid!
     const uploadedBuf = mock.receivedFiles.get(
-      "/home/owner/share/tmp/sdk_tools/tmp/VoidLinkTizen.wgt"
+      "/home/owner/share/tmp/sdk_tools/tmp/CynthiaTizen.wgt"
     );
     assert.ok(Buffer.isBuffer(uploadedBuf));
     const verified = verifyWgtSignatures(uploadedBuf);
@@ -654,7 +654,7 @@ describe("@voidlink/bridge Pure-Node SDB client & full deploy pipeline", () => {
     assert.equal(verified.hasBootstrapHost, true);
   });
 
-  it("falls back to /tmp/VoidLinkTizen.wgt when primary sdk_tools upload path is refused", async () => {
+  it("falls back to /tmp/CynthiaTizen.wgt when primary sdk_tools upload path is refused", async () => {
     const author = generateTestSelfSignedRsaCert("Fallback Author");
     const distributor = generateTestSelfSignedRsaCert("Fallback Distributor");
     const unsignedWgt = makeSampleUnsignedWgt();
@@ -663,7 +663,7 @@ describe("@voidlink/bridge Pure-Node SDB client & full deploy pipeline", () => {
       failPrimaryUpload: true,
       onShell: (cmd) => {
         if (cmd === "0 getduid") return ["TVDUIDPRIMARY01\n"];
-        if (cmd.includes("/tmp/VoidLinkTizen.wgt")) {
+        if (cmd.includes("/tmp/CynthiaTizen.wgt")) {
           return [
             "__return_cb req_id[1] pkg_type[wgt] key[install_percent] val[100]\n",
             "__return_cb req_id[1] pkg_type[wgt] key[end] val[ok]\n",
@@ -681,9 +681,9 @@ describe("@voidlink/bridge Pure-Node SDB client & full deploy pipeline", () => {
       distributor,
     });
     assert.equal(result.duid, "TVDUIDPRIMARY01");
-    assert.equal(result.remotePath, "/tmp/VoidLinkTizen.wgt");
+    assert.equal(result.remotePath, "/tmp/CynthiaTizen.wgt");
     assert.equal(result.injectedBootstrap, false);
-    assert.ok(mock.receivedFiles.has("/tmp/VoidLinkTizen.wgt"));
+    assert.ok(mock.receivedFiles.has("/tmp/CynthiaTizen.wgt"));
   });
 
   it("uses 0 vd_appinstall first on modern retail Samsung TVs and falls back on empty stdout", async () => {
@@ -797,7 +797,7 @@ describe("@voidlink/bridge Pure-Node SDB client & full deploy pipeline", () => {
     assert.equal(vdErr11.ok, false);
     assert.equal(vdErr11.errorCode, "-11");
     assert.match(vdErr11.message, /Author certificate not match/i);
-    assert.match(vdErr11.message, /Delete the existing VoidLink app/i);
+    assert.match(vdErr11.message, /Delete the existing Cynthia app/i);
 
     const vdErr12 = parseTizenInstallOutput(
       "install failed[118, -12], reason: Invalid format of certificate in signature.:<-2>\n"
@@ -813,7 +813,7 @@ describe("@voidlink/bridge Pure-Node SDB client & full deploy pipeline", () => {
     );
     assert.equal(certErr.ok, false);
     assert.equal(certErr.errorCode, "-11");
-    assert.match(certErr.message, /Delete the existing VoidLink app/i);
+    assert.match(certErr.message, /Delete the existing Cynthia app/i);
 
     const err118 = parseTizenInstallOutput("processing result : General error [118] failed");
     assert.equal(err118.ok, false);

@@ -1,5 +1,5 @@
 /**
- * Shared protocol contracts imported from @voidlink/core for the LAN bridge
+ * Shared protocol contracts imported from @cynthia/core for the LAN bridge
  * (used by TypeScript verification and RFC 8628 pairing routes).
  */
 export {
@@ -32,7 +32,7 @@ export {
   normalizeIpv4Address,
   normalizePairPin,
   validateBootstrapHostPayload,
-} from "@voidlink/core";
+} from "@cynthia/core";
 
 export type {
   BootstrapHostPayload,
@@ -54,4 +54,4 @@ export type {
   SamsungTvDiagnosticInput,
   SdbDeployPhase,
   SdbDeployProgressEvent,
-} from "@voidlink/core";
+} from "@cynthia/core";

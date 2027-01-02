@@ -12,8 +12,8 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 
-/** @typedef {import("@voidlink/core").DiscoveredSamsungTv} DiscoveredSamsungTv */
-/** @typedef {import("@voidlink/core").SamsungDeveloperModeState} SamsungDeveloperModeState */
+/** @typedef {import("@cynthia/core").DiscoveredSamsungTv} DiscoveredSamsungTv */
+/** @typedef {import("@cynthia/core").SamsungDeveloperModeState} SamsungDeveloperModeState */
 
 export const SAMSUNG_TV_HTTP_PORT = 8001;
 export const SAMSUNG_TV_SDB_PORT = 26101;
@@ -22,7 +22,7 @@ const SSDP_MULTICAST_ADDR = "239.255.255.250";
 const SSDP_PORT = 1900;
 
 // ---------------------------------------------------------------------------
-// Local / Private Network Guard (Zero-Dep, mirrors @voidlink/core/network.ts)
+// Local / Private Network Guard (Zero-Dep, mirrors @cynthia/core/network.ts)
 // ---------------------------------------------------------------------------
 
 /**
@@ -106,7 +106,7 @@ export function getLocalLanIpv4Addresses() {
 /**
  * Computes an actionable diagnostic message for a Samsung TV when Developer Mode
  * is disabled, pointed at a different PC IP, or pending a cold reboot.
- * Mirrors `@voidlink/core`'s `diagnoseSamsungTv`.
+ * Mirrors `@cynthia/core`'s `diagnoseSamsungTv`.
  *
  * @param {{
  *   ip: string,

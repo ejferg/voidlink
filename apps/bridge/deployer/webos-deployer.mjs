@@ -32,7 +32,7 @@ import {
 export const WEBOS_DEV_SSH_PORT = 9922;
 export const WEBOS_KEY_SERVER_PORT = 9991;
 export const WEBOS_SSH_USER = "prisoner";
-export const WEBOS_IPK_TMP_PATH = "/media/developer/temp/com.voidlink.webos.ipk";
+export const WEBOS_IPK_TMP_PATH = "/media/developer/temp/io.github.cynthiaplay.cynthia.ipk";
 
 /**
  * Computes actionable LG webOS Developer Mode diagnostics.
@@ -51,7 +51,7 @@ export function diagnoseWebOsTv(input) {
     return (
       "LG Key Server (port 9991) is not active on " +
       input.ip +
-      ". Turn Key Server ON in the Developer Mode app so VoidLink Bridge can Auto-Pair with your 6-character passphrase."
+      ". Turn Key Server ON in the Developer Mode app so Cynthia Bridge can Auto-Pair with your 6-character passphrase."
     );
   }
   return undefined;
@@ -64,17 +64,17 @@ export function diagnoseWebOsTv(input) {
 export function resolveWebOsKeyStoreDir(overrideDir) {
   const explicit =
     (typeof overrideDir === "string" && overrideDir.trim()) ||
-    (typeof process.env.VOIDLINK_WEBOS_KEYS_DIR === "string" &&
-      process.env.VOIDLINK_WEBOS_KEYS_DIR.trim()) ||
+    (typeof process.env.CYNTHIA_WEBOS_KEYS_DIR === "string" &&
+      process.env.CYNTHIA_WEBOS_KEYS_DIR.trim()) ||
     "";
   if (explicit) return path.resolve(explicit);
 
   if (process.platform === "win32") {
     const localAppData =
       process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-    return path.join(localAppData, "VoidLinkBridge", "webos-keys");
+    return path.join(localAppData, "CynthiaBridge", "webos-keys");
   }
-  return path.join(os.homedir(), ".voidlink-bridge", "webos-keys");
+  return path.join(os.homedir(), ".cynthia-bridge", "webos-keys");
 }
 
 /**
@@ -280,7 +280,7 @@ export async function discoverWebOsTvs(options = {}) {
     }
   }
 
-  /** @type {Array<import("@voidlink/core").DiscoveredWebOsTv>} */
+  /** @type {Array<import("@cynthia/core").DiscoveredWebOsTv>} */
   const discovered = [];
   let cursor = 0;
   const worker = async () => {
@@ -614,12 +614,12 @@ export async function pairWebOsTv(options) {
  *   keyServerPort?: number,
  *   passphrase?: string,
  *   ipkBuffer: Buffer,
- *   bootstrapHost?: import("@voidlink/core").BootstrapHostPayload | null,
+ *   bootstrapHost?: import("@cynthia/core").BootstrapHostPayload | null,
  *   launchAfterInstall?: boolean,
  *   keyStore: ReturnType<typeof createWebOsKeyStore>,
  *   fetchKeyFn?: (tvIp: string, opts?: { keyServerPort?: number }) => Promise<string>,
  *   sshRunner?: typeof runWebOsSshCommand,
- *   onProgress?: (event: import("@voidlink/core").WebOsDeployProgressEvent) => void,
+ *   onProgress?: (event: import("@cynthia/core").WebOsDeployProgressEvent) => void,
  * }} options
  */
 export async function deployIpkToWebOsTv(options) {
@@ -677,8 +677,8 @@ export async function deployIpkToWebOsTv(options) {
       phase: "preparing_ipk",
       percent: 38,
       message: options.bootstrapHost
-        ? "Injecting Auto-Pair bootstrap-host.json into VoidLinkWebOS.ipk…"
-        : "Preparing VoidLinkWebOS.ipk payload…",
+        ? "Injecting Auto-Pair bootstrap-host.json into CynthiaWebOS.ipk…"
+        : "Preparing CynthiaWebOS.ipk payload…",
       tvIp: cleanIp,
     });
 
@@ -778,8 +778,8 @@ export async function deployIpkToWebOsTv(options) {
       phase: "complete",
       percent: 100,
       message: launched
-        ? `VoidLink (${appId}) installed and launched on LG webOS TV!`
-        : `VoidLink (${appId}) installed on LG webOS TV!`,
+        ? `Cynthia (${appId}) installed and launched on LG webOS TV!`
+        : `Cynthia (${appId}) installed on LG webOS TV!`,
       tvIp: cleanIp,
       appId,
     });
