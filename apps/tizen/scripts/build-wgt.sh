@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# VoidLink-Tizen .wgt Packaging Script (Samsung Tizen 6.5–10 TVs)
+# Cynthia-Tizen .wgt Packaging Script (Samsung Tizen 6.5–10 TVs)
 #
 # 1. Builds the strict chrome80 Vite bundle (base: './') into apps/tizen/dist/.
 # 2. Verifies config.xml (access origin="*" + Tizen TV privileges) and icon.png
 #    exist directly at the dist root.
-# 3. Packages apps/tizen/VoidLinkTizen.wgt:
+# 3. Packages apps/tizen/CynthiaTizen.wgt:
 #    - Uses `tizen package -t wgt` automatically if Tizen CLI is on PATH.
 #    - Falls back to clean root-level ZIP packaging (zero parent folder, zero
 #      .DS_Store / __MACOSX entries) ready for Apps2Samsung ("Custom WGT") or
@@ -15,9 +15,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 DIST_DIR="$APP_DIR/dist"
-OUT_WGT="$APP_DIR/VoidLinkTizen.wgt"
+OUT_WGT="$APP_DIR/CynthiaTizen.wgt"
 
-echo "==> [1/4] Building @voidlink/tizen for Chrome 80 (Tizen 6.5+)..."
+echo "==> [1/4] Building @cynthia/tizen for Chrome 80 (Tizen 6.5+)..."
 if command -v pnpm >/dev/null 2>&1; then
   (cd "$APP_DIR" && pnpm run build)
 else
@@ -58,7 +58,7 @@ find "$DIST_DIR" -name ".DS_Store" -delete 2>/dev/null || true
 rm -f "$OUT_WGT"
 
 if command -v tizen >/dev/null 2>&1; then
-  echo "==> [3/4] Tizen CLI detected — packaging signed VoidLinkTizen.wgt..."
+  echo "==> [3/4] Tizen CLI detected — packaging signed CynthiaTizen.wgt..."
   TMP_PKG_DIR="$(mktemp -d)"
   trap 'rm -rf "$TMP_PKG_DIR"' EXIT
   tizen package -t wgt -o "$TMP_PKG_DIR" -- "$DIST_DIR"
@@ -86,7 +86,7 @@ else
   PACKAGING_MODE="Apps2Samsung / Custom WGT ZIP fallback"
 fi
 
-echo "==> [4/4] Verifying VoidLinkTizen.wgt archive layout..."
+echo "==> [4/4] Verifying CynthiaTizen.wgt archive layout..."
 if command -v unzip >/dev/null 2>&1; then
   unzip -l "$OUT_WGT"
   if unzip -l "$OUT_WGT" | grep -E "(\.DS_Store|__MACOSX)" >/dev/null 2>&1; then

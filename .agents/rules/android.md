@@ -21,7 +21,7 @@ Every edit inside `apps/android/**` MUST preserve native Kotlin multi-module bou
   * Restrict cleartext HTTP **exclusively** to `:47991` Bridge discovery (`/vibepollo-bridge/ping`), RFC 8628 QR/PIN pairing (`/vibepollo-bridge/pair/*`), and Remote Host Watchdog probes targeting loopback, RFC1918 private LAN (`10/8`, `172.16/12`, `192.168/16`), Tailscale CGNAT (`100.64.0.0/10`), or `.ts.net` / local MagicDNS hostnames.
   * Enforce **HTTPS-only** (`https://<host>:47990`) for all post-pairing REST, cover art, and WebRTC signaling via a custom `OkHttp` **Trust-On-First-Use (TOFU) X.509 SHA-256 fingerprint manager** (`X509TrustManager` + per-host stored SHA-256 pin).
   * Fail closed on certificate rotation/mismatch and require explicit user re-trust confirmation — NEVER silently accept arbitrary self-signed certificates.
-  * Direct `:47990` streaming MUST remain 100% functional when `VoidLinkBridge` (`:47991`) is stopped after pairing.
+  * Direct `:47990` streaming MUST remain 100% functional when `CynthiaBridge` (`:47991`) is stopped after pairing.
 
 ## 3. First-Class Tailscale WAN (`100.64.0.0/10`) ICE & Profiles
 * ALWAYS configure `PeerConnectionFactory.Options.networkIgnoreMask = 0` so Android VPN/TUN interfaces (`tun0` / `100.64.0.0/10`) gather direct WireGuard UDP ICE candidates and pair directly with Vibepollo's `100.x.y.z` host candidates without DERP relay fallback.

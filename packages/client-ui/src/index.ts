@@ -1,5 +1,5 @@
 /**
- * @voidlink/client-ui — Shared 10-foot UI, WebRTC streaming engine, input/gamepad
+ * @cynthia/client-ui — Shared 10-foot UI, WebRTC streaming engine, input/gamepad
  * remapping, LAN bridge discovery, and PlatformAdapter contract.
  */
 
@@ -16,7 +16,7 @@ export type {
   PlatformStorageKeys,
 } from "./platform/index.js";
 
-export { mountVoidLinkApp } from "./app.js";
+export { mountCynthiaApp } from "./app.js";
 
 export {
   BACKENDS,
@@ -86,14 +86,14 @@ export {
   createQrPairModal,
   createRadialMenu,
   createRemapperModal,
-  createVoidLinkToolbox,
+  createCynthiaToolbox,
   encodeQrMatrix,
   ensureAppShellMounted,
   renderAppShellMarkup,
   renderQrSvg,
   selectRadialSectorFromVector,
   updatePickerTriggerLabel,
-} from "./voidlink-ui/index.js";
+} from "./cynthia-ui/index.js";
 
 export { hydrateDataIcons, renderIcon } from "./ui/icons.js";
 export { createSettingsNavigator } from "./ui/settings-nav.js";

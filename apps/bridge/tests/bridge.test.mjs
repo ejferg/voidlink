@@ -62,7 +62,7 @@ function invokeHttp(server, { method, url, body, remoteAddress = "::ffff:10.0.0.
   });
 }
 
-describe("@voidlink/bridge security & upstream TLS policy", () => {
+describe("@cynthia/bridge security & upstream TLS policy", () => {
   it("trusts self-signed TLS only on loopback, RFC1918 private LAN, and Tailscale CGNAT", () => {
     // Trusted private targets
     assert.equal(isTrustedPrivateUpstreamHost("localhost"), true);
@@ -171,25 +171,25 @@ describe("@voidlink/bridge security & upstream TLS policy", () => {
 
   it("includes production Inno Setup script and self-copy / -KeepFiles PowerShell guards", () => {
     const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-    const iss = fs.readFileSync(path.join(appDir, "installer/VoidLink-Bridge.iss"), "utf8");
+    const iss = fs.readFileSync(path.join(appDir, "installer/Cynthia-Bridge.iss"), "utf8");
     assert.ok(iss.includes("AppId={{8F6B4E2D-5C9A-4E71-9B18-4D2A7E9C4791}}"));
     assert.ok(iss.includes("ArchitecturesAllowed=x64compatible"));
     assert.ok(iss.includes("ArchitecturesInstallIn64BitMode=x64compatible"));
-    assert.ok(iss.includes("OutputBaseFilename=VoidLink-Bridge-Setup-x64"));
+    assert.ok(iss.includes("OutputBaseFilename=Cynthia-Bridge-Setup-x64"));
     assert.ok(iss.includes("CloseApplications=no"));
     assert.ok(iss.includes('-InstallDir ""{app}""'));
     assert.ok(iss.includes("-KeepFiles"));
-    assert.ok(iss.includes("VoidLinkBridgeService.exe"));
+    assert.ok(iss.includes("CynthiaBridgeService.exe"));
     assert.ok(iss.includes("http://127.0.0.1:47991/admin"));
-    assert.ok(iss.includes("Open VoidLink Dashboard to install VoidLink on your Samsung TV"));
+    assert.ok(iss.includes("Open Cynthia Bridge Dashboard to install Cynthia on your Samsung TV"));
     assert.ok(iss.includes("postinstall shellexec skipifsilent"));
-    assert.ok(iss.includes('Source: "..\\dist\\assets\\VoidLinkTizen.wgt"'));
+    assert.ok(iss.includes('Source: "..\\dist\\assets\\CynthiaTizen.wgt"'));
 
     const installPs = fs.readFileSync(path.join(appDir, "install-windows-lan-bridge.ps1"), "utf8");
     assert.ok(installPs.includes("Copy-FileIfDistinct"), "Installer must guard against self-copy in {app}");
     assert.ok(installPs.includes("Stop-LingeringBridgeProcesses"), "Installer must release handles on upgrade");
     assert.ok(installPs.includes("[switch]$OpenDashboard"), "Installer must expose optional -OpenDashboard switch");
-    assert.ok(installPs.includes("VoidLinkTizen.wgt"), "Installer must copy bundled offline VoidLinkTizen.wgt");
+    assert.ok(installPs.includes("CynthiaTizen.wgt"), "Installer must copy bundled offline CynthiaTizen.wgt");
     assert.equal(/[^\x00-\x7F]/.test(installPs), false, "install-windows-lan-bridge.ps1 must stay pure ASCII for Windows PowerShell 5.1");
 
     const uninstallPs = fs.readFileSync(path.join(appDir, "uninstall-windows-lan-bridge.ps1"), "utf8");
@@ -198,7 +198,7 @@ describe("@voidlink/bridge security & upstream TLS policy", () => {
   });
 });
 
-describe("@voidlink/bridge RFC 8628 pairing lifecycle & 502 non-lockout", () => {
+describe("@cynthia/bridge RFC 8628 pairing lifecycle & 502 non-lockout", () => {
   it("does NOT burn the user's 5 PIN attempts when upstream Vibepollo returns 502 unreachable", async () => {
     const origRequest = http.request;
     let simulateUnreachable = true;
@@ -344,7 +344,7 @@ describe("@voidlink/bridge RFC 8628 pairing lifecycle & 502 non-lockout", () => 
       return reqStream;
     };
 
-    const tmpTokenFile = path.join(os.tmpdir(), `voidlink-bridge-unit-${Date.now()}.json`);
+    const tmpTokenFile = path.join(os.tmpdir(), `cynthia-bridge-unit-${Date.now()}.json`);
     let fakeNow = 1_700_000_000_000;
     const bridge = createBridgeServer({
       listenHost: "127.0.0.1",

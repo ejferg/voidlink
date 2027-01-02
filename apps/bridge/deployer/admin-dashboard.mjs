@@ -2,7 +2,7 @@
  * Zero-Dependency Loopback Admin Dashboard UI (`http://127.0.0.1:47991/` & `/vibepollo-bridge/admin`).
  *
  * Strictly served ONLY to loopback (`127.0.0.1` / `::1`) clients with an in-memory
- * per-boot CSRF token (`X-VoidLink-CSRF`) embedded for all state-mutating requests.
+ * per-boot CSRF token (`X-Cynthia-CSRF`) embedded for all state-mutating requests.
  * Zero external CDN assets, strict CSP, dark One UI aesthetic.
  */
 
@@ -20,7 +20,7 @@ export const ADMIN_WEBOS_SCAN_PATH = "/vibepollo-bridge/admin/webos/scan";
 export const ADMIN_WEBOS_PROBE_PATH = "/vibepollo-bridge/admin/webos/probe";
 export const ADMIN_WEBOS_PAIR_PATH = "/vibepollo-bridge/admin/webos/pair";
 export const ADMIN_WEBOS_DEPLOY_PATH = "/vibepollo-bridge/admin/webos/deploy";
-export const ADMIN_CSRF_HEADER = "x-voidlink-csrf";
+export const ADMIN_CSRF_HEADER = "x-cynthia-csrf";
 
 /** @param {string} str */
 function escapeHtml(str) {
@@ -52,7 +52,7 @@ export function renderAdminDashboardPage(options) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VoidLink Bridge — Samsung TV Deployer</title>
+  <title>Cynthia Bridge — Samsung TV Deployer</title>
   <style>
     * { box-sizing: border-box; }
     :root {
@@ -378,7 +378,7 @@ export function renderAdminDashboardPage(options) {
       <div class="brand">
         <div class="brand-mark">VL</div>
         <div>
-          <h1>VoidLink Bridge &mdash; TV Deployer</h1>
+          <h1>Cynthia Bridge &mdash; TV Deployer</h1>
           <p>${safeHost} &middot; Local Admin Console (:${port})</p>
         </div>
       </div>
@@ -405,7 +405,7 @@ export function renderAdminDashboardPage(options) {
             <span id="vibepollo-pill" class="pill"><span class="dot"></span>Checking&hellip;</span>
           </div>
           <div class="stat-row">
-            <span class="stat-label">VoidLinkTizen.wgt Payload</span>
+            <span class="stat-label">CynthiaTizen.wgt Payload</span>
             <div class="row" style="gap: 8px;">
               <span id="wgt-pill" class="pill"><span class="dot"></span>Checking&hellip;</span>
               <button id="check-wgt-update-btn" class="btn btn-sm" type="button">Check Update</button>
@@ -414,7 +414,7 @@ export function renderAdminDashboardPage(options) {
           </div>
           <div id="wgt-update-notice" class="notice"></div>
           <div class="stat-row">
-            <span class="stat-label">VoidLinkWebOS.ipk Payload</span>
+            <span class="stat-label">CynthiaWebOS.ipk Payload</span>
             <span id="ipk-pill" class="pill"><span class="dot"></span>Checking&hellip;</span>
           </div>
           <div class="stat-row">
@@ -556,7 +556,7 @@ export function renderAdminDashboardPage(options) {
         <div class="card-head">
           <div>
             <h2 id="tvs-heading">Samsung TVs on Your Network</h2>
-            <p class="card-sub">Scan LAN or add a TV by IPv4 to sign, auto-pair, and install VoidLink in one click</p>
+            <p class="card-sub">Scan LAN or add a TV by IPv4 to sign, auto-pair, and install Cynthia in one click</p>
           </div>
           <div class="row">
             <button id="scan-tvs-btn" class="btn btn-primary" type="button">Scan LAN</button>
@@ -641,7 +641,7 @@ export function renderAdminDashboardPage(options) {
       };
 
       function adminHeaders(extra) {
-        var h = Object.assign({ "Accept": "application/json", "X-VoidLink-CSRF": CSRF }, extra || {});
+        var h = Object.assign({ "Accept": "application/json", "X-Cynthia-CSRF": CSRF }, extra || {});
         return h;
       }
 
@@ -677,7 +677,7 @@ export function renderAdminDashboardPage(options) {
           var kb = Math.round((data.wgt.byteLength || 0) / 1024);
           setPill(els.wgtPill, "ok", "v" + data.wgt.version + " (" + kb + " KB)");
         } else {
-          setPill(els.wgtPill, "err", "Missing VoidLinkTizen.wgt");
+          setPill(els.wgtPill, "err", "Missing CynthiaTizen.wgt");
         }
 
         if (els.ipkPill) {
@@ -802,7 +802,7 @@ export function renderAdminDashboardPage(options) {
               '<input type="checkbox" id="autopair-' + safeId + '" checked />' +
             '</label>' +
             '<div class="row">' +
-              '<button type="button" class="btn btn-primary grow" id="deploy-btn-' + safeId + '"' + (tv.sdbPortOpen ? '' : ' disabled') + '>Install / Update VoidLink</button>' +
+              '<button type="button" class="btn btn-primary grow" id="deploy-btn-' + safeId + '"' + (tv.sdbPortOpen ? '' : ' disabled') + '>Install / Update Cynthia</button>' +
             '</div>' +
             '<div id="prog-' + safeId + '" class="progress-wrap hidden">' +
               '<div id="prog-track-' + safeId + '" class="progress-bar-track"><div id="prog-bar-' + safeId + '" class="progress-bar-fill"></div></div>' +
@@ -1178,7 +1178,7 @@ export function renderAdminDashboardPage(options) {
         els.checkWgtBtn.addEventListener("click", function () {
           els.checkWgtBtn.disabled = true;
           els.applyWgtBtn.classList.add("hidden");
-          showNotice(els.wgtUpdateNotice, "warn", "Checking GitHub Releases for newer VoidLinkTizen.wgt…");
+          showNotice(els.wgtUpdateNotice, "warn", "Checking GitHub Releases for newer CynthiaTizen.wgt…");
           fetch(${JSON.stringify(ADMIN_WGT_CHECK_UPDATE_PATH)}, {
             method: "POST",
             headers: adminHeaders({ "Content-Type": "application/json" }),
@@ -1194,7 +1194,7 @@ export function renderAdminDashboardPage(options) {
                 showNotice(els.wgtUpdateNotice, "ok", "Update available: v" + d.latestVersion + " (current: " + (d.currentVersion ? "v" + d.currentVersion : "none") + ").");
                 els.applyWgtBtn.classList.remove("hidden");
               } else {
-                showNotice(els.wgtUpdateNotice, "ok", "VoidLinkTizen.wgt is up to date (latest: v" + d.latestVersion + ").");
+                showNotice(els.wgtUpdateNotice, "ok", "CynthiaTizen.wgt is up to date (latest: v" + d.latestVersion + ").");
               }
             })
             .catch(function (err) {
@@ -1209,7 +1209,7 @@ export function renderAdminDashboardPage(options) {
       if (els.applyWgtBtn) {
         els.applyWgtBtn.addEventListener("click", function () {
           els.applyWgtBtn.disabled = true;
-          showNotice(els.wgtUpdateNotice, "warn", "Downloading VoidLinkTizen.wgt & verifying SHA-256 checksum…");
+          showNotice(els.wgtUpdateNotice, "warn", "Downloading CynthiaTizen.wgt & verifying SHA-256 checksum…");
           fetch(${JSON.stringify(ADMIN_WGT_APPLY_UPDATE_PATH)}, {
             method: "POST",
             headers: adminHeaders({ "Content-Type": "application/json" }),
@@ -1218,7 +1218,7 @@ export function renderAdminDashboardPage(options) {
             .then(function (r) { return r.json(); })
             .then(function (d) {
               if (d && d.ok) {
-                showNotice(els.wgtUpdateNotice, "ok", "Updated VoidLinkTizen.wgt to v" + d.version + " (SHA-256 verified: " + String(d.sha256 || "").slice(0, 12) + "…).");
+                showNotice(els.wgtUpdateNotice, "ok", "Updated CynthiaTizen.wgt to v" + d.version + " (SHA-256 verified: " + String(d.sha256 || "").slice(0, 12) + "…).");
                 els.applyWgtBtn.classList.add("hidden");
                 refreshStatus();
               } else {
@@ -1352,11 +1352,11 @@ export function renderAdminDashboardPage(options) {
               '<input type="checkbox" id="webos-autopair-' + safeId + '" checked />' +
             '</label>' +
             '<label class="toggle-row">' +
-              '<span>Launch VoidLink after install</span>' +
+              '<span>Launch Cynthia after install</span>' +
               '<input type="checkbox" id="webos-launch-' + safeId + '" checked />' +
             '</label>' +
             '<div class="row">' +
-              '<button type="button" class="btn btn-primary grow" id="webos-deploy-btn-' + safeId + '"' + (tv.sshPortOpen ? '' : ' disabled') + '>' + (tv.paired ? 'Install / Update VoidLink (.ipk)' : 'Auto-Pair &amp; Install VoidLink (.ipk)') + '</button>' +
+              '<button type="button" class="btn btn-primary grow" id="webos-deploy-btn-' + safeId + '"' + (tv.sshPortOpen ? '' : ' disabled') + '>' + (tv.paired ? 'Install / Update Cynthia (.ipk)' : 'Auto-Pair &amp; Install Cynthia (.ipk)') + '</button>' +
             '</div>' +
             '<div id="webos-prog-' + safeId + '" class="progress-wrap hidden">' +
               '<div id="webos-prog-track-' + safeId + '" class="progress-bar-track"><div id="webos-prog-bar-' + safeId + '" class="progress-bar-fill"></div></div>' +

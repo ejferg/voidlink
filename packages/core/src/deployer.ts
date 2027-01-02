@@ -1,7 +1,7 @@
 /**
  * Shared Samsung TV Deployer Engine contracts, payload validators, and
- * diagnostic/progress helpers shared across @voidlink/core, @voidlink/tizen,
- * and @voidlink/bridge (referenced via TS/JSDoc so Windows dist/ stays zero-dep).
+ * diagnostic/progress helpers shared across @cynthia/core, @cynthia/tizen,
+ * and @cynthia/bridge (referenced via TS/JSDoc so Windows dist/ stays zero-dep).
  *
  * Strictly pure TypeScript / ES2020 (chrome80-safe), zero DOM or Node globals.
  */
@@ -17,14 +17,14 @@ export const BOOTSTRAP_HOST_BACKEND = "vibepollo_native" as const;
 export const SAMSUNG_TV_HTTP_PORT = 8001 as const;
 export const SAMSUNG_TV_SDB_PORT = 26101 as const;
 export const SAMSUNG_TV_WGT_TMP_PATH =
-  "/home/owner/share/tmp/sdk_tools/tmp/VoidLinkTizen.wgt" as const;
-export const SAMSUNG_TV_WGT_FALLBACK_TMP_PATH = "/tmp/VoidLinkTizen.wgt" as const;
+  "/home/owner/share/tmp/sdk_tools/tmp/CynthiaTizen.wgt" as const;
+export const SAMSUNG_TV_WGT_FALLBACK_TMP_PATH = "/tmp/CynthiaTizen.wgt" as const;
 
 export const WEBOS_DEV_SSH_PORT = 9922 as const;
 export const WEBOS_KEY_SERVER_PORT = 9991 as const;
-export const WEBOS_DEFAULT_APP_ID = "com.voidlink.webos" as const;
+export const WEBOS_DEFAULT_APP_ID = "io.github.cynthiaplay.cynthia" as const;
 export const WEBOS_IPK_TMP_PATH =
-  "/media/developer/temp/com.voidlink.webos.ipk" as const;
+  "/media/developer/temp/io.github.cynthiaplay.cynthia.ipk" as const;
 
 // ---------------------------------------------------------------------------
 // Schemas
@@ -292,7 +292,7 @@ export function diagnoseWebOsTv(input: WebOsTvDiagnosticInput): string | undefin
     return (
       "LG Key Server (port 9991) is not active on " +
       input.ip +
-      ". Turn Key Server ON in the Developer Mode app so VoidLink Bridge can Auto-Pair with your 6-character passphrase."
+      ". Turn Key Server ON in the Developer Mode app so Cynthia Bridge can Auto-Pair with your 6-character passphrase."
     );
   }
   return undefined;

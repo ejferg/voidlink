@@ -18,14 +18,14 @@ async function importLanScannerWithCore() {
     path.resolve(appDir, "../../packages/core/dist/index.js")
   ).href;
   const rewritten = raw.replace(
-    /from\s+["']@voidlink\/core["']/g,
+    /from\s+["']@cynthia\/core["']/g,
     `from ${JSON.stringify(coreDistUrl)}`
   );
   const dataUrl = "data:text/javascript;base64," + Buffer.from(rewritten, "utf8").toString("base64");
   return import(dataUrl);
 }
 
-describe("@voidlink/client-ui Scan LAN dual-stack IPv4 detection & socket-safe sweep", () => {
+describe("@cynthia/client-ui Scan LAN dual-stack IPv4 detection & socket-safe sweep", () => {
   it("extracts 10.0.0 from getGateway() when getIp() returns IPv6 fe80::1 or 0.0.0.0", async () => {
     const scanner = await importLanScannerWithCore();
     const prevWindow = globalThis.window;

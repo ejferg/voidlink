@@ -58,16 +58,16 @@ async function invokeServer(server, { method = "GET", url = "/", remoteAddress =
   });
 }
 
-describe("@voidlink/bridge optional /play static route security & serving", () => {
+describe("@cynthia/bridge optional /play static route security & serving", () => {
   it("serves /play/ static bundle over RFC1918 LAN, rejects public IPs (403), and blocks path traversal", async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-play-route-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-play-route-"));
     try {
       const webDir = path.join(tmpDir, "play");
       fs.mkdirSync(path.join(webDir, "assets"), { recursive: true });
       fs.writeFileSync(path.join(tmpDir, "secret.txt"), "TOP_SECRET", "utf8");
       fs.writeFileSync(
         path.join(webDir, "index.html"),
-        '<!doctype html><html><head><title>VoidLink Web</title></head><body><script src="./assets/app.js"></script></body></html>',
+        '<!doctype html><html><head><title>Cynthia Web</title></head><body><script src="./assets/app.js"></script></body></html>',
         "utf8"
       );
       fs.writeFileSync(path.join(webDir, "assets/app.js"), "console.log('ok');", "utf8");
@@ -101,7 +101,7 @@ describe("@voidlink/bridge optional /play static route security & serving", () =
       assert.equal(htmlRes.statusCode, 200);
       assert.ok(htmlRes.headers["content-type"].includes("text/html"));
       assert.equal(htmlRes.headers["x-content-type-options"], "nosniff");
-      assert.ok(htmlRes.body.includes("<title>VoidLink Web</title>"));
+      assert.ok(htmlRes.body.includes("<title>Cynthia Web</title>"));
 
       // 4. Static JS asset served with correct MIME type
       const jsRes = await invokeServer(bridge.server, {

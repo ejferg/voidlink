@@ -8,7 +8,7 @@ const coreSrcEntry = resolve(__dirname, "../../packages/core/src/index.ts");
 const clientUiSrcEntry = resolve(__dirname, "../../packages/client-ui/src/index.ts");
 const clientUiStylesEntry = resolve(
   __dirname,
-  "../../packages/client-ui/src/voidlink-ui/styles.css"
+  "../../packages/client-ui/src/cynthia-ui/styles.css"
 );
 
 /**
@@ -25,7 +25,7 @@ function tizenCompatPlugin(): Plugin {
   let rootDir = process.cwd();
 
   return {
-    name: "voidlink-tizen-compat",
+    name: "cynthia-tizen-compat",
     configResolved(config: ResolvedConfig) {
       outDir = config.build.outDir;
       rootDir = config.root;
@@ -75,9 +75,9 @@ export default defineConfig({
   publicDir: "public",
   resolve: {
     alias: {
-      "@voidlink/client-ui/styles.css": clientUiStylesEntry,
-      "@voidlink/client-ui": clientUiSrcEntry,
-      "@voidlink/core": coreSrcEntry,
+      "@cynthia/client-ui/styles.css": clientUiStylesEntry,
+      "@cynthia/client-ui": clientUiSrcEntry,
+      "@cynthia/core": coreSrcEntry,
     },
   },
   define: {

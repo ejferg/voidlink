@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.voidlink.core"
+    namespace = "com.cynthia.core"
     compileSdk = 35
 
     defaultConfig {

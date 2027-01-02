@@ -1,13 +1,13 @@
 /**
- * Zero-Dependency Unsigned `VoidLinkTizen.wgt` Locator, Semver Comparator,
+ * Zero-Dependency Unsigned `CynthiaTizen.wgt` Locator, Semver Comparator,
  * Cache Directory Resolver & Metadata Inspector.
  *
  * Resolution precedence:
- *  1. Explicit `overridePath` / `VOIDLINK_WGT_PATH` (`source: "override"`)
- *  2. Verified downloaded cache (`<wgtCacheDir>/VoidLinkTizen.wgt`, `source: "cached-update"`)
+ *  1. Explicit `overridePath` / `CYNTHIA_WGT_PATH` (`source: "override"`)
+ *  2. Verified downloaded cache (`<wgtCacheDir>/CynthiaTizen.wgt`, `source: "cached-update"`)
  *     when newer than or equal to the bundled `.wgt` (or when no bundled `.wgt` exists)
- *  3. Bundled `assets/VoidLinkTizen.wgt` or `VoidLinkTizen.wgt` next to the bridge runtime (`source: "bundled"`)
- *  4. Monorepo development outputs (`apps/tizen/release/VoidLinkTizen.wgt` / `apps/tizen/VoidLinkTizen.wgt`, `source: "workspace"`)
+ *  3. Bundled `assets/CynthiaTizen.wgt` or `CynthiaTizen.wgt` next to the bridge runtime (`source: "bundled"`)
+ *  4. Monorepo development outputs (`apps/tizen/release/CynthiaTizen.wgt` / `apps/tizen/CynthiaTizen.wgt`, `source: "workspace"`)
  */
 
 import crypto from "node:crypto";
@@ -16,8 +16,8 @@ import os from "node:os";
 import path from "node:path";
 import { readZipEntries } from "./wgt-signer.mjs";
 
-export const WGT_FILENAME = "VoidLinkTizen.wgt";
-export const WGT_SHA256_FILENAME = "VoidLinkTizen.wgt.sha256";
+export const WGT_FILENAME = "CynthiaTizen.wgt";
+export const WGT_SHA256_FILENAME = "CynthiaTizen.wgt.sha256";
 
 /**
  * Compares two `X.Y.Z` (or `vX.Y.Z-rc.1`) semver strings.
@@ -68,8 +68,8 @@ function isWritableDir(dirPath) {
 
 /**
  * Resolves the writable directory for verified GitHub Releases `.wgt` updates.
- * Priority: `overrideDir` -> `VOIDLINK_WGT_CACHE_DIR` -> `%ProgramData%\VoidLinkBridge\wgt`
- * (falling back to `%LOCALAPPDATA%\VoidLinkBridge\wgt` on Windows) or `~/.voidlink-bridge/wgt`.
+ * Priority: `overrideDir` -> `CYNTHIA_WGT_CACHE_DIR` -> `%ProgramData%\CynthiaBridge\wgt`
+ * (falling back to `%LOCALAPPDATA%\CynthiaBridge\wgt` on Windows) or `~/.cynthia-bridge/wgt`.
  *
  * @param {string} [overrideDir]
  * @returns {string}
@@ -77,8 +77,8 @@ function isWritableDir(dirPath) {
 export function resolveWgtCacheDir(overrideDir) {
   const explicit =
     (typeof overrideDir === "string" && overrideDir.trim()) ||
-    (typeof process.env.VOIDLINK_WGT_CACHE_DIR === "string" &&
-      process.env.VOIDLINK_WGT_CACHE_DIR.trim()) ||
+    (typeof process.env.CYNTHIA_WGT_CACHE_DIR === "string" &&
+      process.env.CYNTHIA_WGT_CACHE_DIR.trim()) ||
     "";
   if (explicit) {
     return path.resolve(explicit);
@@ -86,16 +86,16 @@ export function resolveWgtCacheDir(overrideDir) {
 
   if (process.platform === "win32") {
     const programData = process.env.ProgramData || process.env.ALLUSERSPROFILE || "C:\\ProgramData";
-    const preferred = path.join(programData, "VoidLinkBridge", "wgt");
+    const preferred = path.join(programData, "CynthiaBridge", "wgt");
     if (isWritableDir(preferred)) {
       return preferred;
     }
     const localAppData =
       process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-    return path.join(localAppData, "VoidLinkBridge", "wgt");
+    return path.join(localAppData, "CynthiaBridge", "wgt");
   }
 
-  return path.join(os.homedir(), ".voidlink-bridge", "wgt");
+  return path.join(os.homedir(), ".cynthia-bridge", "wgt");
 }
 
 /**
@@ -110,10 +110,10 @@ export function inspectWgtMetadata(wgtBuffer) {
   const entryNames = entries.map((e) => e.name);
   const cfg = entries.find((e) => e.name === "config.xml");
   if (!cfg) {
-    throw new Error("VoidLinkTizen.wgt is missing root config.xml.");
+    throw new Error("CynthiaTizen.wgt is missing root config.xml.");
   }
   if (!entries.some((e) => e.name === "index.html")) {
-    throw new Error("VoidLinkTizen.wgt is missing root index.html.");
+    throw new Error("CynthiaTizen.wgt is missing root index.html.");
   }
   const xml = cfg.data.toString("utf8");
   const verMatch = xml.match(/<widget\b[^>]*?\bversion="([^"]+)"/);
@@ -151,7 +151,7 @@ function inspectCandidateFile(filePath, source) {
 }
 
 /**
- * Locates the active unsigned `VoidLinkTizen.wgt` file and reads its non-secret metadata.
+ * Locates the active unsigned `CynthiaTizen.wgt` file and reads its non-secret metadata.
  *
  * @param {{ runtimeDir: string, overridePath?: string, cacheDir?: string }} options
  * @returns {{
@@ -170,7 +170,7 @@ export function resolveUnsignedWgtInfo(options) {
   const runtimeDir = options.runtimeDir || process.cwd();
   const explicit =
     (typeof options.overridePath === "string" && options.overridePath.trim()) ||
-    (typeof process.env.VOIDLINK_WGT_PATH === "string" && process.env.VOIDLINK_WGT_PATH.trim()) ||
+    (typeof process.env.CYNTHIA_WGT_PATH === "string" && process.env.CYNTHIA_WGT_PATH.trim()) ||
     "";
   const cacheDir = resolveWgtCacheDir(options.cacheDir);
   const cachedPath = path.join(cacheDir, WGT_FILENAME);
@@ -192,7 +192,7 @@ export function resolveUnsignedWgtInfo(options) {
     }
   }
 
-  // 2. Inspect cached GitHub update vs. bundled assets/VoidLinkTizen.wgt
+  // 2. Inspect cached GitHub update vs. bundled assets/CynthiaTizen.wgt
   searchedPaths.push(cachedPath);
   const cachedCandidate = inspectCandidateFile(cachedPath, "cached-update");
 
@@ -263,6 +263,6 @@ export function resolveUnsignedWgtInfo(options) {
     source: null,
     searchedPaths,
     reason:
-      "Unsigned VoidLinkTizen.wgt not found. Run `pnpm build:wgt` or click 'Check for .wgt Update'.",
+      "Unsigned CynthiaTizen.wgt not found. Run `pnpm build:wgt` or click 'Check for .wgt Update'.",
   };
 }

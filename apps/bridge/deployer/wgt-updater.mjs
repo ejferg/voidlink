@@ -7,7 +7,7 @@
  *  - Strictly enforces HTTPS with full TLS certificate verification (`rejectUnauthorized: true`).
  *  - Follows redirects ONLY to trusted GitHub hostnames (`github.com`, `api.github.com`,
  *    `*.githubusercontent.com`).
- *  - Verifies downloaded `VoidLinkTizen.wgt` SHA-256 hash against `SHA256SUMS.txt` (or
+ *  - Verifies downloaded `CynthiaTizen.wgt` SHA-256 hash against `SHA256SUMS.txt` (or
  *    GitHub release asset SHA-256 digest) AND validates PKZIP root structure (`config.xml`,
  *    `index.html`, zero path traversal) BEFORE atomically writing to disk.
  */
@@ -25,7 +25,7 @@ import {
 } from "./wgt-resolver.mjs";
 
 export const GITHUB_LATEST_RELEASE_URL =
-  "https://api.github.com/repos/ejferg/voidlink/releases/latest";
+  "https://api.github.com/repos/cynthia-play/cynthia/releases/latest";
 
 const TRUSTED_GITHUB_HOST_RE =
   /^(?:api\.github\.com|github\.com|(?:[a-z0-9-]+\.)?githubusercontent\.com)$/i;
@@ -61,7 +61,7 @@ export function assertTrustedGitHubHttpsUrl(rawUrl) {
 
 /**
  * Parses a standard `SHA256SUMS.txt` file and returns the expected 64-hex lowercase
- * SHA-256 digest for `targetFilename` (default `VoidLinkTizen.wgt`), or `null`.
+ * SHA-256 digest for `targetFilename` (default `CynthiaTizen.wgt`), or `null`.
  *
  * @param {string} text
  * @param {string} [targetFilename]
@@ -143,7 +143,7 @@ export function fetchTrustedGitHubBuffer(urlStr, options = {}) {
           timeout: timeoutMs,
           rejectUnauthorized: true,
           headers: {
-            "User-Agent": "VoidLink-Bridge",
+            "User-Agent": "Cynthia-Bridge",
             Accept: accept,
             Connection: "close",
           },
@@ -221,8 +221,8 @@ export function fetchTrustedGitHubBuffer(urlStr, options = {}) {
 }
 
 /**
- * Checks GitHub Releases (`ejferg/voidlink/releases/latest`) for a newer unsigned
- * `VoidLinkTizen.wgt` package and returns release metadata + asset URLs.
+ * Checks GitHub Releases (`cynthia-play/cynthia/releases/latest`) for a newer unsigned
+ * `CynthiaTizen.wgt` package and returns release metadata + asset URLs.
  *
  * @param {{
  *   currentVersion?: string | null,
@@ -295,10 +295,10 @@ export async function checkLatestWgtRelease(options = {}) {
 }
 
 /**
- * Downloads the latest unsigned `VoidLinkTizen.wgt` from GitHub Releases, verifies
+ * Downloads the latest unsigned `CynthiaTizen.wgt` from GitHub Releases, verifies
  * its SHA-256 checksum against `SHA256SUMS.txt` (or GitHub asset digest) AND validates
  * its PKZIP root layout (`config.xml`, `index.html`, zero path traversal) BEFORE
- * atomically saving into `<cacheDir>/VoidLinkTizen.wgt`.
+ * atomically saving into `<cacheDir>/CynthiaTizen.wgt`.
  *
  * @param {{
  *   currentVersion?: string | null,

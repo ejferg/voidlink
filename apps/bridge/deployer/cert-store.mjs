@@ -7,9 +7,9 @@
  *
  * Security & Lifecycle Guarantees:
  *  - NEVER logs private keys, `.p12` passwords, or Samsung OAuth access tokens.
- *  - Stores certs under `%ProgramData%\VoidLinkBridge\certs` on Windows (falling
- *    back to `%LOCALAPPDATA%\VoidLinkBridge\certs` if non-elevated/non-writable),
- *    or `VOIDLINK_CERT_DIR` / `~/.voidlink-bridge/certs` on macOS/Linux.
+ *  - Stores certs under `%ProgramData%\CynthiaBridge\certs` on Windows (falling
+ *    back to `%LOCALAPPDATA%\CynthiaBridge\certs` if non-elevated/non-writable),
+ *    or `CYNTHIA_CERT_DIR` / `~/.cynthia-bridge/certs` on macOS/Linux.
  *  - Locks down permissions (`0o700`/`0o600` on POSIX, `icacls` Administrators/
  *    SYSTEM/CurrentUser on Windows).
  *  - Keeps Author credentials PERMANENT across updates so Tizen performs in-place
@@ -84,7 +84,7 @@ function ensureWritableDir(dirPath) {
 
 /**
  * Resolves the certificate store directory with automatic Windows ProgramData ->
- * LocalAppData fallback and `VOIDLINK_CERT_DIR` override support.
+ * LocalAppData fallback and `CYNTHIA_CERT_DIR` override support.
  *
  * @param {string} [overrideDir]
  * @returns {string}
@@ -92,7 +92,7 @@ function ensureWritableDir(dirPath) {
 export function resolveCertStoreDir(overrideDir) {
   const explicit =
     (typeof overrideDir === "string" && overrideDir.trim()) ||
-    (typeof process.env.VOIDLINK_CERT_DIR === "string" && process.env.VOIDLINK_CERT_DIR.trim()) ||
+    (typeof process.env.CYNTHIA_CERT_DIR === "string" && process.env.CYNTHIA_CERT_DIR.trim()) ||
     "";
   if (explicit) {
     return path.resolve(explicit);
@@ -100,16 +100,16 @@ export function resolveCertStoreDir(overrideDir) {
 
   if (process.platform === "win32") {
     const programData = process.env.ProgramData || process.env.ALLUSERSPROFILE || "C:\\ProgramData";
-    const preferred = path.join(programData, "VoidLinkBridge", "certs");
+    const preferred = path.join(programData, "CynthiaBridge", "certs");
     if (ensureWritableDir(preferred)) {
       return preferred;
     }
     const localAppData =
       process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-    return path.join(localAppData, "VoidLinkBridge", "certs");
+    return path.join(localAppData, "CynthiaBridge", "certs");
   }
 
-  return path.join(os.homedir(), ".voidlink-bridge", "certs");
+  return path.join(os.homedir(), ".cynthia-bridge", "certs");
 }
 
 /**
@@ -331,7 +331,7 @@ export function normalizeDuidList(duids) {
  * @returns {{ csrPem: string, privateKeyPem: string, publicKeyPem: string }}
  */
 export function buildPkcs10CsrPem(options) {
-  const cn = String(options.commonName || "VoidLink").trim().slice(0, 64) || "VoidLink";
+  const cn = String(options.commonName || "Cynthia").trim().slice(0, 64) || "Cynthia";
 
   /** @type {crypto.KeyObject} */
   let privKey;
@@ -642,7 +642,7 @@ export function requestSamsungVdCertificate(params) {
   const requestFn = params.httpsRequest || https.request;
   const timeoutMs = Math.max(2000, Number(params.timeoutMs) || 20000);
 
-  const boundary = `----VoidLinkBoundary${crypto.randomBytes(12).toString("hex")}`;
+  const boundary = `----CynthiaBoundary${crypto.randomBytes(12).toString("hex")}`;
   /** @type {Array<{ name: string, value: string, filename?: string, contentType?: string }>} */
   const fields = [
     { name: "access_token", value: String(params.accessToken || "").trim() },
@@ -882,7 +882,7 @@ export function parseWin32Pkcs12Output(rawJson) {
  * @returns {PemCredentialSet}
  */
 export function extractPkcs12ViaOsNative(p12Buffer, password) {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-p12-"));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-p12-"));
   const p12Path = path.join(tmpDir, "bundle.p12");
   try {
     fs.writeFileSync(p12Path, p12Buffer, { mode: 0o600 });
@@ -1250,8 +1250,8 @@ export function createCertStore(options = {}) {
     // 1. Preserve existing Author cert permanently so TVs perform clean in-place upgrades!
     if (!hasAuthorFiles()) {
       const authorCsr = buildPkcs10CsrPem({
-        commonName: input.authorName || "VoidLink Author",
-        organization: "VoidLink",
+        commonName: input.authorName || "Cynthia Author",
+        organization: "Cynthia",
         email: input.email,
       });
       const issuedAuthor = await requestSamsungVdCertificate({
@@ -1276,7 +1276,7 @@ export function createCertStore(options = {}) {
     // 2. Always issue/update Distributor cert covering all known + newly requested DUIDs
     const distCsr = buildPkcs10CsrPem({
       commonName: "Tizen VD Public Distributor",
-      organization: "VoidLink",
+      organization: "Cynthia",
       email: input.email,
       duids: mergedDuids,
     });

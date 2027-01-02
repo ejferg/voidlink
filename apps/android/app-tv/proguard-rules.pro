@@ -1,15 +1,15 @@
-# R8 / ProGuard rules for VoidLink TV (com.voidlink.tv)
+# R8 / ProGuard rules for Cynthia TV (com.cynthia.tv)
 -keep class org.webrtc.** { *; }
 -dontwarn org.webrtc.**
 
 # kotlinx.serialization
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.AnnotationsKt
--keep,includedescriptorclasses class com.voidlink.**$$serializer { *; }
--keepclassmembers class com.voidlink.** {
+-keep,includedescriptorclasses class com.cynthia.**$$serializer { *; }
+-keepclassmembers class com.cynthia.** {
     *** Companion;
 }
--keepclasseswithmembers class com.voidlink.** {
+-keepclasseswithmembers class com.cynthia.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 

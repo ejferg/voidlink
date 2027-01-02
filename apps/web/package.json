@@ -1,8 +1,8 @@
 {
-  "name": "@voidlink/web",
+  "name": "@cynthia/web",
   "version": "1.0.0",
   "private": true,
-  "description": "Standalone VoidLink WebRTC browser / PWA client consuming @voidlink/client-ui (standalone or served via Bridge /play)",
+  "description": "Standalone Cynthia WebRTC browser / PWA client consuming @cynthia/client-ui (standalone or served via Bridge /play)",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -13,8 +13,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@voidlink/client-ui": "workspace:*",
-    "@voidlink/core": "workspace:*"
+    "@cynthia/client-ui": "workspace:*",
+    "@cynthia/core": "workspace:*"
   },
   "devDependencies": {
     "vite": "^6.3.5"

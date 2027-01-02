@@ -1,15 +1,15 @@
 /**
- * Non-Destructive `bootstrap-host.json` Pre-Pair Hook for `@voidlink/tizen`
+ * Non-Destructive `bootstrap-host.json` Pre-Pair Hook for `@cynthia/tizen`
  *
  * Strictly Chrome 80+ safe, zero secret/token logging.
  *
- * When a signed `.wgt` built by the VoidLink Bridge Deployer includes a root
+ * When a signed `.wgt` built by the Cynthia Bridge Deployer includes a root
  * `bootstrap-host.json`, this hook silently validates it and non-destructively
  * upserts the host into `hostStore` without touching unrelated user-saved hosts,
  * video/bitrate settings, or controller remapping profiles.
  */
 
-import { BOOTSTRAP_HOST_FILENAME, validateBootstrapHostPayload } from "@voidlink/core";
+import { BOOTSTRAP_HOST_FILENAME, validateBootstrapHostPayload } from "@cynthia/core";
 import { BACKENDS } from "./host-store.js";
 
 export const DEFAULT_BOOTSTRAP_HOST_URL = "./" + BOOTSTRAP_HOST_FILENAME;

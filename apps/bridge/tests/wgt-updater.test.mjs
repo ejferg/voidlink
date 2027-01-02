@@ -31,9 +31,9 @@ function makeValidWgtBuffer(version) {
       name: "config.xml",
       data: Buffer.from(
         '<?xml version="1.0" encoding="UTF-8"?>' +
-          `<widget id="http://voidlink-tizen.local/VoidLinkTizen" version="${version}" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">` +
-          '<content src="index.html"/><icon src="icon.png"/><name>VoidLink</name>' +
-          '<tizen:application id="VdLnkTz001.VoidLinkTizen" package="VdLnkTz001" required_version="6.5"/>' +
+          `<widget id="https://github.com/cynthia-play/cynthia" version="${version}" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">` +
+          '<content src="index.html"/><icon src="icon.png"/><name>Cynthia</name>' +
+          '<tizen:application id="CynthiaPly.Cynthia" package="CynthiaPly" required_version="6.5"/>' +
           "</widget>",
         "utf8"
       ),
@@ -113,9 +113,9 @@ function invokeHttp(server, { method, url, body, remoteAddress = "127.0.0.1", he
   });
 }
 
-describe("@voidlink/bridge offline .wgt resolution precedence", () => {
-  it("resolves VOIDLINK_WGT_PATH override > newer verified cache > bundled assets/VoidLinkTizen.wgt > newer bundled upgrade", () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-wgt-prec-"));
+describe("@cynthia/bridge offline .wgt resolution precedence", () => {
+  it("resolves CYNTHIA_WGT_PATH override > newer verified cache > bundled assets/CynthiaTizen.wgt > newer bundled upgrade", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-wgt-prec-"));
     const runtimeDir = path.join(tmpDir, "runtime");
     const assetsDir = path.join(runtimeDir, "assets");
     const cacheDir = path.join(tmpDir, "cache");
@@ -124,22 +124,22 @@ describe("@voidlink/bridge offline .wgt resolution precedence", () => {
     fs.mkdirSync(cacheDir, { recursive: true });
 
     try {
-      // 1. Bundled offline assets/VoidLinkTizen.wgt (v1.0.0)
-      fs.writeFileSync(path.join(assetsDir, "VoidLinkTizen.wgt"), makeValidWgtBuffer("1.0.0"));
+      // 1. Bundled offline assets/CynthiaTizen.wgt (v1.0.0)
+      fs.writeFileSync(path.join(assetsDir, "CynthiaTizen.wgt"), makeValidWgtBuffer("1.0.0"));
       const rBundled = resolveUnsignedWgtInfo({ runtimeDir, cacheDir });
       assert.equal(rBundled.available, true);
       assert.equal(rBundled.source, "bundled");
       assert.equal(rBundled.version, "1.0.0");
 
       // 2. Newer cached update (v1.2.0) wins over bundled v1.0.0
-      fs.writeFileSync(path.join(cacheDir, "VoidLinkTizen.wgt"), makeValidWgtBuffer("1.2.0"));
+      fs.writeFileSync(path.join(cacheDir, "CynthiaTizen.wgt"), makeValidWgtBuffer("1.2.0"));
       const rCached = resolveUnsignedWgtInfo({ runtimeDir, cacheDir });
       assert.equal(rCached.available, true);
       assert.equal(rCached.source, "cached-update");
       assert.equal(rCached.version, "1.2.0");
 
       // 3. Newer bundled installer upgrade (v1.3.0) wins automatically over stale cached v1.2.0
-      fs.writeFileSync(path.join(assetsDir, "VoidLinkTizen.wgt"), makeValidWgtBuffer("1.3.0"));
+      fs.writeFileSync(path.join(assetsDir, "CynthiaTizen.wgt"), makeValidWgtBuffer("1.3.0"));
       const rUpgradedBundle = resolveUnsignedWgtInfo({ runtimeDir, cacheDir });
       assert.equal(rUpgradedBundle.source, "bundled");
       assert.equal(rUpgradedBundle.version, "1.3.0");
@@ -160,17 +160,17 @@ describe("@voidlink/bridge offline .wgt resolution precedence", () => {
     assert.equal(compareSemver("0.3.1", "1.0.0"), -1);
 
     const hash = "a".repeat(64);
-    const sums = `${"b".repeat(64)}  VoidLink-Bridge-Setup-x64.exe\n${hash}  *VoidLinkTizen.wgt\n`;
-    assert.equal(parseSha256SumsText(sums, "VoidLinkTizen.wgt"), hash);
-    assert.equal(parseSha256SumsText("invalid line", "VoidLinkTizen.wgt"), null);
-    assert.throws(() => assertTrustedGitHubHttpsUrl("http://github.com/ejferg/voidlink"), /UNTRUSTED|non-HTTPS/i);
+    const sums = `${"b".repeat(64)}  Cynthia-Bridge-Setup-x64.exe\n${hash}  *CynthiaTizen.wgt\n`;
+    assert.equal(parseSha256SumsText(sums, "CynthiaTizen.wgt"), hash);
+    assert.equal(parseSha256SumsText("invalid line", "CynthiaTizen.wgt"), null);
+    assert.throws(() => assertTrustedGitHubHttpsUrl("http://github.com/cynthia-play/cynthia"), /UNTRUSTED|non-HTTPS/i);
     assert.throws(() => assertTrustedGitHubHttpsUrl("https://evil.example.com/a.wgt"), /untrusted/i);
   });
 });
 
-describe("@voidlink/bridge verified GitHub Releases .wgt updater & admin routes", () => {
+describe("@cynthia/bridge verified GitHub Releases .wgt updater & admin routes", () => {
   it("downloads over trusted GitHub redirects, verifies SHA-256 + PKZIP, and serves via loopback admin routes with CSRF guard", async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-wgt-upd-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-wgt-upd-"));
     const cacheDir = path.join(tmpDir, "wgt-cache");
     const certDir = path.join(tmpDir, "certs");
 
@@ -178,38 +178,38 @@ describe("@voidlink/bridge verified GitHub Releases .wgt updater & admin routes"
     const v2Hash = sha256Hex(v2Wgt);
     const releaseJson = JSON.stringify({
       tag_name: "v2.1.0",
-      html_url: "https://github.com/ejferg/voidlink/releases/tag/v2.1.0",
+      html_url: "https://github.com/cynthia-play/cynthia/releases/tag/v2.1.0",
       published_at: "2026-12-30T12:00:00Z",
       assets: [
         {
-          name: "VoidLinkTizen.wgt",
+          name: "CynthiaTizen.wgt",
           browser_download_url:
-            "https://github.com/ejferg/voidlink/releases/download/v2.1.0/VoidLinkTizen.wgt",
+            "https://github.com/cynthia-play/cynthia/releases/download/v2.1.0/CynthiaTizen.wgt",
         },
         {
           name: "SHA256SUMS.txt",
           browser_download_url:
-            "https://github.com/ejferg/voidlink/releases/download/v2.1.0/SHA256SUMS.txt",
+            "https://github.com/cynthia-play/cynthia/releases/download/v2.1.0/SHA256SUMS.txt",
         },
       ],
     });
 
     const mockHttps = makeMockGitHubHttps({
-      "https://api.github.com/repos/ejferg/voidlink/releases/latest": {
+      "https://api.github.com/repos/cynthia-play/cynthia/releases/latest": {
         status: 200,
         body: releaseJson,
       },
-      "https://github.com/ejferg/voidlink/releases/download/v2.1.0/SHA256SUMS.txt": {
+      "https://github.com/cynthia-play/cynthia/releases/download/v2.1.0/SHA256SUMS.txt": {
         status: 200,
-        body: `${v2Hash}  VoidLinkTizen.wgt\n`,
+        body: `${v2Hash}  CynthiaTizen.wgt\n`,
       },
-      "https://github.com/ejferg/voidlink/releases/download/v2.1.0/VoidLinkTizen.wgt": {
+      "https://github.com/cynthia-play/cynthia/releases/download/v2.1.0/CynthiaTizen.wgt": {
         status: 302,
         headers: {
-          location: "https://objects.githubusercontent.com/github-production-release-asset/v2.1.0/VoidLinkTizen.wgt",
+          location: "https://objects.githubusercontent.com/github-production-release-asset/v2.1.0/CynthiaTizen.wgt",
         },
       },
-      "https://objects.githubusercontent.com/github-production-release-asset/v2.1.0/VoidLinkTizen.wgt": {
+      "https://objects.githubusercontent.com/github-production-release-asset/v2.1.0/CynthiaTizen.wgt": {
         status: 200,
         body: v2Wgt,
       },
@@ -283,7 +283,7 @@ describe("@voidlink/bridge verified GitHub Releases .wgt updater & admin routes"
       assert.equal(applyRes.json.ok, true);
       assert.equal(applyRes.json.version, "2.1.0");
       assert.equal(applyRes.json.sha256, v2Hash);
-      assert.ok(fs.existsSync(path.join(cacheDir, "VoidLinkTizen.wgt")));
+      assert.ok(fs.existsSync(path.join(cacheDir, "CynthiaTizen.wgt")));
 
       // 4. Subsequent admin/status resolves the verified cached v2.1.0 automatically
       const statusRes = await invokeHttp(bridge.server, {
@@ -304,18 +304,18 @@ describe("@voidlink/bridge verified GitHub Releases .wgt updater & admin routes"
   });
 
   it("rejects SHA-256 mismatch, invalid ZIP archives, and untrusted redirects without writing to disk", async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "voidlink-wgt-fail-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cynthia-wgt-fail-"));
     const cacheDir = path.join(tmpDir, "wgt-cache");
 
     const releasePayload = (wgtUrl) =>
       JSON.stringify({
         tag_name: "v9.0.0",
         assets: [
-          { name: "VoidLinkTizen.wgt", browser_download_url: wgtUrl },
+          { name: "CynthiaTizen.wgt", browser_download_url: wgtUrl },
           {
             name: "SHA256SUMS.txt",
             browser_download_url:
-              "https://github.com/ejferg/voidlink/releases/download/v9.0.0/SHA256SUMS.txt",
+              "https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/SHA256SUMS.txt",
           },
         ],
       });
@@ -324,13 +324,13 @@ describe("@voidlink/bridge verified GitHub Releases .wgt updater & admin routes"
       // 1. SHA-256 mismatch -> WGT_SHA256_MISMATCH, zero files written
       const realWgt = makeValidWgtBuffer("9.0.0");
       const badHashHttps = makeMockGitHubHttps({
-        "https://api.github.com/repos/ejferg/voidlink/releases/latest": {
-          body: releasePayload("https://github.com/ejferg/voidlink/releases/download/v9.0.0/VoidLinkTizen.wgt"),
+        "https://api.github.com/repos/cynthia-play/cynthia/releases/latest": {
+          body: releasePayload("https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/CynthiaTizen.wgt"),
         },
-        "https://github.com/ejferg/voidlink/releases/download/v9.0.0/SHA256SUMS.txt": {
-          body: `${"0".repeat(64)}  VoidLinkTizen.wgt\n`,
+        "https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/SHA256SUMS.txt": {
+          body: `${"0".repeat(64)}  CynthiaTizen.wgt\n`,
         },
-        "https://github.com/ejferg/voidlink/releases/download/v9.0.0/VoidLinkTizen.wgt": {
+        "https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/CynthiaTizen.wgt": {
           body: realWgt,
         },
       });
@@ -338,18 +338,18 @@ describe("@voidlink/bridge verified GitHub Releases .wgt updater & admin routes"
         () => applyLatestWgtUpdate({ cacheDir, httpsRequest: badHashHttps }),
         (err) => err.code === "WGT_SHA256_MISMATCH"
       );
-      assert.equal(fs.existsSync(path.join(cacheDir, "VoidLinkTizen.wgt")), false);
+      assert.equal(fs.existsSync(path.join(cacheDir, "CynthiaTizen.wgt")), false);
 
       // 2. Matching SHA-256 but invalid ZIP (missing config.xml) -> WGT_INVALID_ARCHIVE, zero files written
       const badZip = writeZipEntries([{ name: "README.txt", data: Buffer.from("not a wgt") }]);
       const badZipHttps = makeMockGitHubHttps({
-        "https://api.github.com/repos/ejferg/voidlink/releases/latest": {
-          body: releasePayload("https://github.com/ejferg/voidlink/releases/download/v9.0.0/VoidLinkTizen.wgt"),
+        "https://api.github.com/repos/cynthia-play/cynthia/releases/latest": {
+          body: releasePayload("https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/CynthiaTizen.wgt"),
         },
-        "https://github.com/ejferg/voidlink/releases/download/v9.0.0/SHA256SUMS.txt": {
-          body: `${sha256Hex(badZip)}  VoidLinkTizen.wgt\n`,
+        "https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/SHA256SUMS.txt": {
+          body: `${sha256Hex(badZip)}  CynthiaTizen.wgt\n`,
         },
-        "https://github.com/ejferg/voidlink/releases/download/v9.0.0/VoidLinkTizen.wgt": {
+        "https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/CynthiaTizen.wgt": {
           body: badZip,
         },
       });
@@ -357,26 +357,26 @@ describe("@voidlink/bridge verified GitHub Releases .wgt updater & admin routes"
         () => applyLatestWgtUpdate({ cacheDir, httpsRequest: badZipHttps }),
         (err) => err.code === "WGT_INVALID_ARCHIVE"
       );
-      assert.equal(fs.existsSync(path.join(cacheDir, "VoidLinkTizen.wgt")), false);
+      assert.equal(fs.existsSync(path.join(cacheDir, "CynthiaTizen.wgt")), false);
 
       // 3. Untrusted redirect target -> UNTRUSTED_URL, zero files written
       const badRedirectHttps = makeMockGitHubHttps({
-        "https://api.github.com/repos/ejferg/voidlink/releases/latest": {
-          body: releasePayload("https://github.com/ejferg/voidlink/releases/download/v9.0.0/VoidLinkTizen.wgt"),
+        "https://api.github.com/repos/cynthia-play/cynthia/releases/latest": {
+          body: releasePayload("https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/CynthiaTizen.wgt"),
         },
-        "https://github.com/ejferg/voidlink/releases/download/v9.0.0/SHA256SUMS.txt": {
-          body: `${sha256Hex(realWgt)}  VoidLinkTizen.wgt\n`,
+        "https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/SHA256SUMS.txt": {
+          body: `${sha256Hex(realWgt)}  CynthiaTizen.wgt\n`,
         },
-        "https://github.com/ejferg/voidlink/releases/download/v9.0.0/VoidLinkTizen.wgt": {
+        "https://github.com/cynthia-play/cynthia/releases/download/v9.0.0/CynthiaTizen.wgt": {
           status: 302,
-          headers: { location: "https://evil.example.com/VoidLinkTizen.wgt" },
+          headers: { location: "https://evil.example.com/CynthiaTizen.wgt" },
         },
       });
       await assert.rejects(
         () => applyLatestWgtUpdate({ cacheDir, httpsRequest: badRedirectHttps }),
         (err) => err.code === "UNTRUSTED_URL"
       );
-      assert.equal(fs.existsSync(path.join(cacheDir, "VoidLinkTizen.wgt")), false);
+      assert.equal(fs.existsSync(path.join(cacheDir, "CynthiaTizen.wgt")), false);
 
       // Verify checkLatestWgtRelease standalone works
       const checked = await checkLatestWgtRelease({

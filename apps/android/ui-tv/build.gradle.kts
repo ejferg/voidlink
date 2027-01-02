@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.voidlink.uitv"
+    namespace = "com.cynthia.uitv"
     compileSdk = 35
 
     defaultConfig {

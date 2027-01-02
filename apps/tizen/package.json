@@ -1,8 +1,8 @@
 {
-  "name": "@voidlink/tizen",
+  "name": "@cynthia/tizen",
   "version": "1.0.0",
   "private": true,
-  "description": "VoidLink-Tizen low-latency WebRTC game streaming client for Samsung Tizen 6.5–10 TVs",
+  "description": "Cynthia-Tizen low-latency WebRTC game streaming client for Samsung Tizen 6.5–10 TVs",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -15,8 +15,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@voidlink/client-ui": "workspace:*",
-    "@voidlink/core": "workspace:*"
+    "@cynthia/client-ui": "workspace:*",
+    "@cynthia/core": "workspace:*"
   },
   "devDependencies": {
     "vite": "^6.3.5"

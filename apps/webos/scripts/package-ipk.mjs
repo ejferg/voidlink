@@ -38,7 +38,7 @@ const APP_DIR = resolve(__dirname, "..");
 const DEFAULT_DIST_DIR = resolve(APP_DIR, "dist");
 const DEFAULT_STAGE_DIR = resolve(APP_DIR, "build/ipk-stage");
 const DEFAULT_RELEASE_DIR = resolve(APP_DIR, "release");
-const DEFAULT_ALIAS_IPK = resolve(APP_DIR, "VoidLinkWebOS.ipk");
+const DEFAULT_ALIAS_IPK = resolve(APP_DIR, "CynthiaWebOS.ipk");
 
 export const STRICT_WEBOS_VERSION_RE = /^\d+\.\d+\.\d+$/;
 export const WEBOS_APP_ID_RE = /^[a-z0-9][a-z0-9.-]*\.[a-z0-9-]+$/;
@@ -78,7 +78,7 @@ export function auditWebOsAppInfo(appInfo) {
   const id = typeof appInfo.id === "string" ? appInfo.id.trim() : "";
   if (!WEBOS_APP_ID_RE.test(id)) {
     throw new Error(
-      `Invalid appinfo.json id "${id}": must be lowercase reverse-DNS (e.g. com.voidlink.webos)`
+      `Invalid appinfo.json id "${id}": must be lowercase reverse-DNS (e.g. io.github.cynthiaplay.cynthia)`
     );
   }
   const version = typeof appInfo.version === "string" ? appInfo.version.trim() : "";
@@ -107,8 +107,8 @@ export function auditWebOsAppInfo(appInfo) {
   return {
     id,
     version,
-    title: typeof appInfo.title === "string" && appInfo.title.trim() ? appInfo.title.trim() : "VoidLink",
-    vendor: typeof appInfo.vendor === "string" && appInfo.vendor.trim() ? appInfo.vendor.trim() : "VoidLink",
+    title: typeof appInfo.title === "string" && appInfo.title.trim() ? appInfo.title.trim() : "Cynthia",
+    vendor: typeof appInfo.vendor === "string" && appInfo.vendor.trim() ? appInfo.vendor.trim() : "Cynthia Play",
     icon: appInfo.icon.trim(),
     largeIcon: appInfo.largeIcon.trim(),
   };
@@ -262,7 +262,7 @@ export function buildWebOsControlText(meta, installedSizeBytes) {
     "Priority: optional",
     "Architecture: all",
     `Installed-Size: ${installedSizeBytes}`,
-    `Maintainer: ${meta.vendor} <voidlink@local>`,
+    `Maintainer: ${meta.vendor} <cynthia-play@users.noreply.github.com>`,
     `Description: ${meta.title} low-latency WebRTC game streaming client for LG webOS`,
     "webOS-Package-Format-Version: 2",
     "webOS-Packager-Version: 1.0.0",
@@ -288,7 +288,7 @@ export function packageWebOsIpk(options = {}) {
   const version = sanitizeWebOsVersion(rawVersion);
 
   if (!skipBuild) {
-    console.log("==> [1/5] Building @voidlink/webos Vite production bundle (chrome79)...");
+    console.log("==> [1/5] Building @cynthia/webos Vite production bundle (chrome79)...");
     execFileSync("pnpm", ["run", "build"], { cwd: appDir, stdio: "inherit" });
   }
 

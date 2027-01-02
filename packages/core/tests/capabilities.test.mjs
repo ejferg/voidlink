@@ -35,7 +35,7 @@ const LIVE_HOST_CAPS = {
   },
 };
 
-describe("@voidlink/core Vibepollo capability normalization, codec intersection & guards", () => {
+describe("@cynthia/core Vibepollo capability normalization, codec intersection & guards", () => {
   it("normalizes live Vibepollo capabilities including limits, codecs, and 80-120 Mbps bitrates", () => {
     const norm = normalizeVibepolloCapabilities(LIVE_HOST_CAPS);
     assert.equal(norm.enabled, true);
