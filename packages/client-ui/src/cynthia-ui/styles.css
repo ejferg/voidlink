@@ -1,35 +1,119 @@
 /**
- * Cynthia — Samsung One UI TV × Cynthia Hybrid Design System
+ * Cynthia — Celestial 10-Foot Living-Room UI Design System
  *
- * Strictly Chrome 85 / Tizen 6.5–10 safe:
- *  - ZERO backdrop-filter (uses high-opacity rgba() surfaces for 60fps TV compositing)
- *  - ZERO CSS `inset:`, ZERO `:has()`, ZERO `aspect-ratio`
- *  - GPU-accelerated `transform: scale(1.035)` Gaming Hub focus states
- *  - All in-stream overlays strictly `display: none !important` when [hidden]
+ * Strictly Chromium 79/80 safe (Samsung Tizen 6.5–10 & LG webOS 6–26):
+ *  - ZERO backdrop-filter / -webkit-backdrop-filter (opaque/high-opacity satin fills)
+ *  - ZERO inset:, :has(), aspect-ratio, color-mix(), oklch(), or CSS nesting
+ *  - Self-hosted local .woff2 fonts (Outfit, DM Sans, Space Grotesk) via relative ./ URLs
+ *  - 10-foot contrast pairing: #7C6AE6 Iris fills + #EEF1FA Pearl text; #A9B8FF Periwinkle on dark surfaces
+ *  - All closed in-stream overlays strictly `display: none !important` when [hidden]
  */
 
+/* =========================================================================
+ * Self-Hosted Local Fonts (Offline LAN & file:// Safe)
+ * ========================================================================= */
+@font-face {
+  font-family: "Outfit";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/outfit-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Outfit";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/outfit-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/dm-sans-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./fonts/dm-sans-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/dm-sans-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./fonts/space-grotesk-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/space-grotesk-700.woff2") format("woff2");
+}
+
+/* =========================================================================
+ * Core Cynthia Design Tokens (Single Source of Truth)
+ * ========================================================================= */
 :root {
-  --bg-canvas: #0b0d12;
-  --bg-canvas-deep: #06070a;
-  --surface: #171a21;
-  --surface-hover: #1f242e;
-  --surface-elevated: rgba(20, 23, 30, 0.96);
-  --surface-modal: rgba(18, 21, 28, 0.96);
-  --surface-track: #111319;
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --accent: #387aff;
-  --accent-hover: #5c9dff;
-  --accent-soft: rgba(56, 122, 255, 0.18);
-  --text-primary: #f5f7fb;
-  --text-secondary: #a1a9ba;
-  --text-muted: #6e7688;
-  --green: #2fd070;
-  --green-soft: rgba(47, 208, 112, 0.18);
-  --danger: #ff4f5e;
-  --danger-soft: rgba(255, 79, 94, 0.18);
-  --switch-off: #323744;
-  --focus-ring: #ffffff;
+  /* Canvas & Satin Surfaces (Opaque / Alpha-safe, NO blur filters) */
+  --cynthia-bg-canvas: #0D1021;
+  --cynthia-bg-ambient: radial-gradient(circle at 14% 8%, #181F42 0%, #0D1021 60%);
+  --cynthia-surface-1: #131830;
+  --cynthia-surface-2: #1A2140;
+  --cynthia-surface-overlay: rgba(13, 16, 33, 0.94);
+  --cynthia-border-subtle: rgba(169, 184, 255, 0.14);
+  --cynthia-border-strong: rgba(169, 184, 255, 0.28);
+
+  /* Brand Accents & 10-Foot Contrast Pairing */
+  --cynthia-periwinkle: #A9B8FF;       /* Sliders, numeric/telemetry readouts, keycap badges, micro-tags, halos */
+  --cynthia-iris: #7C6AE6;             /* Filled active pills, active tabs, primary filled buttons, active wedges, ON switches */
+  --cynthia-iris-hover: #8B7BF0;
+  --cynthia-pearl: #EEF1FA;            /* Primary text & 2px focus ring outline */
+  --cynthia-text-secondary: #B4BEE0;
+  --cynthia-text-muted: #7E88B0;
+
+  /* D-Pad / Spatial / Keyboard Focus Ring */
+  --cynthia-focus-border: 2px solid #EEF1FA;
+  --cynthia-focus-glow: 0 0 0 4px rgba(169, 184, 255, 0.28), 0 8px 24px rgba(13, 16, 33, 0.65);
+
+  /* Harmonized Semantic Status */
+  --cynthia-online-bg: rgba(34, 197, 94, 0.14);
+  --cynthia-online-text: #86EFAC;
+  --cynthia-online-dot: #22C55E;
+  --cynthia-warning-bg: rgba(250, 204, 21, 0.14);
+  --cynthia-warning-text: #FDE047;
+  --cynthia-danger-bg: #351728;
+  --cynthia-danger-border: rgba(255, 143, 163, 0.32);
+  --cynthia-danger-text: #FF8FA3;
+
+  /* Typography Roles */
+  --cynthia-font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --cynthia-font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --cynthia-font-accent: 'Space Grotesk', ui-monospace, SFMono-Regular, monospace;
+
+  /* Derived Surface & Layout Helpers */
+  --cynthia-surface-deep: #0E1226;
+  --cynthia-surface-track: #10152B;
+  --cynthia-switch-off: #272F54;
+  --cynthia-iris-soft: rgba(124, 106, 230, 0.20);
+  --cynthia-danger-active: #6E2340;
   --safe-x: 64px;
   --safe-y: 48px;
   --ease-oneui: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -48,10 +132,10 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: var(--bg-canvas);
-  background-image: radial-gradient(circle at 50% 0%, #141926 0%, #0b0d12 52%, #06070a 100%);
-  color: var(--text-primary);
-  font-family: "SamsungOne", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  background-color: var(--cynthia-bg-canvas);
+  background-image: var(--cynthia-bg-ambient);
+  color: var(--cynthia-pearl);
+  font-family: var(--cynthia-font-body);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
@@ -74,7 +158,7 @@ body {
 
 button,
 input {
-  font-family: inherit;
+  font-family: var(--cynthia-font-body);
   color: inherit;
 }
 
@@ -84,7 +168,21 @@ button {
   appearance: none;
 }
 
-/* Global Focus Outline Suppression (Chrome 69–85 safe: NO :focus-visible in selector list!) */
+code {
+  font-family: var(--cynthia-font-accent);
+  font-variant-numeric: tabular-nums;
+  color: var(--cynthia-periwinkle);
+  background: rgba(169, 184, 255, 0.10);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+.cynthia-emblem {
+  display: block;
+  flex: 0 0 auto;
+}
+
+/* Global Focus Outline Suppression (Chrome 79–85 safe: NO :focus-visible in selector list!) */
 *,
 *:focus,
 button:focus,
@@ -99,7 +197,7 @@ select:focus,
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Unified Rounded Rollover Focus Physics (uses border + transform, NEVER outline) */
+/* Unified Rounded Rollover Focus Physics (uses border + glow + transform, NEVER outline) */
 .focusable {
   transition: transform 120ms var(--ease-oneui), border-color 120ms ease-out, background-color 120ms ease-out, opacity 120ms ease-out;
 }
@@ -110,23 +208,18 @@ select:focus,
 .focusable.is-focused,
 .focusable[data-focused="true"] {
   transform: scale(1.03);
-  border-color: var(--focus-ring);
+  border-color: var(--cynthia-pearl);
+  box-shadow: var(--cynthia-focus-glow);
   z-index: 3;
 }
 
-/* Smart TV Hardware Compositor Fast-Path (Tizen `html.is-tizen` + webOS/TV `html.is-tv`; zero heavy shadows or slow transitions) */
+/* Smart TV Hardware Compositor Fast-Path (Tizen `html.is-tizen` + webOS/TV `html.is-tv`) */
 html.is-tizen,
 html.is-tizen body,
 html.is-tv,
 html.is-tv body {
   background-image: none;
-  background-color: var(--bg-canvas);
-}
-
-html.is-tizen *,
-html.is-tv * {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  background-color: var(--cynthia-bg-canvas);
 }
 
 html.is-tizen .focusable,
@@ -182,8 +275,9 @@ html.is-tv .app-card.gamepad-focus,
 html.is-tv .app-card.is-focused,
 html.is-tv .app-card[data-focused="true"] {
   transform: scale(1.03);
-  border-color: #ffffff;
-  background: #1f2533;
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  background: var(--cynthia-surface-2);
 }
 
 /* Fullscreen Video Layer */
@@ -214,7 +308,7 @@ html.is-tv .app-card[data-focused="true"] {
   overflow: hidden;
 }
 
-/* Floating One UI Top Bar (No full-width banner) */
+/* Floating Top Bar (No full-width banner) */
 .oneui-top-bar {
   display: flex;
   align-items: center;
@@ -238,8 +332,10 @@ html.is-tv .app-card[data-focused="true"] {
   height: 52px;
   padding: 0 22px 0 14px;
   border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  background: var(--cynthia-surface-1);
+  border: 1px solid var(--cynthia-border-subtle);
+  color: var(--cynthia-pearl);
+  font-family: var(--cynthia-font-heading);
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -259,11 +355,12 @@ html.is-tv .app-card[data-focused="true"] {
   height: 52px;
   padding: 0 22px;
   border-radius: 999px;
-  background: var(--surface);
-  border: 2px solid var(--border-subtle);
-  color: var(--text-primary);
+  background: var(--cynthia-surface-1);
+  border: 2px solid var(--cynthia-border-subtle);
+  color: var(--cynthia-pearl);
+  font-family: var(--cynthia-font-body);
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .oneui-pill-btn:hover,
@@ -272,15 +369,16 @@ html.is-tv .app-card[data-focused="true"] {
 .oneui-pill-btn.focused,
 .oneui-pill-btn.is-focused,
 .oneui-pill-btn[data-focused="true"] {
-  background: var(--surface-hover);
-  border-color: #ffffff;
-  color: #ffffff;
+  background: var(--cynthia-surface-2);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .oneui-pill-accent {
-  background: var(--accent);
+  background: var(--cynthia-iris);
   border: 2px solid transparent;
-  color: #ffffff;
+  color: var(--cynthia-pearl);
 }
 
 .oneui-pill-accent:hover,
@@ -289,8 +387,10 @@ html.is-tv .app-card[data-focused="true"] {
 .oneui-pill-accent.focused,
 .oneui-pill-accent.is-focused,
 .oneui-pill-accent[data-focused="true"] {
-  background: var(--accent-hover);
-  border-color: #ffffff;
+  background: var(--cynthia-iris-hover);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .oneui-pill-sm {
@@ -312,7 +412,7 @@ html.is-tv .app-card[data-focused="true"] {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--green);
+  background: var(--cynthia-online-dot);
   flex: 0 0 8px;
 }
 
@@ -341,19 +441,21 @@ html.is-tv .app-card[data-focused="true"] {
 
 .section-title {
   margin: 0;
+  font-family: var(--cynthia-font-heading);
   font-size: 32px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  color: var(--cynthia-pearl);
 }
 
 .inline-status {
   margin: 0;
   font-size: 16px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 .inline-status.error {
-  color: var(--danger);
+  color: var(--cynthia-danger-text);
 }
 
 /* Split Bridge vs. Vibepollo Watchdog Banner (Hosts Hub) */
@@ -365,8 +467,8 @@ html.is-tv .app-card[data-focused="true"] {
   padding: 18px 24px;
   margin-bottom: 22px;
   border-radius: 20px;
-  background: #1b202c;
-  border: 1px solid rgba(255, 184, 77, 0.42);
+  background: var(--cynthia-surface-2);
+  border: 1px solid rgba(250, 204, 21, 0.36);
 }
 
 .watchdog-banner[hidden] {
@@ -385,8 +487,8 @@ html.is-tv .app-card[data-focused="true"] {
   height: 12px;
   flex: 0 0 12px;
   border-radius: 50%;
-  background: #ffb84d;
-  box-shadow: 0 0 0 4px rgba(255, 184, 77, 0.2);
+  background: var(--cynthia-warning-text);
+  box-shadow: 0 0 0 4px var(--cynthia-warning-bg);
 }
 
 .watchdog-banner-text {
@@ -397,15 +499,16 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .watchdog-banner-text strong {
+  font-family: var(--cynthia-font-heading);
   font-size: 17px;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--cynthia-pearl);
 }
 
 .watchdog-banner-text p {
   margin: 0;
   font-size: 15px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 /* Inline 10-foot capability & helper hints under Settings controls */
@@ -414,18 +517,18 @@ html.is-tv .app-card[data-focused="true"] {
   margin: 4px 0 0 0;
   font-size: 13px;
   line-height: 1.38;
-  color: #f3c46b;
+  color: var(--cynthia-warning-text);
 }
 
 .setting-inline-hint.setting-inline-hint-muted {
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 .setting-inline-hint[hidden] {
   display: none;
 }
 
-/* One UI Squircle Host Cards (No dashed Add Host placeholder) */
+/* Squircle Host Cards */
 .gateway-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(380px, 440px));
@@ -438,9 +541,9 @@ html.is-tv .app-card[data-focused="true"] {
   gap: 18px;
   padding: 24px;
   border-radius: 24px;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
+  background: var(--cynthia-surface-1);
+  border: 1px solid var(--cynthia-border-subtle);
+  box-shadow: 0 16px 36px rgba(13, 16, 33, 0.55);
 }
 
 .host-card-top {
@@ -457,13 +560,15 @@ html.is-tv .app-card[data-focused="true"] {
   height: 60px;
   flex: 0 0 60px;
   border-radius: 18px;
-  background: #272c38;
-  color: #cbd3e3;
+  background: linear-gradient(145deg, #212A56 0%, #131830 100%);
+  border: 1px solid var(--cynthia-border-subtle);
+  color: var(--cynthia-periwinkle);
 }
 
 .host-squircle-badge.is-authed {
-  background: var(--accent);
-  color: #ffffff;
+  background: linear-gradient(145deg, #8B7BF0 0%, #7C6AE6 60%, #4C3FA8 100%);
+  border-color: rgba(169, 184, 255, 0.36);
+  color: var(--cynthia-pearl);
 }
 
 .host-squircle-badge svg {
@@ -480,17 +585,21 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .gateway-name {
+  font-family: var(--cynthia-font-heading);
   font-size: 23px;
   font-weight: 700;
   letter-spacing: -0.01em;
+  color: var(--cynthia-pearl);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .gateway-address {
+  font-family: var(--cynthia-font-accent);
+  font-variant-numeric: tabular-nums;
   font-size: 14px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -501,9 +610,9 @@ html.is-tv .app-card[data-focused="true"] {
   width: 42px;
   height: 42px;
   border-radius: 999px;
-  border: 2px solid var(--border-subtle);
-  background: #111319;
-  color: var(--text-secondary);
+  border: 2px solid var(--cynthia-border-subtle);
+  background: var(--cynthia-surface-deep);
+  color: var(--cynthia-text-secondary);
   font-size: 20px;
   font-weight: 700;
   line-height: 1;
@@ -518,9 +627,10 @@ html.is-tv .app-card[data-focused="true"] {
 .host-more-btn.focused,
 .host-more-btn.is-focused,
 .host-more-btn[data-focused="true"] {
-  background: #262b37;
-  border-color: #ffffff;
-  color: #ffffff;
+  background: var(--cynthia-surface-2);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .host-card-status-row {
@@ -537,27 +647,32 @@ html.is-tv .app-card[data-focused="true"] {
   padding: 6px 14px;
   border-radius: 999px;
   font-size: 13px;
-  font-weight: 700;
-  background: #222632;
-  color: var(--text-secondary);
+  font-weight: 600;
+  background: var(--cynthia-surface-2);
+  border: 1px solid var(--cynthia-border-subtle);
+  color: var(--cynthia-text-secondary);
 }
 
 .host-status-pill.is-online {
-  background: var(--green-soft);
-  color: #6df0a2;
+  background: var(--cynthia-online-bg);
+  border-color: rgba(34, 197, 94, 0.28);
+  color: var(--cynthia-online-text);
 }
 
 .host-status-pill.is-warn {
-  background: rgba(255, 179, 64, 0.16);
-  color: #ffc56b;
+  background: var(--cynthia-warning-bg);
+  border-color: rgba(250, 204, 21, 0.30);
+  color: var(--cynthia-warning-text);
 }
 
 .host-proto-tag {
+  font-family: var(--cynthia-font-accent);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--cynthia-periwinkle);
 }
 
 .host-card-actions {
@@ -574,8 +689,9 @@ html.is-tv .app-card[data-focused="true"] {
   padding: 10px 18px;
   border-radius: 999px;
   border: 2px solid transparent;
+  font-family: var(--cynthia-font-body);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -583,8 +699,8 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .oneui-btn-primary {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--cynthia-iris);
+  color: var(--cynthia-pearl);
 }
 
 .oneui-btn-primary:hover,
@@ -593,14 +709,16 @@ html.is-tv .app-card[data-focused="true"] {
 .oneui-btn-primary.focused,
 .oneui-btn-primary.is-focused,
 .oneui-btn-primary[data-focused="true"] {
-  background: var(--accent-hover);
-  border-color: #ffffff;
+  background: var(--cynthia-iris-hover);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .oneui-btn-secondary {
-  background: #232834;
-  border-color: var(--border-subtle);
-  color: var(--text-primary);
+  background: var(--cynthia-surface-2);
+  border-color: var(--cynthia-border-subtle);
+  color: var(--cynthia-pearl);
 }
 
 .oneui-btn-secondary:hover,
@@ -609,15 +727,16 @@ html.is-tv .app-card[data-focused="true"] {
 .oneui-btn-secondary.focused,
 .oneui-btn-secondary.is-focused,
 .oneui-btn-secondary[data-focused="true"] {
-  background: #2e3444;
-  border-color: #ffffff;
-  color: #ffffff;
+  background: #232C54;
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .oneui-btn-danger {
-  background: var(--danger-soft);
-  border-color: rgba(255, 79, 94, 0.45);
-  color: #ff949e;
+  background: var(--cynthia-danger-bg);
+  border-color: var(--cynthia-danger-border);
+  color: var(--cynthia-danger-text);
 }
 
 .oneui-btn-danger:hover,
@@ -626,9 +745,10 @@ html.is-tv .app-card[data-focused="true"] {
 .oneui-btn-danger.focused,
 .oneui-btn-danger.is-focused,
 .oneui-btn-danger[data-focused="true"] {
-  background: var(--danger);
-  border-color: #ffffff;
-  color: #ffffff;
+  background: var(--cynthia-danger-active);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .empty-host-card {
@@ -636,8 +756,8 @@ html.is-tv .app-card[data-focused="true"] {
   margin: 40px auto;
   padding: 40px 36px;
   border-radius: 28px;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  background: var(--cynthia-surface-1);
+  border: 1px solid var(--cynthia-border-subtle);
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -652,12 +772,15 @@ html.is-tv .app-card[data-focused="true"] {
 
 .empty-host-card h2 {
   margin: 0;
+  font-family: var(--cynthia-font-heading);
   font-size: 26px;
+  font-weight: 700;
+  color: var(--cynthia-pearl);
 }
 
 .empty-host-card p {
   margin: 0 0 8px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
   line-height: 1.45;
 }
 
@@ -690,10 +813,10 @@ html.is-tv .app-card[data-focused="true"] {
   padding: 0;
   border-radius: 22px;
   overflow: hidden;
-  background: var(--surface);
-  border: 2.5px solid var(--border-subtle);
+  background: var(--cynthia-surface-1);
+  border: 2px solid var(--cynthia-border-subtle);
   text-align: left;
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 14px 30px rgba(13, 16, 33, 0.50);
 }
 
 .app-card:hover,
@@ -705,15 +828,16 @@ html.is-tv .app-card[data-focused="true"] {
   position: relative;
   z-index: 10;
   transform: scale(1.035);
-  border-color: #ffffff;
-  background: #1f2533;
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  background: var(--cynthia-surface-2);
 }
 
 .app-card-artwork {
   position: relative;
   width: 100%;
   padding-top: 128%;
-  background: #10131a;
+  background: var(--cynthia-bg-canvas);
   overflow: hidden;
 }
 
@@ -737,24 +861,51 @@ html.is-tv .app-card[data-focused="true"] {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   padding: 18px;
-  background: linear-gradient(155deg, #1d2433 0%, #11141d 100%);
-  color: #dce4f5;
+  background:
+    radial-gradient(circle at 75% 18%, rgba(124, 106, 230, 0.36) 0%, rgba(124, 106, 230, 0) 58%),
+    linear-gradient(155deg, #312A6E 0%, #192044 48%, #0D1021 100%);
+  color: var(--cynthia-pearl);
+}
+
+.app-card:nth-child(5n + 1) .app-card-fallback {
+  background:
+    radial-gradient(circle at 78% 16%, rgba(169, 184, 255, 0.28) 0%, rgba(169, 184, 255, 0) 54%),
+    linear-gradient(155deg, #1E2754 0%, #141A36 52%, #0D1021 100%);
+}
+
+.app-card:nth-child(5n + 2) .app-card-fallback {
+  background:
+    radial-gradient(circle at 22% 18%, rgba(124, 106, 230, 0.44) 0%, rgba(124, 106, 230, 0) 60%),
+    linear-gradient(155deg, #3A2F7F 0%, #1B2148 56%, #0D1021 100%);
+}
+
+.app-card:nth-child(5n + 3) .app-card-fallback {
+  background:
+    radial-gradient(circle at 80% 24%, rgba(124, 106, 230, 0.34) 0%, rgba(124, 106, 230, 0) 56%),
+    linear-gradient(155deg, #242A5E 0%, #171D3D 52%, #0D1021 100%);
+}
+
+.app-card:nth-child(5n + 4) .app-card-fallback {
+  background:
+    radial-gradient(circle at 75% 15%, rgba(139, 123, 240, 0.38) 0%, rgba(139, 123, 240, 0) 56%),
+    linear-gradient(155deg, #2C2968 0%, #161D3D 54%, #0D1021 100%);
 }
 
 .app-card-fallback svg {
   width: 58px;
   height: 58px;
-  opacity: 0.92;
+  opacity: 0.96;
 }
 
 .app-card-fallback-tag {
+  font-family: var(--cynthia-font-accent);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #82aaff;
+  color: var(--cynthia-periwinkle);
 }
 
 .app-card-running-dim {
@@ -763,7 +914,7 @@ html.is-tv .app-card[data-focused="true"] {
   right: 0;
   bottom: 0;
   left: 0;
-  background: rgba(6, 7, 10, 0.45);
+  background: rgba(13, 16, 33, 0.52);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -773,15 +924,15 @@ html.is-tv .app-card[data-focused="true"] {
   width: 62px;
   height: 62px;
   border-radius: 50%;
-  background: var(--accent);
-  border: 3px solid #ffffff;
-  color: #ffffff;
+  background: var(--cynthia-iris);
+  border: 2px solid var(--cynthia-pearl);
+  color: var(--cynthia-pearl);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 24px;
   padding-left: 4px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 10px 24px rgba(13, 16, 33, 0.65);
 }
 
 .app-running-badge {
@@ -793,18 +944,18 @@ html.is-tv .app-card[data-focused="true"] {
   gap: 7px;
   padding: 5px 11px;
   border-radius: 999px;
-  background: rgba(11, 13, 18, 0.88);
-  border: 1px solid rgba(47, 208, 112, 0.65);
-  color: #6df0a2;
+  background: rgba(13, 16, 33, 0.90);
+  border: 1px solid rgba(34, 197, 94, 0.55);
+  color: var(--cynthia-online-text);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   z-index: 2;
 }
 
 .app-card-footer {
   padding: 14px 16px;
-  background: #12151c;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--cynthia-surface-deep);
+  border-top: 1px solid var(--cynthia-border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -812,9 +963,10 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .app-card-title {
+  font-family: var(--cynthia-font-body);
   font-size: 16px;
-  font-weight: 700;
-  color: var(--text-primary);
+  font-weight: 600;
+  color: var(--cynthia-pearl);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -822,13 +974,15 @@ html.is-tv .app-card[data-focused="true"] {
 
 .app-card-subtag {
   flex: 0 0 auto;
+  font-family: var(--cynthia-font-accent);
   font-size: 11px;
   font-weight: 700;
-  color: var(--accent-hover);
+  letter-spacing: 0.05em;
+  color: var(--cynthia-periwinkle);
   text-transform: uppercase;
 }
 
-/* 2-Column Main Settings (One UI Controls) */
+/* 2-Column Main Settings */
 .settings-screen {
   display: grid;
   grid-template-columns: 270px 1fr;
@@ -853,9 +1007,10 @@ html.is-tv .app-card[data-focused="true"] {
   border-radius: 18px;
   border: 2px solid transparent;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
+  font-family: var(--cynthia-font-heading);
   font-size: 19px;
-  font-weight: 700;
+  font-weight: 600;
   text-align: left;
 }
 
@@ -866,16 +1021,18 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .settings-category.is-selected {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--cynthia-iris);
+  color: var(--cynthia-pearl);
 }
 
 .settings-category.is-selected:focus,
 .settings-category.is-selected.gamepad-focus,
 .settings-category.is-selected.is-focused,
 .settings-category.is-selected[data-focused="true"] {
-  border-color: #ffffff;
-  background: var(--accent-hover);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  background: var(--cynthia-iris-hover);
+  color: var(--cynthia-pearl);
 }
 
 .settings-category:not(.is-selected):hover,
@@ -883,9 +1040,10 @@ html.is-tv .app-card[data-focused="true"] {
 .settings-category:not(.is-selected).gamepad-focus,
 .settings-category:not(.is-selected).is-focused,
 .settings-category:not(.is-selected)[data-focused="true"] {
-  background: var(--surface-hover);
-  border-color: #ffffff;
-  color: var(--text-primary);
+  background: var(--cynthia-surface-2);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .settings-content {
@@ -910,18 +1068,18 @@ html.is-tv .app-card[data-focused="true"] {
   gap: 24px;
   padding: 20px 26px;
   border-radius: 22px;
-  background: var(--surface);
-  border: 2px solid var(--border-subtle);
+  background: var(--cynthia-surface-1);
+  border: 2px solid var(--cynthia-border-subtle);
 }
 
 .setting-card-readonly {
-  background: rgba(23, 26, 33, 0.72);
+  background: rgba(19, 24, 48, 0.78);
 }
 
 /* Subtle parent-row elevation when an interactive child control is focused */
 .setting-row.is-row-active {
-  background: #1c202b;
-  border-color: rgba(255, 255, 255, 0.14);
+  background: var(--cynthia-surface-2);
+  border-color: var(--cynthia-border-strong);
 }
 
 /* Only read-only rows (no interactive control widget) take a rounded whole-row border highlight */
@@ -931,8 +1089,9 @@ html.is-tv .app-card[data-focused="true"] {
 .setting-row[data-row-kind="readonly"].is-focused,
 .setting-row[data-row-kind="readonly"][data-focused="true"] {
   transform: scale(1.015);
-  background: #202532;
-  border-color: #ffffff;
+  background: var(--cynthia-surface-2);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
   z-index: 4;
 }
 
@@ -940,6 +1099,8 @@ html.is-tv .app-card[data-focused="true"] {
 .setting-row:not([data-row-kind="readonly"]).gamepad-focus,
 .setting-row:not([data-row-kind="readonly"])[data-focused="true"] {
   transform: none;
+  box-shadow: none;
+  border-color: var(--cynthia-border-strong);
 }
 
 .setting-info {
@@ -950,33 +1111,36 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .setting-label {
+  font-family: var(--cynthia-font-heading);
   font-size: 19px;
-  font-weight: 700;
-  color: var(--text-primary);
+  font-weight: 600;
+  color: var(--cynthia-pearl);
 }
 
 .setting-sub {
   font-size: 14px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 .setting-readout {
+  font-family: var(--cynthia-font-accent);
+  font-variant-numeric: tabular-nums;
   font-size: 17px;
   font-weight: 700;
-  color: var(--accent-hover);
+  color: var(--cynthia-periwinkle);
   text-align: right;
   white-space: nowrap;
 }
 
-/* One UI Segmented Pill Selector */
+/* Segmented Pill Selector */
 .oneui-segment {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px;
   border-radius: 999px;
-  background: var(--surface-track);
-  border: 1px solid var(--border-subtle);
+  background: var(--cynthia-surface-track);
+  border: 1px solid var(--cynthia-border-subtle);
   flex: 0 0 auto;
 }
 
@@ -1005,9 +1169,10 @@ html.is-tv .app-card[data-focused="true"] {
   border-radius: 999px;
   border: 2px solid transparent;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
+  font-family: var(--cynthia-font-body);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   transition: transform 140ms var(--ease-oneui), background-color 140ms ease, border-color 140ms ease;
   outline: none;
@@ -1019,24 +1184,25 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .oneui-seg-btn.is-active {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--cynthia-iris);
+  color: var(--cynthia-pearl);
 }
 
 .oneui-seg-btn:not(.is-active):hover {
-  background: #232836;
-  color: #ffffff;
+  background: var(--cynthia-surface-2);
+  color: var(--cynthia-pearl);
 }
 
-/* Direct focus ring on individual segment pill (rounded border, zero square outline) */
+/* Direct focus ring on individual segment pill */
 .oneui-seg-btn:focus,
 .oneui-seg-btn.gamepad-focus,
 .oneui-seg-btn.focused,
 .oneui-seg-btn.is-focused,
 .oneui-seg-btn[data-focused="true"] {
   transform: scale(1.03);
-  border-color: #ffffff;
-  color: #ffffff;
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
   z-index: 5;
 }
 
@@ -1045,7 +1211,7 @@ html.is-tv .app-card[data-focused="true"] {
 .oneui-seg-btn:not(.is-active).gamepad-focus,
 .oneui-seg-btn:not(.is-active).is-focused,
 .oneui-seg-btn:not(.is-active)[data-focused="true"] {
-  background: #2a3142;
+  background: #232C54;
 }
 
 .oneui-seg-btn:disabled,
@@ -1060,15 +1226,16 @@ html.is-tv .app-card[data-focused="true"] {
   margin-left: 5px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--text-secondary);
+  background: rgba(169, 184, 255, 0.14);
+  color: var(--cynthia-periwinkle);
+  font-family: var(--cynthia-font-accent);
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.03em;
   vertical-align: middle;
 }
 
-/* One UI Horizontal Step Slider */
+/* Horizontal Step Slider */
 .setting-card-slider {
   flex-direction: column;
   align-items: stretch;
@@ -1088,10 +1255,11 @@ html.is-tv .app-card[data-focused="true"] {
   width: 100%;
   height: 10px;
   border-radius: 999px;
-  background: #282e3c;
+  background: var(--cynthia-surface-2);
+  border: 2px solid transparent;
   cursor: pointer;
   outline: none;
-  transition: box-shadow 140ms ease;
+  transition: box-shadow 140ms ease, border-color 140ms ease;
 }
 
 .oneui-slider::-webkit-slider-thumb {
@@ -1100,24 +1268,21 @@ html.is-tv .app-card[data-focused="true"] {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #ffffff;
-  border: 3px solid var(--accent);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  background: var(--cynthia-pearl);
+  border: 3px solid var(--cynthia-periwinkle);
+  box-shadow: 0 3px 10px rgba(13, 16, 33, 0.55);
   transition: transform 140ms var(--ease-oneui), box-shadow 140ms ease;
 }
 
-/* Direct focus highlight on slider track & enlarged thumb (rounded border, zero square outline) */
-.oneui-slider {
-  border: 2px solid transparent;
-}
-
+/* Direct focus highlight on slider track & enlarged thumb */
 .oneui-slider:hover,
 .oneui-slider:focus,
 .oneui-slider.gamepad-focus,
 .oneui-slider.focused,
 .oneui-slider.is-focused,
 .oneui-slider[data-focused="true"] {
-  border-color: rgba(255, 255, 255, 0.9);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
 }
 
 .oneui-slider:focus::-webkit-slider-thumb,
@@ -1125,20 +1290,21 @@ html.is-tv .app-card[data-focused="true"] {
 .oneui-slider.is-focused::-webkit-slider-thumb,
 .oneui-slider[data-focused="true"]::-webkit-slider-thumb {
   transform: scale(1.18);
-  border: 3px solid #ffffff;
-  background: var(--accent);
+  border: 3px solid var(--cynthia-pearl);
+  background: var(--cynthia-periwinkle);
 }
 
 .oneui-slider-readout {
   min-width: 84px;
   text-align: right;
+  font-family: var(--cynthia-font-accent);
   font-size: 18px;
-  font-weight: 800;
-  color: var(--accent-hover);
+  font-weight: 700;
+  color: var(--cynthia-periwinkle);
   font-variant-numeric: tabular-nums;
 }
 
-/* One UI Capsule Switch */
+/* Capsule Switch */
 .oneui-switch {
   position: relative;
   width: 64px;
@@ -1147,12 +1313,12 @@ html.is-tv .app-card[data-focused="true"] {
   padding: 0;
   border-radius: 999px;
   border: 2px solid transparent;
-  background: var(--switch-off);
+  background: var(--cynthia-switch-off);
   transition: transform 120ms var(--ease-oneui), background-color 120ms ease-out, border-color 120ms ease-out;
 }
 
 .oneui-switch[aria-checked="true"] {
-  background: var(--accent);
+  background: var(--cynthia-iris);
 }
 
 .oneui-switch:hover,
@@ -1162,7 +1328,8 @@ html.is-tv .app-card[data-focused="true"] {
 .oneui-switch.is-focused,
 .oneui-switch[data-focused="true"] {
   transform: scale(1.04);
-  border-color: #ffffff;
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
   z-index: 5;
 }
 
@@ -1173,7 +1340,7 @@ html.is-tv .app-card[data-focused="true"] {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--cynthia-pearl);
   transition: transform 120ms var(--ease-oneui);
 }
 
@@ -1184,8 +1351,9 @@ html.is-tv .app-card[data-focused="true"] {
 .setting-row .oneui-btn-primary.is-focused,
 .setting-row .oneui-btn-primary[data-focused="true"] {
   transform: scale(1.04);
-  border-color: #ffffff;
-  background: var(--accent-hover);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  background: var(--cynthia-iris-hover);
   z-index: 5;
 }
 
@@ -1193,7 +1361,7 @@ html.is-tv .app-card[data-focused="true"] {
   transform: translateX(28px);
 }
 
-/* Compact Floating Bottom-Right One UI Hint Capsule */
+/* Compact Floating Bottom-Right Hint Capsule */
 .oneui-hint-capsule {
   position: fixed;
   right: var(--safe-x);
@@ -1203,9 +1371,9 @@ html.is-tv .app-card[data-focused="true"] {
   gap: 18px;
   padding: 10px 20px;
   border-radius: 999px;
-  background: rgba(23, 26, 33, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  background: var(--cynthia-surface-overlay);
+  border: 1px solid var(--cynthia-border-subtle);
+  box-shadow: 0 10px 28px rgba(13, 16, 33, 0.58);
   z-index: 12;
 }
 
@@ -1214,8 +1382,8 @@ html.is-tv .app-card[data-focused="true"] {
   align-items: center;
   gap: 8px;
   font-size: 14px;
-  font-weight: 600;
-  color: var(--text-secondary);
+  font-weight: 500;
+  color: var(--cynthia-text-secondary);
 }
 
 .hint-chip kbd,
@@ -1228,12 +1396,13 @@ html.is-tv .app-card[data-focused="true"] {
   height: 24px;
   padding: 0 8px;
   border-radius: 999px;
-  background: #262c3a;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-  font-family: inherit;
+  background: var(--cynthia-surface-2);
+  border: 1px solid var(--cynthia-border-strong);
+  color: var(--cynthia-periwinkle);
+  font-family: var(--cynthia-font-accent);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 /* Launching Splash */
@@ -1246,7 +1415,8 @@ html.is-tv .app-card[data-focused="true"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 35%, #161c2a 0%, #0b0d12 58%, #06070a 100%);
+  background: var(--cynthia-bg-ambient);
+  background-color: var(--cynthia-bg-canvas);
   z-index: 30;
 }
 
@@ -1254,14 +1424,14 @@ html.is-tv .app-card[data-focused="true"] {
   width: min(560px, 88vw);
   padding: 40px;
   border-radius: 28px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
+  background: var(--cynthia-surface-overlay);
+  border: 1px solid var(--cynthia-border-strong);
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 28px 64px rgba(13, 16, 33, 0.75);
 }
 
 .launching-mark {
@@ -1272,34 +1442,39 @@ html.is-tv .app-card[data-focused="true"] {
 
 .launching-eyebrow {
   margin: 0;
+  font-family: var(--cynthia-font-accent);
   font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: var(--accent-hover);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--cynthia-periwinkle);
 }
 
 .launching-panel h1 {
   margin: 0;
+  font-family: var(--cynthia-font-heading);
   font-size: 28px;
+  font-weight: 700;
+  color: var(--cynthia-pearl);
 }
 
 .launching-app {
   margin: 0;
+  font-family: var(--cynthia-font-heading);
   font-size: 20px;
-  font-weight: 700;
-  color: var(--text-primary);
+  font-weight: 600;
+  color: var(--cynthia-pearl);
 }
 
 .launching-status {
   margin: 6px 0 12px;
   font-size: 16px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 .launching-hint {
   margin: 0;
   font-size: 14px;
-  color: var(--text-muted);
+  color: var(--cynthia-text-muted);
 }
 
 /* Streaming Layer */
@@ -1324,6 +1499,7 @@ html.is-tv .app-card[data-focused="true"] {
   left: 26px;
   pointer-events: none;
   z-index: 22;
+  font-family: var(--cynthia-font-accent);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1332,9 +1508,9 @@ html.is-tv .app-card[data-focused="true"] {
   align-items: center;
   padding: 9px 18px;
   border-radius: 999px;
-  background: rgba(11, 13, 18, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #f5f7fb;
+  background: var(--cynthia-surface-overlay);
+  border: 1px solid var(--cynthia-border-strong);
+  color: var(--cynthia-periwinkle);
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -1346,8 +1522,8 @@ html.is-tv .app-card[data-focused="true"] {
   gap: 6px;
   padding: 12px 18px;
   border-radius: 16px;
-  background: rgba(11, 13, 18, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--cynthia-surface-overlay);
+  border: 1px solid var(--cynthia-border-strong);
   font-size: 13.5px;
 }
 
@@ -1365,17 +1541,17 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .hud-k {
-  color: var(--text-secondary);
-  font-weight: 600;
+  color: var(--cynthia-text-secondary);
+  font-weight: 500;
 }
 
 .hud-kv strong {
-  color: #ffffff;
+  color: var(--cynthia-periwinkle);
   font-weight: 700;
 }
 
 .hud-sep {
-  color: var(--text-muted);
+  color: var(--cynthia-text-muted);
 }
 
 .stick-mouse-badge {
@@ -1384,8 +1560,10 @@ html.is-tv .app-card[data-focused="true"] {
   right: 28px;
   padding: 10px 18px;
   border-radius: 999px;
-  background: rgba(56, 122, 255, 0.94);
-  color: #ffffff;
+  background: var(--cynthia-iris);
+  border: 1px solid var(--cynthia-border-strong);
+  color: var(--cynthia-pearl);
+  font-family: var(--cynthia-font-accent);
   font-size: 14px;
   font-weight: 700;
   pointer-events: none;
@@ -1407,7 +1585,7 @@ html.is-tv .app-card[data-focused="true"] {
   right: 0;
   bottom: 0;
   left: 0;
-  background: rgba(6, 7, 10, 0.48);
+  background: rgba(13, 16, 33, 0.56);
   display: flex;
   justify-content: flex-start;
   z-index: 50;
@@ -1417,14 +1595,14 @@ html.is-tv .app-card[data-focused="true"] {
   width: min(440px, 90vw);
   height: 100%;
   padding: 32px 26px;
-  background: var(--surface-elevated);
-  border-right: 1px solid var(--border-strong);
+  background: var(--cynthia-surface-overlay);
+  border-right: 1px solid var(--cynthia-border-strong);
   border-radius: 0 28px 28px 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
   overflow-y: auto;
-  box-shadow: 24px 0 60px rgba(0, 0, 0, 0.65);
+  box-shadow: 24px 0 60px rgba(13, 16, 33, 0.72);
 }
 
 .qd-header {
@@ -1436,13 +1614,16 @@ html.is-tv .app-card[data-focused="true"] {
 
 .qd-header h2 {
   margin: 0;
+  font-family: var(--cynthia-font-heading);
   font-size: 24px;
+  font-weight: 700;
+  color: var(--cynthia-pearl);
 }
 
 .qd-subtitle {
   margin: 4px 0 0;
   font-size: 14px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 .qd-list {
@@ -1459,8 +1640,8 @@ html.is-tv .app-card[data-focused="true"] {
   gap: 14px;
   padding: 16px 18px;
   border-radius: 20px;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  background: var(--cynthia-surface-1);
+  border: 1px solid var(--cynthia-border-subtle);
 }
 
 .qd-card-stack {
@@ -1476,13 +1657,15 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .qd-label {
+  font-family: var(--cynthia-font-heading);
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--cynthia-pearl);
 }
 
 .qd-sub {
   font-size: 13px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 .qd-slider-head {
@@ -1498,14 +1681,14 @@ html.is-tv .app-card[data-focused="true"] {
   margin-top: auto;
 }
 
-/* Global & In-Stream 4-Wedge One UI Radial Menu */
+/* Global & In-Stream 4-Wedge Radial Menu */
 .radial-backdrop {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
-  background: rgba(6, 7, 10, 0.66);
+  background: rgba(13, 16, 33, 0.72);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1533,8 +1716,8 @@ html.is-tv .app-card[data-focused="true"] {
   margin-top: -66px;
   margin-left: -66px;
   border-radius: 50%;
-  background: #0b0d12;
-  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  background: var(--cynthia-bg-canvas);
+  border: 1.5px solid var(--cynthia-border-strong);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1543,39 +1726,48 @@ html.is-tv .app-card[data-focused="true"] {
   text-align: center;
   padding: 10px;
   pointer-events: none;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 10px 28px rgba(13, 16, 33, 0.72);
 }
 
 .radial-center-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
+  color: var(--cynthia-pearl);
   margin-bottom: 1px;
 }
 
 .radial-center-title {
+  font-family: var(--cynthia-font-heading);
   font-size: 14px;
-  font-weight: 800;
-  color: #ffffff;
+  font-weight: 700;
+  color: var(--cynthia-pearl);
   line-height: 1.15;
 }
 
 .radial-center-sub {
   font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
+  font-weight: 500;
+  color: var(--cynthia-text-secondary);
   line-height: 1.2;
 }
 
 .radial-hint-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   padding: 10px 22px;
   border-radius: 999px;
-  background: rgba(23, 26, 33, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: var(--text-secondary);
+  background: var(--cynthia-surface-overlay);
+  border: 1px solid var(--cynthia-border-strong);
+  color: var(--cynthia-text-secondary);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.radial-hint-emblem {
+  width: 18px;
+  height: 18px;
 }
 
 /* Centered Modals (PC Toolbox, Host Editor, Conflict, Remapper, Soft Keyboard) */
@@ -1585,7 +1777,7 @@ html.is-tv .app-card[data-focused="true"] {
   right: 0;
   bottom: 0;
   left: 0;
-  background: rgba(6, 7, 10, 0.72);
+  background: rgba(13, 16, 33, 0.78);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1599,9 +1791,9 @@ html.is-tv .app-card[data-focused="true"] {
   overflow-y: auto;
   padding: 32px;
   border-radius: 28px;
-  background: var(--surface-modal);
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.72);
+  background: var(--cynthia-surface-overlay);
+  border: 1px solid var(--cynthia-border-strong);
+  box-shadow: 0 28px 72px rgba(13, 16, 33, 0.80);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1609,21 +1801,25 @@ html.is-tv .app-card[data-focused="true"] {
 
 .modal-panel h2 {
   margin: 0;
+  font-family: var(--cynthia-font-heading);
   font-size: 26px;
+  font-weight: 700;
+  color: var(--cynthia-pearl);
 }
 
 .modal-sub {
   margin: 0;
   font-size: 15px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 .modal-error {
   margin: 0;
   padding: 12px 16px;
   border-radius: 14px;
-  background: var(--danger-soft);
-  color: #ffb2b9;
+  background: var(--cynthia-danger-bg);
+  border: 1px solid var(--cynthia-danger-border);
+  color: var(--cynthia-danger-text);
   font-size: 14px;
   font-weight: 600;
 }
@@ -1646,9 +1842,9 @@ html.is-tv .app-card[data-focused="true"] {
   overflow-y: auto;
   padding: 30px 32px;
   border-radius: 28px;
-  background: var(--surface-modal);
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 30px 76px rgba(0, 0, 0, 0.78);
+  background: var(--cynthia-surface-overlay);
+  border: 1px solid var(--cynthia-border-strong);
+  box-shadow: 0 30px 76px rgba(13, 16, 33, 0.82);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1663,15 +1859,19 @@ html.is-tv .app-card[data-focused="true"] {
 
 .pc-toolbox-header h2 {
   margin: 0;
+  font-family: var(--cynthia-font-heading);
   font-size: 26px;
+  font-weight: 700;
+  color: var(--cynthia-pearl);
 }
 
 .pc-toolbox-section-label {
+  font-family: var(--cynthia-font-accent);
   font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.10em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--cynthia-periwinkle);
 }
 
 .pc-toolbox-grid {
@@ -1689,8 +1889,8 @@ html.is-tv .app-card[data-focused="true"] {
   min-height: 104px;
   padding: 18px;
   border-radius: 20px;
-  background: var(--surface);
-  border: 2px solid var(--border-subtle);
+  background: var(--cynthia-surface-1);
+  border: 2px solid var(--cynthia-border-subtle);
   text-align: left;
 }
 
@@ -1699,18 +1899,25 @@ html.is-tv .app-card[data-focused="true"] {
 .pc-tile.gamepad-focus,
 .pc-tile.is-focused,
 .pc-tile[data-focused="true"] {
-  background: #232a3a;
-  border-color: #ffffff;
+  background: var(--cynthia-surface-2);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
 }
 
 .pc-tile.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: var(--cynthia-iris);
+  border-color: var(--cynthia-periwinkle);
+  color: var(--cynthia-pearl);
+}
+
+.pc-tile.is-active .pc-tile-badge {
+  background: rgba(13, 16, 33, 0.36);
+  color: var(--cynthia-pearl);
 }
 
 .pc-tile.is-danger {
-  background: rgba(255, 79, 94, 0.14);
-  border-color: rgba(255, 79, 94, 0.35);
+  background: var(--cynthia-danger-bg);
+  border-color: var(--cynthia-danger-border);
 }
 
 .pc-tile.is-danger:hover,
@@ -1718,9 +1925,10 @@ html.is-tv .app-card[data-focused="true"] {
 .pc-tile.is-danger.gamepad-focus,
 .pc-tile.is-danger.is-focused,
 .pc-tile.is-danger[data-focused="true"] {
-  background: var(--danger);
-  border-color: #ffffff;
-  color: #ffffff;
+  background: var(--cynthia-danger-active);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .pc-tile-top {
@@ -1737,38 +1945,42 @@ html.is-tv .app-card[data-focused="true"] {
   justify-content: center;
   width: 22px;
   height: 22px;
-  color: #e6eaf2;
+  color: var(--cynthia-pearl);
   line-height: 0;
 }
 
 .pc-tile.is-danger .pc-tile-icon {
-  color: #ff8a93;
+  color: var(--cynthia-danger-text);
 }
 
 .pc-tile.is-danger:hover .pc-tile-icon,
 .pc-tile.is-danger:focus .pc-tile-icon,
 .pc-tile.is-danger.gamepad-focus .pc-tile-icon {
-  color: #ffffff;
+  color: var(--cynthia-pearl);
 }
 
 .pc-tile-badge {
   padding: 4px 10px;
   border-radius: 999px;
-  background: #111319;
-  color: var(--accent-hover);
+  background: var(--cynthia-surface-deep);
+  border: 1px solid var(--cynthia-border-subtle);
+  color: var(--cynthia-periwinkle);
+  font-family: var(--cynthia-font-accent);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.04em;
 }
 
 .pc-tile.is-danger .pc-tile-badge {
-  color: #ffb2b9;
+  color: var(--cynthia-danger-text);
+  border-color: var(--cynthia-danger-border);
 }
 
 .pc-tile-title {
   font-size: 16px;
-  font-weight: 700;
-  color: var(--text-primary);
+  font-weight: 600;
+  color: var(--cynthia-pearl);
 }
 
 /* Host Form, Conflict, Remapper, Picker */
@@ -1783,14 +1995,14 @@ html.is-tv .app-card[data-focused="true"] {
   flex-direction: column;
   gap: 8px;
   font-size: 15px;
-  font-weight: 700;
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--cynthia-text-secondary);
 }
 
 .host-field-note {
   font-size: 13px;
   font-weight: 400;
-  color: var(--text-muted);
+  color: var(--cynthia-text-muted);
   line-height: 1.4;
 }
 
@@ -1805,20 +2017,22 @@ html.is-tv .app-card[data-focused="true"] {
   height: 34px;
   padding: 0 14px;
   font-size: 13px;
-  background: var(--danger-soft);
-  border-color: rgba(255, 79, 94, 0.35);
-  color: #ff949e;
+  background: var(--cynthia-danger-bg);
+  border-color: var(--cynthia-danger-border);
+  color: var(--cynthia-danger-text);
 }
 
 .host-clear-token-btn:hover,
 .host-clear-token-btn:focus,
 .host-clear-token-btn.gamepad-focus {
-  background: #d93848;
-  color: #ffffff;
+  background: var(--cynthia-danger-active);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .host-token-saved-note {
-  color: #6df0a2;
+  color: var(--cynthia-online-text);
 }
 
 .host-url-actions {
@@ -1832,9 +2046,9 @@ html.is-tv .app-card[data-focused="true"] {
   height: 34px;
   padding: 0 14px;
   font-size: 13px;
-  background: var(--accent-soft);
-  border-color: rgba(56, 122, 255, 0.45);
-  color: #9dc0ff;
+  background: var(--cynthia-iris-soft);
+  border-color: rgba(169, 184, 255, 0.34);
+  color: var(--cynthia-periwinkle);
 }
 
 .host-scan-lan-btn:hover,
@@ -1847,13 +2061,14 @@ html.is-tv .app-card[data-focused="true"] {
 .host-pair-qr-btn.gamepad-focus,
 .host-pair-qr-btn.is-focused,
 .host-pair-qr-btn[data-focused="true"] {
-  background: var(--accent);
-  border-color: #ffffff;
-  color: #ffffff;
+  background: var(--cynthia-iris);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .host-scan-status {
-  color: var(--accent-hover);
+  color: var(--cynthia-periwinkle);
   font-weight: 600;
 }
 
@@ -1862,9 +2077,9 @@ html.is-tv .app-card[data-focused="true"] {
   min-height: 48px;
   padding: 12px 16px;
   border-radius: 14px;
-  border: 2px solid var(--border-strong);
-  background: #111319;
-  color: var(--text-primary);
+  border: 2px solid var(--cynthia-border-strong);
+  background: var(--cynthia-surface-deep);
+  color: var(--cynthia-pearl);
   font-size: 16px;
 }
 
@@ -1873,30 +2088,34 @@ html.is-tv .app-card[data-focused="true"] {
 .oneui-input.gamepad-focus,
 .oneui-input.is-focused,
 .oneui-input[data-focused="true"] {
-  border-color: #ffffff;
-  background: #1a2130;
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  background: var(--cynthia-surface-2);
   transform: none;
 }
 
 .conflict-error-box {
   padding: 14px 18px;
   border-radius: 16px;
-  background: var(--danger-soft);
-  border: 1px solid rgba(255, 79, 94, 0.35);
-  color: #ffadb5;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--cynthia-danger-bg);
+  border: 1px solid var(--cynthia-danger-border);
+  color: var(--cynthia-danger-text);
+  font-family: var(--cynthia-font-accent);
   font-size: 14px;
 }
 
 .pair-pin-display {
   padding: 20px;
   border-radius: 20px;
-  background: #111319;
+  background: var(--cynthia-surface-deep);
+  border: 1px solid var(--cynthia-border-strong);
   text-align: center;
+  font-family: var(--cynthia-font-accent);
+  font-variant-numeric: tabular-nums;
   font-size: 46px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.28em;
-  color: var(--accent-hover);
+  color: var(--cynthia-periwinkle);
 }
 
 /* Picker Trigger & Popover */
@@ -1905,11 +2124,11 @@ html.is-tv .app-card[data-focused="true"] {
   min-height: 48px;
   padding: 10px 18px;
   border-radius: 14px;
-  border: 2px solid var(--border-strong);
-  background: #111319;
-  color: var(--text-primary);
+  border: 2px solid var(--cynthia-border-strong);
+  background: var(--cynthia-surface-deep);
+  color: var(--cynthia-pearl);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1922,13 +2141,14 @@ html.is-tv .app-card[data-focused="true"] {
 .picker-trigger.gamepad-focus,
 .picker-trigger.is-focused,
 .picker-trigger[data-focused="true"] {
-  background: #1f2533;
-  border-color: #ffffff;
-  color: #ffffff;
+  background: var(--cynthia-surface-2);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
 }
 
 .picker-trigger-chevron {
-  color: var(--accent-hover);
+  color: var(--cynthia-periwinkle);
 }
 
 .picker-popover-backdrop {
@@ -1937,7 +2157,7 @@ html.is-tv .app-card[data-focused="true"] {
   right: 0;
   bottom: 0;
   left: 0;
-  background: rgba(6, 7, 10, 0.76);
+  background: rgba(13, 16, 33, 0.80);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1949,19 +2169,20 @@ html.is-tv .app-card[data-focused="true"] {
   max-height: 82vh;
   padding: 28px;
   border-radius: 24px;
-  background: #171a21;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--cynthia-surface-1);
+  border: 1px solid var(--cynthia-border-strong);
   display: flex;
   flex-direction: column;
   gap: 18px;
-  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.82);
+  box-shadow: 0 28px 72px rgba(13, 16, 33, 0.84);
 }
 
 .picker-popover-panel h2 {
   margin: 0;
+  font-family: var(--cynthia-font-heading);
   font-size: 22px;
   font-weight: 700;
-  color: var(--text-primary);
+  color: var(--cynthia-pearl);
 }
 
 .picker-options-list {
@@ -1982,8 +2203,8 @@ html.is-tv .app-card[data-focused="true"] {
   margin-bottom: 12px;
   border-radius: 14px;
   border: 2px solid transparent;
-  background: #222631;
-  color: #f3f5f8;
+  background: var(--cynthia-surface-2);
+  color: var(--cynthia-pearl);
   font-size: 18px;
   font-weight: 600;
   display: flex;
@@ -2008,7 +2229,7 @@ html.is-tv .app-card[data-focused="true"] {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .picker-option-label {
@@ -2019,14 +2240,14 @@ html.is-tv .app-card[data-focused="true"] {
 
 .picker-option-check {
   font-size: 18px;
-  font-weight: 800;
-  color: #ffffff;
+  font-weight: 700;
+  color: var(--cynthia-pearl);
 }
 
 .picker-option.is-selected {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: #ffffff;
+  background: var(--cynthia-iris-soft);
+  border-color: var(--cynthia-iris);
+  color: var(--cynthia-pearl);
 }
 
 .picker-option:focus,
@@ -2034,14 +2255,17 @@ html.is-tv .app-card[data-focused="true"] {
 .picker-option.is-focused,
 .picker-option[data-focused="true"],
 .picker-option:hover {
-  background: #387aff;
-  color: #ffffff;
-  border: 2px solid #ffffff;
+  background: var(--cynthia-iris);
+  color: var(--cynthia-pearl);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
   transform: scale(1.02);
 }
 
 .picker-option.is-danger {
-  color: #ff5a65;
+  background: var(--cynthia-danger-bg);
+  border-color: var(--cynthia-danger-border);
+  color: var(--cynthia-danger-text);
 }
 
 .picker-option.is-danger:focus,
@@ -2049,16 +2273,17 @@ html.is-tv .app-card[data-focused="true"] {
 .picker-option.is-danger.is-focused,
 .picker-option.is-danger[data-focused="true"],
 .picker-option.is-danger:hover {
-  background: #d93848;
-  color: #ffffff;
-  border: 2px solid #ffffff;
+  background: var(--cynthia-danger-active);
+  color: var(--cynthia-pearl);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
   transform: scale(1.02);
 }
 
 .menu-hint {
   margin: 0;
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--cynthia-text-muted);
   text-align: center;
 }
 
@@ -2071,8 +2296,10 @@ html.is-tv .app-card[data-focused="true"] {
   margin: 0;
   padding: 10px 14px;
   border-radius: 12px;
-  background: #111319;
-  color: var(--accent-hover);
+  background: var(--cynthia-surface-deep);
+  border: 1px solid var(--cynthia-border-subtle);
+  color: var(--cynthia-periwinkle);
+  font-family: var(--cynthia-font-accent);
   font-size: 14px;
   font-weight: 700;
 }
@@ -2089,8 +2316,8 @@ html.is-tv .app-card[data-focused="true"] {
   gap: 10px;
   padding: 14px 16px;
   border-radius: 18px;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  background: var(--cynthia-surface-1);
+  border: 1px solid var(--cynthia-border-subtle);
 }
 
 .remap-slider-head {
@@ -2098,19 +2325,19 @@ html.is-tv .app-card[data-focused="true"] {
   align-items: center;
   justify-content: space-between;
   font-size: 14px;
-  font-weight: 700;
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--cynthia-text-secondary);
 }
 
 .remap-capture-hint {
   margin: 0;
   padding: 12px 16px;
   border-radius: 14px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent);
-  color: #ffffff;
+  background: var(--cynthia-iris);
+  border: 1px solid var(--cynthia-periwinkle);
+  color: var(--cynthia-pearl);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .remap-buttons-grid {
@@ -2126,10 +2353,10 @@ html.is-tv .app-card[data-focused="true"] {
   min-height: 44px;
   padding: 8px 14px;
   border-radius: 14px;
-  border: 2px solid var(--border-subtle);
-  background: var(--surface);
+  border: 2px solid var(--cynthia-border-subtle);
+  background: var(--cynthia-surface-1);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .remap-bind-btn:hover,
@@ -2137,12 +2364,25 @@ html.is-tv .app-card[data-focused="true"] {
 .remap-bind-btn.gamepad-focus,
 .remap-bind-btn.is-focused,
 .remap-bind-btn[data-focused="true"] {
-  background: #232a3a;
-  border-color: #ffffff;
+  background: var(--cynthia-surface-2);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+}
+
+.remap-bind-btn.is-listening {
+  background: var(--cynthia-iris);
+  border-color: var(--cynthia-pearl);
+  color: var(--cynthia-pearl);
+}
+
+.remap-bind-btn.is-listening .remap-bind-idx {
+  color: var(--cynthia-pearl);
 }
 
 .remap-bind-idx {
-  color: var(--accent-hover);
+  font-family: var(--cynthia-font-accent);
+  font-variant-numeric: tabular-nums;
+  color: var(--cynthia-periwinkle);
 }
 
 /* Toasts & Playback Prompt */
@@ -2162,13 +2402,18 @@ html.is-tv .app-card[data-focused="true"] {
   max-width: 440px;
   padding: 14px 20px;
   border-radius: 18px;
-  background: rgba(23, 26, 33, 0.96);
-  border: 1px solid var(--accent);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  background: var(--cynthia-surface-overlay);
+  border: 1px solid var(--cynthia-iris);
+  box-shadow: 0 14px 34px rgba(13, 16, 33, 0.65);
 }
 
 .toast.is-error {
-  border-color: var(--danger);
+  background: var(--cynthia-danger-bg);
+  border-color: var(--cynthia-danger-border);
+}
+
+.toast.is-error .toast-title {
+  color: var(--cynthia-danger-text);
 }
 
 .toast-content {
@@ -2178,13 +2423,15 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .toast-title {
+  font-family: var(--cynthia-font-heading);
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 700;
+  color: var(--cynthia-pearl);
 }
 
 .toast-message {
   font-size: 14px;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 .playback-prompt {
@@ -2194,10 +2441,13 @@ html.is-tv .app-card[data-focused="true"] {
   transform: translateX(-50%);
   padding: 14px 28px;
   border-radius: 999px;
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--cynthia-iris);
+  border: var(--cynthia-focus-border);
+  box-shadow: var(--cynthia-focus-glow);
+  color: var(--cynthia-pearl);
+  font-family: var(--cynthia-font-heading);
   font-size: 17px;
-  font-weight: 800;
+  font-weight: 700;
   z-index: 80;
 }
 
@@ -2217,16 +2467,19 @@ html.is-tv .app-card[data-focused="true"] {
 
 .bridge-pair-eyebrow {
   margin: 0 0 4px;
+  font-family: var(--cynthia-font-accent);
   font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: var(--accent-hover);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--cynthia-periwinkle);
 }
 
 .bridge-pair-header h2 {
   margin: 0;
+  font-family: var(--cynthia-font-heading);
   font-size: 26px;
-  font-weight: 800;
+  font-weight: 700;
+  color: var(--cynthia-pearl);
 }
 
 .bridge-pair-countdown {
@@ -2234,25 +2487,26 @@ html.is-tv .app-card[data-focused="true"] {
   align-items: center;
   padding: 8px 16px;
   border-radius: 999px;
-  background: #11141c;
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
-  color: #dbe4f5;
+  background: var(--cynthia-surface-deep);
+  border: 1.5px solid var(--cynthia-border-strong);
+  color: var(--cynthia-periwinkle);
+  font-family: var(--cynthia-font-accent);
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .bridge-pair-countdown.is-low {
-  background: rgba(255, 179, 56, 0.16);
-  border-color: rgba(255, 179, 56, 0.5);
-  color: #ffd07a;
+  background: var(--cynthia-warning-bg);
+  border-color: rgba(250, 204, 21, 0.45);
+  color: var(--cynthia-warning-text);
 }
 
 .bridge-pair-countdown.is-expired {
-  background: rgba(255, 79, 94, 0.18);
-  border-color: rgba(255, 79, 94, 0.55);
-  color: #ff9ba2;
+  background: var(--cynthia-danger-bg);
+  border-color: var(--cynthia-danger-border);
+  color: var(--cynthia-danger-text);
 }
 
 .bridge-pair-body {
@@ -2268,8 +2522,8 @@ html.is-tv .app-card[data-focused="true"] {
   height: 256px;
   padding: 12px;
   border-radius: 22px;
-  background: #ffffff;
-  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: #FFFFFF;
+  border: 2px solid var(--cynthia-border-strong);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2290,7 +2544,7 @@ html.is-tv .app-card[data-focused="true"] {
 }
 
 .bridge-pair-qr-loading {
-  color: #2c3344;
+  color: var(--cynthia-bg-canvas);
   font-size: 15px;
   font-weight: 700;
   text-align: center;
@@ -2309,15 +2563,17 @@ html.is-tv .app-card[data-focused="true"] {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--cynthia-text-secondary);
 }
 
 .bridge-pair-url {
   padding: 10px 14px;
   border-radius: 12px;
-  background: #111319;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #8cb7ff;
+  background: var(--cynthia-surface-deep);
+  border: 1px solid var(--cynthia-border-subtle);
+  color: var(--cynthia-periwinkle);
+  font-family: var(--cynthia-font-accent);
+  font-variant-numeric: tabular-nums;
   font-size: 16px;
   font-weight: 700;
   word-break: break-all;
@@ -2326,11 +2582,12 @@ html.is-tv .app-card[data-focused="true"] {
 .bridge-pair-pin {
   padding: 16px 20px;
   border-radius: 18px;
-  background: #111319;
-  border: 2px solid rgba(56, 122, 255, 0.45);
-  color: #ffffff;
+  background: var(--cynthia-surface-deep);
+  border: 2px solid rgba(169, 184, 255, 0.36);
+  color: var(--cynthia-pearl);
+  font-family: var(--cynthia-font-accent);
   font-size: 46px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.18em;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -2340,24 +2597,24 @@ html.is-tv .app-card[data-focused="true"] {
   margin: 4px 0 0;
   padding: 11px 14px;
   border-radius: 12px;
-  background: rgba(56, 122, 255, 0.12);
-  border: 1px solid rgba(56, 122, 255, 0.3);
-  color: #cfe0ff;
+  background: var(--cynthia-iris-soft);
+  border: 1px solid rgba(169, 184, 255, 0.28);
+  color: var(--cynthia-pearl);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.4;
 }
 
 .bridge-pair-status.is-error {
-  background: rgba(255, 79, 94, 0.16);
-  border-color: rgba(255, 79, 94, 0.5);
-  color: #ffa2a9;
+  background: var(--cynthia-danger-bg);
+  border-color: var(--cynthia-danger-border);
+  color: var(--cynthia-danger-text);
 }
 
 .bridge-pair-status.is-success {
-  background: rgba(43, 213, 118, 0.15);
-  border-color: rgba(43, 213, 118, 0.5);
-  color: #8bf0b6;
+  background: var(--cynthia-online-bg);
+  border-color: rgba(34, 197, 94, 0.42);
+  color: var(--cynthia-online-text);
 }
 
 .bridge-pair-actions {

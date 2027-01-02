@@ -7,10 +7,10 @@
  *  - Uniform 4° angular gap between wedges; active wedge NEVER protrudes off-circle
  *  - Monochrome 26px white SVG icons ONLY on wedges (zero emojis, zero text clutter)
  *  - Highlighted item's Icon, Bold Title, and Muted Subtitle rendered in the
- *    132px diameter (R = 66) #0B0D12 center hub (10px clear ring from R_inner = 76)
+ *    132px diameter (R = 66) #0D1021 center hub (10px clear ring from R_inner = 76)
  */
 
-import { ICON_PATHS, renderIcon } from "../ui/icons.js";
+import { ICON_PATHS, renderCynthiaEmblem } from "../ui/icons.js";
 
 const STICK_DEADZONE = 0.35;
 const SVG_SIZE = 340;
@@ -211,8 +211,8 @@ export function createRadialMenu(options) {
     }
 
     const active = sectors[selectedIndex];
-    if (centerIcon && active) {
-      centerIcon.innerHTML = renderIcon(active.icon, 24);
+    if (centerIcon) {
+      centerIcon.innerHTML = renderCynthiaEmblem(34, "radial-hub-emblem", "radial-hub");
     }
     if (centerTitle) {
       centerTitle.textContent = active ? active.title : "Cynthia";
@@ -233,31 +233,35 @@ export function createRadialMenu(options) {
       const iconPos = polarToCartesian(CX, CY, R_MID, bounds.mid);
       const isSel = i === selectedIndex;
 
-      let fill = "rgba(23, 26, 33, 0.94)";
-      let stroke = "rgba(255, 255, 255, 0.08)";
+      let fill = "rgba(19, 24, 48, 0.94)";
+      let stroke = "rgba(169, 184, 255, 0.22)";
       let strokeWidth = "1.5";
+      let iconColor = "#EEF1FA";
       if (isSel) {
-        fill = s.danger ? "#d93848" : "#387aff";
-        stroke = "#ffffff";
+        fill = s.danger ? "#7B2846" : "#7C6AE6";
+        stroke = "#EEF1FA";
         strokeWidth = "2";
+        iconColor = "#EEF1FA";
       } else if (s.active) {
-        fill = "rgba(56, 122, 255, 0.28)";
-        stroke = "#387aff";
+        fill = "rgba(124, 106, 230, 0.28)";
+        stroke = "#A9B8FF";
         strokeWidth = "1.5";
+        iconColor = "#EEF1FA";
       } else if (s.danger) {
-        fill = "rgba(38, 22, 28, 0.94)";
-        stroke = "rgba(255, 90, 101, 0.28)";
+        fill = "rgba(53, 23, 40, 0.94)";
+        stroke = "rgba(255, 143, 163, 0.34)";
+        iconColor = "#FF8FA3";
       }
 
       const iconPath = ICON_PATHS[s.icon] || ICON_PATHS.settings;
       const ix = (iconPos.x - 13).toFixed(1);
       const iy = (iconPos.y - 13).toFixed(1);
-      const iconOpacity = isSel ? "1" : "0.86";
+      const iconOpacity = isSel ? "1" : "0.9";
 
       markup +=
         '<g class="radial-sector-group" data-sector-idx="' + String(i) + '">' +
         '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + strokeWidth + '"></path>' +
-        '<g transform="translate(' + ix + "," + iy + ') scale(1.0833)" fill="none" stroke="#ffffff" stroke-opacity="' + iconOpacity + '" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" style="color:#ffffff">' +
+        '<g transform="translate(' + ix + "," + iy + ') scale(1.0833)" fill="none" stroke="' + iconColor + '" stroke-opacity="' + iconOpacity + '" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" style="color:' + iconColor + '">' +
         iconPath +
         "</g>" +
         "</g>";

@@ -373,7 +373,7 @@ export function createQrPairModal(options) {
         qrSlot.innerHTML = renderQrSvg(verificationUrlComplete, {
           sizePx: 232,
           quietZone: 4,
-          fg: "#0B0D12",
+          fg: "#0D1021",
           bg: "#FFFFFF",
           label: "Scan to pair with " + resolvedHostName + " using PIN " + String(data.pin),
         });

@@ -134,8 +134,47 @@ export const ICON_PATHS = {
     '<circle cx="15" cy="16" r="2" fill="currentColor"></circle>',
   "dual-monitor":
     '<rect x="2" y="4" width="14" height="10" rx="2"></rect>' +
-    '<rect x="8" y="10" width="14" height="10" rx="2" fill="#171a21"></rect>',
+    '<rect x="8" y="10" width="14" height="10" rx="2" fill="#131830"></rect>',
 };
+
+let emblemGradCounter = 0;
+
+/**
+ * Official wordmark-free inline Cynthia Crescent-Play SVG emblem.
+ * Scopes `linearGradient` IDs so multiple mounted emblems never collide in one DOM.
+ */
+export function renderCynthiaEmblem(sizePx, extraClass, idSuffix) {
+  const size = typeof sizePx === "number" && sizePx > 0 ? sizePx : 20;
+  emblemGradCounter += 1;
+  const gradId =
+    "cynthia-crescent-grad-" +
+    (idSuffix ? String(idSuffix).replace(/[^a-zA-Z0-9_-]/g, "") : String(emblemGradCounter));
+  const cls = extraClass ? "cynthia-emblem " + String(extraClass) : "cynthia-emblem";
+  return (
+    '<svg class="' +
+    cls +
+    '" viewBox="0 0 32 32" width="' +
+    String(size) +
+    '" height="' +
+    String(size) +
+    '" fill="none" aria-hidden="true">' +
+    "<defs>" +
+    '<linearGradient id="' +
+    gradId +
+    '" x1="4" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse">' +
+    '<stop offset="0%" stop-color="#EEF1FA" />' +
+    '<stop offset="45%" stop-color="#A9B8FF" />' +
+    '<stop offset="100%" stop-color="#7C6AE6" />' +
+    "</linearGradient>" +
+    "</defs>" +
+    '<path d="M25.5 9.2A12.2 12.2 0 1 1 9.4 5.6" stroke="#7C6AE6" stroke-width="1.5" stroke-linecap="round" opacity="0.65" />' +
+    '<path d="M20.8 25.4A10.2 10.2 0 1 1 20.8 6.6A8.1 8.1 0 1 0 20.8 25.4Z" fill="url(#' +
+    gradId +
+    ')" />' +
+    '<path d="M15.2 11.7C15.2 11.0 16.0 10.6 16.6 11.0L23.4 15.3C24.0 15.6 24.0 16.4 23.4 16.7L16.6 21.0C16.0 21.4 15.2 21.0 15.2 20.3V11.7Z" fill="#EEF1FA" />' +
+    "</svg>"
+  );
+}
 
 export function renderIcon(name, sizePx, extraClass) {
   const size = typeof sizePx === "number" && sizePx > 0 ? sizePx : 22;
@@ -162,6 +201,10 @@ export function hydrateDataIcons(root) {
     const el = nodes[i];
     const name = el.getAttribute("data-icon");
     const sz = Number(el.getAttribute("data-icon-size")) || 20;
-    el.innerHTML = renderIcon(name, sz);
+    if (name === "cynthia-emblem") {
+      el.innerHTML = renderCynthiaEmblem(sz, "", "icon-" + String(i));
+    } else {
+      el.innerHTML = renderIcon(name, sz);
+    }
   }
 }
