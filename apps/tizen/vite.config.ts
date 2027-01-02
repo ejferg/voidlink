@@ -58,7 +58,7 @@ function tizenCompatPlugin(): Plugin {
     closeBundle() {
       const distPath = resolve(rootDir, outDir);
       const tizenDir = resolve(rootDir, "tizen");
-      for (const fileName of ["config.xml", "icon.png"]) {
+      for (const fileName of ["config.xml", "icon.png", "splash-1920x1080.png"]) {
         const src = resolve(tizenDir, fileName);
         if (existsSync(src)) {
           copyFileSync(src, resolve(distPath, fileName));
