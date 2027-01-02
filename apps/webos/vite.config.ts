@@ -55,7 +55,7 @@ function webosCompatPlugin(): Plugin {
     closeBundle() {
       const distPath = resolve(rootDir, outDir);
       const webosDir = resolve(rootDir, "webos");
-      for (const fileName of ["appinfo.json", "icon.png", "largeIcon.png"]) {
+      for (const fileName of ["appinfo.json", "icon.png", "largeIcon.png", "splashBackground.png"]) {
         const src = resolve(webosDir, fileName);
         if (existsSync(src)) {
           copyFileSync(src, resolve(distPath, fileName));
