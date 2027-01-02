@@ -1,6 +1,6 @@
 {
-  "name": "VoidLink Web",
-  "short_name": "VoidLink",
+  "name": "Cynthia Web",
+  "short_name": "Cynthia",
   "description": "Low-latency WebRTC PC game streaming client for Vibepollo",
   "start_url": "./",
   "display": "standalone",
@@ -8,12 +8,12 @@
   "theme_color": "#0b0d12",
   "icons": [
     {
-      "src": "assets/voidlink-icon.png",
+      "src": "assets/cynthia-icon.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "assets/voidlink-icon.svg",
+      "src": "assets/cynthia-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }

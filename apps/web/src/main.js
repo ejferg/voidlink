@@ -1,17 +1,17 @@
-// VoidLink Web standalone browser / PWA entry point (also served via Bridge /play)
+// Cynthia Web standalone browser / PWA entry point (also served via Bridge /play)
 import { createWebPlatformAdapter } from "./web-adapter.js";
 
 const webAdapter = createWebPlatformAdapter();
 // Apply environment classes synchronously before first paint.
 webAdapter.applyEnvironmentClasses();
 
-import "@voidlink/client-ui/styles.css";
+import "@cynthia/client-ui/styles.css";
 
-import { BACKENDS, mountVoidLinkApp } from "@voidlink/client-ui";
-import { BRIDGE_PING_PATH } from "@voidlink/core";
+import { BACKENDS, mountCynthiaApp } from "@cynthia/client-ui";
+import { BRIDGE_PING_PATH } from "@cynthia/core";
 
 /**
- * When served directly from `@voidlink/bridge` at `/play/`, automatically seed
+ * When served directly from `@cynthia/bridge` at `/play/`, automatically seed
  * the same-origin Bridge host if the user has no saved hosts yet (non-destructive).
  */
 async function maybeSeedSameOriginBridge(hostStore) {
@@ -48,7 +48,7 @@ async function maybeSeedSameOriginBridge(hostStore) {
 }
 
 function boot() {
-  const app = mountVoidLinkApp(webAdapter);
+  const app = mountCynthiaApp(webAdapter);
   if (app && app.hostStore) {
     maybeSeedSameOriginBridge(app.hostStore).catch(function () {});
   }
