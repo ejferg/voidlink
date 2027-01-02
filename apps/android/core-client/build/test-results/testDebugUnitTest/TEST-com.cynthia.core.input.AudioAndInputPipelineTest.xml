@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.cynthia.core.input.AudioAndInputPipelineTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2027-01-02T05:50:43" hostname="Earls-MacBook-Pro.local" time="0.024">
+  <properties/>
+  <testcase name="mapsStereoAndMultichannelEarCAudioLayoutsAndTunesOpusSdp" classname="com.cynthia.core.input.AudioAndInputPipelineTest" time="0.003"/>
+  <testcase name="encodesLimelightP1ToP4StateAnd7ByteBinaryMouseMoveAndRumbleReport" classname="com.cynthia.core.input.AudioAndInputPipelineTest" time="0.014"/>
+  <testcase name="sendsWindowsShortcutComboAndTogglesStickMouseCleanly" classname="com.cynthia.core.input.AudioAndInputPipelineTest" time="0.005"/>
+  <testcase name="deadzonesStickMouseVelocityRazerPresetAndNintendoSwapWorkAccurately" classname="com.cynthia.core.input.AudioAndInputPipelineTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

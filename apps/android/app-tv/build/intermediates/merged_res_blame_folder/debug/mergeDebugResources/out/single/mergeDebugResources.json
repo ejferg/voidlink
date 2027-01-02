@@ -1,0 +1,14 @@
+[
+    {
+        "merged": "com.cynthia.tv.app-tv-debug-45:/drawable_ic_launcher_cynthia.xml.flat",
+        "source": "com.cynthia.tv.app-tv-main-47:/drawable/ic_launcher_cynthia.xml"
+    },
+    {
+        "merged": "com.cynthia.tv.app-tv-debug-45:/xml_network_security_config.xml.flat",
+        "source": "com.cynthia.tv.app-tv-main-47:/xml/network_security_config.xml"
+    },
+    {
+        "merged": "com.cynthia.tv.app-tv-debug-45:/drawable_tv_banner.xml.flat",
+        "source": "com.cynthia.tv.app-tv-main-47:/drawable/tv_banner.xml"
+    }
+]

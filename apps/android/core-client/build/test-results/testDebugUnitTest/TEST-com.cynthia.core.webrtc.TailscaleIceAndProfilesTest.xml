@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.cynthia.core.webrtc.TailscaleIceAndProfilesTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2027-01-02T05:50:43" hostname="Earls-MacBook-Pro.local" time="0.01">
+  <properties/>
+  <testcase name="classifiesTailscaleDirectUdpLanDirectAndRelayedCandidatePairs" classname="com.cynthia.core.webrtc.TailscaleIceAndProfilesTest" time="0.002"/>
+  <testcase name="enforcesNetworkIgnoreMaskZeroAndDirectUdpRtcConfiguration" classname="com.cynthia.core.webrtc.TailscaleIceAndProfilesTest" time="0.002"/>
+  <testcase name="resolvesLocalGigEAndRemoteTailscaleWanProfilesWithBoundsAndPersistence" classname="com.cynthia.core.webrtc.TailscaleIceAndProfilesTest" time="0.005"/>
+  <testcase name="instantIdrControllerSendsLatencyResyncAndEnforcesCooldown" classname="com.cynthia.core.webrtc.TailscaleIceAndProfilesTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
