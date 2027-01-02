@@ -22,7 +22,7 @@ dist/
 *.ipk
 *.ipk.sha256
 *.exe
-VoidLink-Bridge-Windows-*.zip
+Cynthia-Bridge-Windows-*.zip
 apps/tizen/*.wgt
 apps/webos/*.ipk
 apps/bridge/assets/*.wgt
