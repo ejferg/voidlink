@@ -1,5 +1,5 @@
 /**
- * LG webOS 6–26 PlatformAdapter implementation for `@voidlink/client-ui`.
+ * LG webOS 6–26 PlatformAdapter implementation for `@cynthia/client-ui`.
  *
  * Strictly Chrome 79+ compatible (webOS 6 M79 through webOS 23–26 M94–M120+):
  *  - Hardware Back key (`keyCode === 461`) alongside `appinfo.json` `disableBackHistoryAPI: true`
@@ -10,17 +10,17 @@
  *  - Device model detection (`PalmSystem.deviceInfo` / `webOS.deviceInfo`, e.g. LG 32SR85U-W)
  */
 
-import { extractSubnetFromString } from "@voidlink/core";
-import { createDefaultPlatformAdapter } from "@voidlink/client-ui";
+import { extractSubnetFromString } from "@cynthia/core";
+import { createDefaultPlatformAdapter } from "@cynthia/client-ui";
 import { detectWebOsMode, isNativeWebOsRuntime } from "./webos-env.js";
 
 export const WEBOS_BACK_KEYCODE = 461;
 
 export const WEBOS_STORAGE_KEYS = Object.freeze({
-  hosts: "voidlink_webos_hosts_v1",
-  prefs: "voidlink_webos_settings_v1",
-  gamepadProfiles: "voidlink.webos.gamepad-profiles.v1",
-  coverCacheDb: "voidlink-webos-cover-cache",
+  hosts: "cynthia_webos_hosts_v1",
+  prefs: "cynthia_webos_settings_v1",
+  gamepadProfiles: "cynthia_webos_gamepad_profiles_v1",
+  coverCacheDb: "cynthia_webos_cover_cache",
 });
 
 function extractSubnetFromConnectionStatus(payload) {
@@ -209,9 +209,9 @@ export function createWebOsPlatformAdapter() {
 
   return createDefaultPlatformAdapter({
     id: "webos",
-    appName: "VoidLink-webOS",
-    logPrefix: "[VoidLink-webOS]",
-    designSystemLabel: "One UI TV × VoidLink webOS",
+    appName: "Cynthia",
+    logPrefix: "[Cynthia-webOS]",
+    designSystemLabel: "One UI TV × Cynthia webOS",
     fpsHintText:
       "Stream refresh cadence (60 FPS recommended on LG webOS TVs & Smart Monitors for lowest WebRTC latency)",
     storageKeys: WEBOS_STORAGE_KEYS,
@@ -289,7 +289,7 @@ export function createWebOsPlatformAdapter() {
       if (model) {
         return "LG webOS (" + model + ")";
       }
-      return isWebOs() ? "LG webOS TV" : "VoidLink Web Client";
+      return isWebOs() ? "LG webOS TV" : "Cynthia Web Client";
     },
     getDefaultCodec: function () {
       return isWebOs() ? "h264" : "hevc";
