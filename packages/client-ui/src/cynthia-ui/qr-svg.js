@@ -516,7 +516,7 @@ export function encodeQrMatrix(text) {
 export function renderQrSvg(text, options) {
   const opts = options || {};
   const quiet = typeof opts.quietZone === "number" ? opts.quietZone : 4;
-  const fg = opts.fg || "#0B0D12";
+  const fg = opts.fg || "#0D1021";
   const bg = opts.bg || "#FFFFFF";
   const sizePx = typeof opts.sizePx === "number" ? opts.sizePx : 232;
   const label = opts.label || "Pairing QR code";

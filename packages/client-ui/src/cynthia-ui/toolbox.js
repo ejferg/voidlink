@@ -28,11 +28,11 @@ function updateSliderFill(sliderEl) {
   const val = Number(sliderEl.value) || min;
   const pct = max > min ? Math.round(((val - min) / (max - min)) * 100) : 0;
   sliderEl.style.background =
-    "linear-gradient(90deg, #387aff 0%, #387aff " +
+    "linear-gradient(90deg, #A9B8FF 0%, #A9B8FF " +
     String(pct) +
-    "%, #282e3c " +
+    "%, #1A2140 " +
     String(pct) +
-    "%, #282e3c 100%)";
+    "%, #1A2140 100%)";
 }
 
 export function createCynthiaToolbox(options) {

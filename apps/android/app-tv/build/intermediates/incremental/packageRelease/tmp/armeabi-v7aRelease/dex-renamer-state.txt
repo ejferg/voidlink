@@ -1,4 +1,0 @@
-#Fri Jan 01 18:42:43 EST 2027
-base.0=/Users/ejferg/Development/Ejferg/voidlink/apps/android/app-tv/build/intermediates/dex/release/minifyReleaseWithR8/classes.dex
-renamed.0=classes.dex
-path.0=classes.dex

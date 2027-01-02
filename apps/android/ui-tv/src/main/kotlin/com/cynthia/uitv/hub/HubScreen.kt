@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +50,7 @@ import com.cynthia.uitv.state.HubAppUiItem
 import com.cynthia.uitv.state.HubHostUiItem
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
+import com.cynthia.uitv.theme.CynthiaEmblemIcon
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaMonochromeIcon
 import com.cynthia.uitv.theme.CynthiaPalette
@@ -86,7 +88,7 @@ fun CynthiaHubScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            CynthiaMonochromeIcon(CynthiaIcon.MONITOR, size = 20.dp, tint = CynthiaPalette.Accent)
+                            CynthiaEmblemIcon(size = 24.dp)
                             Text(
                                 text = "Cynthia TV",
                                 style = MaterialTheme.typography.titleMedium,
@@ -99,7 +101,7 @@ fun CynthiaHubScreen(
                     // Live Transport / VPN Badge
                     StatusPill(
                         label = state.vpnState.badgeLabel,
-                        accentColor = if (state.vpnState.vpnActive) CynthiaPalette.Accent else CynthiaPalette.Green,
+                        accentColor = if (state.vpnState.vpnActive) CynthiaPalette.Periwinkle else CynthiaPalette.Green,
                     )
                 }
 
@@ -251,7 +253,7 @@ private fun HostBadgeCard(
             border = Border(
                 BorderStroke(
                     width = if (selected) 1.5.dp else 1.dp,
-                    color = if (selected) CynthiaPalette.Accent else Color.White.copy(alpha = 0.08f),
+                    color = if (selected) CynthiaPalette.Accent else CynthiaPalette.BorderSubtle,
                 )
             ),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
@@ -293,7 +295,7 @@ private fun AppPosterCard(
             focusedContainerColor = CynthiaPalette.SurfaceHover,
         ),
         border = CardDefaults.border(
-            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))),
+            border = Border(BorderStroke(1.dp, CynthiaPalette.BorderSubtle)),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
         scale = CardDefaults.scale(focusedScale = 1.03f),
@@ -314,10 +316,18 @@ private fun AppPosterCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(CynthiaPalette.SurfaceHover),
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF312A6E),
+                                    Color(0xFF192044),
+                                    CynthiaPalette.BgCanvas,
+                                )
+                            )
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CynthiaMonochromeIcon(CynthiaIcon.GAMEPAD, size = 34.dp, tint = CynthiaPalette.TextSecondary)
+                    CynthiaMonochromeIcon(CynthiaIcon.GAMEPAD, size = 34.dp, tint = CynthiaPalette.Periwinkle)
                 }
             }
 
@@ -470,20 +480,22 @@ internal fun OneUiPillActionButton(
     onClick: () -> Unit,
 ) {
     val bg = when {
-        danger -> CynthiaPalette.Danger
+        danger -> CynthiaPalette.DangerBg
         primary -> CynthiaPalette.Accent
         else -> CynthiaPalette.Surface
     }
+    val fg = if (danger) CynthiaPalette.Danger else CynthiaPalette.TextPrimary
     Button(
         onClick = onClick,
         shape = ButtonDefaults.shape(RoundedCornerShape(999.dp)),
         colors = ButtonDefaults.colors(
             containerColor = bg,
-            focusedContainerColor = if (danger) CynthiaPalette.Danger else CynthiaPalette.Accent,
-            contentColor = CynthiaPalette.TextPrimary,
-            focusedContentColor = Color.White,
+            focusedContainerColor = if (danger) CynthiaPalette.DangerActive else CynthiaPalette.AccentHover,
+            contentColor = fg,
+            focusedContentColor = CynthiaPalette.TextPrimary,
         ),
         border = ButtonDefaults.border(
+            border = if (danger) Border(BorderStroke(1.dp, CynthiaPalette.DangerBorder)) else Border.None,
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
         scale = ButtonDefaults.scale(focusedScale = 1.03f),
@@ -492,7 +504,7 @@ internal fun OneUiPillActionButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CynthiaMonochromeIcon(icon, size = 18.dp, tint = Color.White)
+            CynthiaMonochromeIcon(icon, size = 18.dp, tint = CynthiaPalette.TextPrimary)
             Text(text = label, fontWeight = FontWeight.SemiBold)
         }
     }

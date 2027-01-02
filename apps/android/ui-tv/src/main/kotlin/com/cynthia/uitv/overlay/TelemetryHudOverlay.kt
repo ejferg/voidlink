@@ -33,8 +33,8 @@ fun TelemetryHudOverlay(
 ) {
     val iceTint = when {
         snapshot.activeIcePair.isRelay -> CynthiaPalette.Danger
-        snapshot.activeIcePair.isTailscaleDirect -> CynthiaPalette.Accent
-        else -> CynthiaPalette.Green
+        snapshot.activeIcePair.isTailscaleDirect -> CynthiaPalette.Periwinkle
+        else -> CynthiaPalette.OnlineText
     }
 
     Box(
@@ -46,7 +46,7 @@ fun TelemetryHudOverlay(
         Column(
             modifier = Modifier
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xE60B0D12))
+                .background(CynthiaPalette.SurfaceOverlay)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -55,7 +55,7 @@ fun TelemetryHudOverlay(
                 HudMetric(
                     label = "RANGE",
                     value = snapshot.hdrLabel,
-                    valueColor = if (snapshot.hdr10Active) CynthiaPalette.Green else CynthiaPalette.TextPrimary,
+                    valueColor = if (snapshot.hdr10Active) CynthiaPalette.OnlineText else CynthiaPalette.Periwinkle,
                 )
                 HudMetric("FPS", snapshot.fpsLabel)
                 HudMetric("BITRATE", snapshot.bitrateLabel)
@@ -74,7 +74,7 @@ fun TelemetryHudOverlay(
 private fun HudMetric(
     label: String,
     value: String,
-    valueColor: Color = CynthiaPalette.TextPrimary,
+    valueColor: Color = CynthiaPalette.Periwinkle,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(5.dp),

@@ -95,5 +95,5 @@ export {
   updatePickerTriggerLabel,
 } from "./cynthia-ui/index.js";
 
-export { hydrateDataIcons, renderIcon } from "./ui/icons.js";
+export { hydrateDataIcons, renderCynthiaEmblem, renderIcon } from "./ui/icons.js";
 export { createSettingsNavigator } from "./ui/settings-nav.js";

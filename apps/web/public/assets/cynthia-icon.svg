@@ -1,16 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="512" height="512" role="img" aria-label="Cynthia">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512" fill="none" role="img" aria-label="Cynthia">
   <defs>
-    <linearGradient id="vl-blue" x1="80%" y1="12%" x2="18%" y2="74%">
-      <stop offset="0%" stop-color="#354be9"/>
-      <stop offset="48%" stop-color="#2542e0"/>
-      <stop offset="100%" stop-color="#106cee"/>
-    </linearGradient>
-    <linearGradient id="vl-teal" x1="82%" y1="26%" x2="18%" y2="88%">
-      <stop offset="0%" stop-color="#00ce9b"/>
-      <stop offset="52%" stop-color="#00c1a1"/>
-      <stop offset="100%" stop-color="#00b4a8"/>
+    <linearGradient id="cynthia-crescent-grad" x1="4" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF1FA" />
+      <stop offset="45%" stop-color="#A9B8FF" />
+      <stop offset="100%" stop-color="#7C6AE6" />
     </linearGradient>
   </defs>
-  <path d="M 540.00 120.00 L 925.00 120.00 L 665.06 379.94 A 34.00 34.00 0 0 1 624.67 385.70 A 176.00 176.00 0 0 0 385.70 624.67 A 34.00 34.00 0 0 1 379.94 665.06 L 256.05 788.95 A 38.00 38.00 0 0 1 198.27 784.17 A 420.00 420.00 0 0 1 540.00 120.00 Z" fill="url(#vl-blue)"/>
-  <path d="M 540.00 120.00 L 925.00 120.00 L 665.06 379.94 A 34.00 34.00 0 0 1 624.67 385.70 A 176.00 176.00 0 0 0 385.70 624.67 A 34.00 34.00 0 0 1 379.94 665.06 L 256.05 788.95 A 38.00 38.00 0 0 1 198.27 784.17 A 420.00 420.00 0 0 1 540.00 120.00 Z" fill="url(#vl-teal)" transform="rotate(180 540 540)"/>
+  <path d="M25.5 9.2A12.2 12.2 0 1 1 9.4 5.6" stroke="#7C6AE6" stroke-width="1.5" stroke-linecap="round" opacity="0.65" />
+  <path d="M20.8 25.4A10.2 10.2 0 1 1 20.8 6.6A8.1 8.1 0 1 0 20.8 25.4Z" fill="url(#cynthia-crescent-grad)" />
+  <path d="M15.2 11.7C15.2 11.0 16.0 10.6 16.6 11.0L23.4 15.3C24.0 15.6 24.0 16.4 23.4 16.7L16.6 21.0C16.0 21.4 15.2 21.0 15.2 20.3V11.7Z" fill="#EEF1FA" />
 </svg>
