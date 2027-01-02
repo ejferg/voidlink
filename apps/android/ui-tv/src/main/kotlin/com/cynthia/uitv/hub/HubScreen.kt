@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -96,6 +97,19 @@ fun CynthiaHubScreen(
     val hostPillRequester = remember { FocusRequester() }
     val addHostRequester = remember { FocusRequester() }
     val refreshRequester = remember { FocusRequester() }
+    val settingsRequester = remember { FocusRequester() }
+    val firstAppTileFocusRequester = remember { FocusRequester() }
+    var initialAppsAutoFocused by remember { mutableStateOf(false) }
+
+    // Auto-focus first Application tile once apps finish loading on initial Home mount when no modal is open.
+    LaunchedEffect(state.apps.isNotEmpty(), hasActiveModal) {
+        if (state.apps.isNotEmpty() && !hasActiveModal && !initialAppsAutoFocused) {
+            withFrameNanos { }
+            if (runCatching { firstAppTileFocusRequester.requestFocus() }.isSuccess) {
+                initialAppsAutoFocused = true
+            }
+        }
+    }
 
     // Restore focus cleanly to the opener control when any modal dismisses.
     LaunchedEffect(hasActiveModal) {
@@ -104,7 +118,7 @@ fun CynthiaHubScreen(
                 ModalOpener.HOST_PILL -> if (state.selectedHost != null) hostPillRequester else addHostRequester
                 ModalOpener.ADD_HOST_BTN -> addHostRequester
                 ModalOpener.REFRESH_BTN -> refreshRequester
-                ModalOpener.NONE -> if (state.selectedHost != null) hostPillRequester else addHostRequester
+                ModalOpener.NONE -> if (state.apps.isNotEmpty()) firstAppTileFocusRequester else hostPillRequester
             }
             runCatching { target.requestFocus() }
             lastOpener = ModalOpener.NONE
@@ -158,16 +172,37 @@ fun CynthiaHubScreen(
                 }
             },
     ) {
-        // Background Home content — completely excluded from 2D D-pad focus search while any modal is open!
+        // Background Home content — excluded from 2D D-pad focus search strictly while a modal is open.
+        val headerDownModifier = Modifier
+            .focusProperties {
+                down = if (state.apps.isNotEmpty()) firstAppTileFocusRequester else FocusRequester.Default
+            }
+            .onPreviewKeyEvent { ev ->
+                if (!hasActiveModal &&
+                    ev.type == KeyEventType.KeyDown &&
+                    ev.key == Key.DirectionDown &&
+                    state.apps.isNotEmpty()
+                ) {
+                    runCatching { firstAppTileFocusRequester.requestFocus() }
+                    true
+                } else {
+                    false
+                }
+            }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .focusProperties {
-                    canFocus = !hasActiveModal
+                .then(
                     if (hasActiveModal) {
-                        enter = { FocusRequester.Cancel }
+                        Modifier.focusProperties {
+                            canFocus = false
+                            enter = { FocusRequester.Cancel }
+                        }
+                    } else {
+                        Modifier
                     }
-                }
+                )
                 .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 20.dp),
         ) {
             // Streamlined Single-Row Top Header Bar (Option B):
@@ -187,6 +222,7 @@ fun CynthiaHubScreen(
                         hasMultipleHosts = state.hosts.size > 1,
                         modifier = Modifier
                             .focusRequester(hostPillRequester)
+                            .then(headerDownModifier)
                             .onFocusChanged {
                                 if (it.isFocused) {
                                     homeFocusZone = HomeFocusZone.HOST_PILL
@@ -232,6 +268,7 @@ fun CynthiaHubScreen(
                         icon = CynthiaIcon.REFRESH,
                         modifier = Modifier
                             .focusRequester(refreshRequester)
+                            .then(headerDownModifier)
                             .onFocusChanged {
                                 if (it.isFocused) {
                                     homeFocusZone = HomeFocusZone.HEADER_ACTION
@@ -246,6 +283,7 @@ fun CynthiaHubScreen(
                         primary = true,
                         modifier = Modifier
                             .focusRequester(addHostRequester)
+                            .then(headerDownModifier)
                             .onFocusChanged {
                                 if (it.isFocused) {
                                     homeFocusZone = HomeFocusZone.HEADER_ACTION
@@ -260,18 +298,21 @@ fun CynthiaHubScreen(
                     OneUiPillActionButton(
                         label = "Settings",
                         icon = CynthiaIcon.SETTINGS,
-                        modifier = Modifier.onFocusChanged {
-                            if (it.isFocused) {
-                                homeFocusZone = HomeFocusZone.HEADER_ACTION
-                                focusedApp = null
-                            }
-                        },
+                        modifier = Modifier
+                            .focusRequester(settingsRequester)
+                            .then(headerDownModifier)
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    homeFocusZone = HomeFocusZone.HEADER_ACTION
+                                    focusedApp = null
+                                }
+                            },
                         onClick = callbacks.onOpenSettings,
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(32.dp))
 
             // Remote Host Watchdog Banner (shown only when Bridge is up / host unreachable)
             val watchdog = state.selectedHost?.watchdogStatus
@@ -281,36 +322,25 @@ fun CynthiaHubScreen(
                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                     WatchdogStatusBanner(status = watchdog, onRetry = callbacks.onRefreshHosts)
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
-            // Applications Section Header
+            // Applications Section Heading (strictly "Applications" with no hostname prefix or status summary)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = state.selectedHost?.profile?.name?.let { "$it • Applications" } ?: "Applications",
+                    text = "Applications",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = CynthiaPalette.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
-                if (state.statusMessage.isNotBlank()) {
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Text(
-                        text = state.statusMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = CynthiaPalette.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
 
             if (state.apps.isEmpty()) {
@@ -365,6 +395,7 @@ fun CynthiaHubScreen(
                 }
             } else {
                 // 5-Column Gaming Hub Poster Grid with generous top/edge contentPadding so 1.03x focus scale never clips
+                val topRowUpTarget = if (state.selectedHost != null) hostPillRequester else refreshRequester
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(5),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -372,10 +403,44 @@ fun CynthiaHubScreen(
                     contentPadding = PaddingValues(top = 14.dp, bottom = 64.dp, start = 16.dp, end = 16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(state.apps, key = { it.app.id }) { appItem ->
+                    itemsIndexed(state.apps, key = { _, item -> item.app.id }) { index, appItem ->
+                        val upTargetForCol = when {
+                            index >= 5 -> null
+                            index == 4 -> settingsRequester
+                            index == 3 -> addHostRequester
+                            index == 2 -> refreshRequester
+                            else -> topRowUpTarget
+                        }
                         AppPosterCard(
                             item = appItem,
                             coverLoader = coverLoader,
+                            modifier = Modifier
+                                .then(
+                                    if (index == 0) {
+                                        Modifier.focusRequester(firstAppTileFocusRequester)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .then(
+                                    if (upTargetForCol != null) {
+                                        Modifier
+                                            .focusProperties { up = upTargetForCol }
+                                            .onPreviewKeyEvent { ev ->
+                                                if (!hasActiveModal &&
+                                                    ev.type == KeyEventType.KeyDown &&
+                                                    ev.key == Key.DirectionUp
+                                                ) {
+                                                    runCatching { upTargetForCol.requestFocus() }
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
                             onFocused = {
                                 homeFocusZone = HomeFocusZone.APP_TILE
                                 focusedApp = appItem.app
@@ -644,6 +709,7 @@ private fun SessionConflictModal(
 private fun AppPosterCard(
     item: HubAppUiItem,
     coverLoader: CynthiaCoverImageLoader?,
+    modifier: Modifier = Modifier,
     onFocused: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -662,7 +728,7 @@ private fun AppPosterCard(
         ),
         glow = CardDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
         scale = CardDefaults.scale(focusedScale = 1.03f),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .aspectRatio(0.72f)
             .onFocusChanged { if (it.isFocused) onFocused() },

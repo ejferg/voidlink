@@ -100,14 +100,18 @@ class UiTvStateAndRadialGeometryTest {
         val inputApp = RemoteApp(id = "1", uuid = "u1", index = 0, title = "Remote Input", remoteSession = "input")
         assertEquals("INPUT", HubAppUiItem.resolveAppCapabilityTag(inputApp))
 
-        val monitorApp = RemoteApp(id = "2", uuid = "u2", index = 1, title = "Virtual Display", virtualDisplay = true)
+        val monitorApp = RemoteApp(id = "2", uuid = "u2", index = 1, title = "Remote Monitor", remoteSession = "monitor", virtualDisplay = true)
         assertEquals("MONITOR", HubAppUiItem.resolveAppCapabilityTag(monitorApp))
 
-        val runningGame = RemoteApp(id = "3", uuid = "u3", index = 2, title = "Steam Big Picture", running = true)
+        // Standard apps with virtualDisplay=true (e.g. Playnite, Steam Big Picture) must NOT display MONITOR badge
+        val playnite = RemoteApp(id = "5", uuid = "u5", index = 4, title = "Playnite", remoteSession = "", virtualDisplay = true)
+        assertNull(HubAppUiItem.resolveAppCapabilityTag(playnite))
+
+        val runningGame = RemoteApp(id = "3", uuid = "u3", index = 2, title = "Steam Big Picture", virtualDisplay = true, running = true)
         assertEquals("RESUME", HubAppUiItem.resolveAppCapabilityTag(runningGame))
 
-        val idleGame = RemoteApp(id = "4", uuid = "u4", index = 3, title = "Desktop", running = false)
-        assertNull(HubAppUiItem.resolveAppCapabilityTag(idleGame))
+        val idleDesktop = RemoteApp(id = "4", uuid = "u4", index = 3, title = "Desktop", running = false)
+        assertNull(HubAppUiItem.resolveAppCapabilityTag(idleDesktop))
     }
 
     @Test

@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -125,7 +126,6 @@ fun AddHostModal(
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(26.dp))
                 .focusGroup()
-                .focusProperties { exit = { FocusRequester.Cancel } }
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 30.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -169,12 +169,28 @@ fun AddHostModal(
                         .focusProperties {
                             up = FocusRequester.Cancel
                             down = hostIpRequester
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
+                                runCatching { hostIpRequester.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
                         },
                     onClick = callbacks.onCloseAddHost,
                 )
             }
 
             // Host Address + Host Name + Scan LAN row (Two-Stage Press-to-Edit: zero focus trap!)
+            val topRowUpToClose = Modifier.onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
+                    runCatching { closeRequester.requestFocus() }
+                    true
+                } else {
+                    false
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -191,7 +207,8 @@ fun AddHostModal(
                         .focusProperties {
                             up = closeRequester
                             right = hostNameRequester
-                        },
+                        }
+                        .then(topRowUpToClose),
                 )
                 TvEditableTextCard(
                     label = "Host Name (optional)",
@@ -205,7 +222,8 @@ fun AddHostModal(
                             up = closeRequester
                             left = hostIpRequester
                             right = scanLanRequester
-                        },
+                        }
+                        .then(topRowUpToClose),
                 )
                 OneUiPillActionButton(
                     label = if (modal.isScanningLan) "Scanning…" else "Scan LAN",
@@ -216,7 +234,8 @@ fun AddHostModal(
                         .focusProperties {
                             up = closeRequester
                             left = hostNameRequester
-                        },
+                        }
+                        .then(topRowUpToClose),
                     onClick = {
                         if (!modal.isScanningLan && !modal.isBusy) {
                             callbacks.onScanLanForHost()
