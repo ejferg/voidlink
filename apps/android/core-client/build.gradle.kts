@@ -28,7 +28,7 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     api(libs.okhttp)
-    api(libs.stream.webrtc.android)
+    api(libs.webrtc.android)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
