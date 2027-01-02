@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.cynthia.core.api.VibepolloApiClientTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2027-01-02T05:50:42" hostname="Earls-MacBook-Pro.local" time="1.048">
-  <properties/>
-  <testcase name="capabilitiesAppsCoverUrlAndCsrfAutoRefreshRetry" classname="com.cynthia.core.api.VibepolloApiClientTest" time="0.765"/>
-  <testcase name="createSessionClassifiesRtspConflictAndRestartPollsUntilOnline" classname="com.cynthia.core.api.VibepolloApiClientTest" time="0.1"/>
-  <testcase name="createSessionRetriesVddLockWithCloseNudgeAndCompletesSignaling" classname="com.cynthia.core.api.VibepolloApiClientTest" time="0.183"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>
