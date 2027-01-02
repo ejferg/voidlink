@@ -149,8 +149,10 @@ class MainActivity : ComponentActivity() {
             onSelectSettingsCategory = { cat -> uiState.update { it.copy(settingsCategory = cat) } },
             onSelectHost = { id -> selectHostById(id) },
             onDeleteHost = { id -> deleteHostById(id) },
-            onOpenHostMenu = { id -> uiState.update { it.copy(hostMenuHostId = id) } },
+            onOpenHostMenu = { id -> uiState.update { it.copy(hostMenuHostId = id, switchHostModalOpen = false) } },
             onCloseHostMenu = { uiState.update { it.copy(hostMenuHostId = null) } },
+            onOpenSwitchHost = { uiState.update { it.copy(switchHostModalOpen = true, hostMenuHostId = null) } },
+            onCloseSwitchHost = { uiState.update { it.copy(switchHostModalOpen = false) } },
             onOpenEditHost = { id -> openEditHostModal(id) },
             onCloseEditHost = { closeEditHostModal() },
             onUpdateEditHostName = { name ->
@@ -198,6 +200,7 @@ class MainActivity : ComponentActivity() {
                 submitDirectToken(addr, name, token)
             },
             onLaunchApp = { app -> launchApp(app, forceCloseFirst = false) },
+            onQuitRunningHostAppFromHub = { quitRunningHostAppFromHub() },
             onForceLaunchConflict = {
                 val conflict = uiState.value.sessionConflict
                 uiState.update { it.copy(sessionConflict = null) }
@@ -281,6 +284,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         state.editHostModal.visible -> closeEditHostModal()
                         state.hostMenuHostId != null -> uiState.update { it.copy(hostMenuHostId = null) }
+                        state.switchHostModalOpen -> uiState.update { it.copy(switchHostModalOpen = false) }
                         state.addHostModal.visible -> closeAddHostModal()
                         state.sessionConflict != null -> uiState.update { it.copy(sessionConflict = null) }
                         certPrompt != null -> tofuManager.rejectRotation(certPrompt.hostKey)
@@ -424,12 +428,33 @@ class MainActivity : ComponentActivity() {
             it.copy(
                 screen = TvScreen.HUB,
                 hostMenuHostId = null,
+                switchHostModalOpen = false,
                 editHostModal = EditHostModalState(visible = false),
                 apps = emptyList(),
                 statusMessage = "Removed host.",
             )
         }
         hydrateSavedHostsAndRefresh()
+    }
+
+    private fun quitRunningHostAppFromHub() {
+        val selectedHost = uiState.value.selectedHost ?: return
+        val client = activeApiClient ?: run {
+            rebuildClientForSelectedHost(selectedHost.profile.id)
+            activeApiClient
+        } ?: return
+        lifecycleScope.launch {
+            uiState.update { it.copy(statusMessage = "Closing running app on ${selectedHost.profile.name}…") }
+            val result = runCatching { client.closeHostAppAndWaitIdle() }
+            if (result.isSuccess) {
+                uiState.update { it.copy(statusMessage = "Closed active host app.") }
+            } else {
+                uiState.update {
+                    it.copy(statusMessage = result.exceptionOrNull()?.message ?: "Failed to close active host app.")
+                }
+            }
+            refreshSelectedHost()
+        }
     }
 
     private fun openEditHostModal(hostId: String) {

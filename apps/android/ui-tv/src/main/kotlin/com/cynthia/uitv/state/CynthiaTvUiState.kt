@@ -100,7 +100,24 @@ data class HubHostUiItem(
 data class HubAppUiItem(
     val app: RemoteApp,
     val coverUrl: String? = null,
-)
+) {
+    /**
+     * Uppercase capability or status tag matching `packages/client-ui/src/app.js` `.app-card-subtag`:
+     * e.g., `INPUT` / `MONITOR` for `remote-session` / `virtual-display` apps, or `RESUME` when running.
+     */
+    val footerCapabilityTag: String?
+        get() = resolveAppCapabilityTag(app)
+
+    companion object {
+        fun resolveAppCapabilityTag(app: RemoteApp): String? {
+            val rs = app.remoteSession.trim()
+            if (rs.isNotEmpty()) return rs.uppercase()
+            if (app.virtualDisplay) return "MONITOR"
+            if (app.running) return "RESUME"
+            return null
+        }
+    }
+}
 
 data class PcShortcutSpec(
     val id: String,
@@ -211,6 +228,7 @@ data class CynthiaTvUiState(
     val pendingCertRotation: CertRotationPrompt? = null,
     val addHostModal: AddHostModalState = AddHostModalState(),
     val hostMenuHostId: String? = null,
+    val switchHostModalOpen: Boolean = false,
     val editHostModal: EditHostModalState = EditHostModalState(),
     val sessionConflict: SessionConflictState? = null,
     val launchingStream: LaunchingStreamState? = null,
@@ -225,6 +243,17 @@ data class CynthiaTvUiState(
     val hostMenuTarget: HubHostUiItem?
         get() = hostMenuHostId?.let { id -> hosts.firstOrNull { it.profile.id == id } }
 
+    val hasRunningApp: Boolean
+        get() = apps.any { it.app.running }
+
+    val hasActiveHubModal: Boolean
+        get() = hostMenuTarget != null ||
+            switchHostModalOpen ||
+            editHostModal.visible ||
+            addHostModal.visible ||
+            sessionConflict != null ||
+            pendingCertRotation != null
+
     val resolvedControllerProfileLabel: String
         get() = connectedControllerLabel.trim().ifEmpty { "Standard / Xbox" }
 }
@@ -237,6 +266,8 @@ data class CynthiaTvCallbacks(
     val onDeleteHost: (String) -> Unit = {},
     val onOpenHostMenu: (String) -> Unit = {},
     val onCloseHostMenu: () -> Unit = {},
+    val onOpenSwitchHost: () -> Unit = {},
+    val onCloseSwitchHost: () -> Unit = {},
     val onOpenEditHost: (String) -> Unit = {},
     val onCloseEditHost: () -> Unit = {},
     val onUpdateEditHostName: (String) -> Unit = {},
@@ -248,6 +279,7 @@ data class CynthiaTvCallbacks(
     val onWakeHost: (String) -> Unit = {},
     val onSaveEditHost: () -> Unit = {},
     val onLaunchApp: (RemoteApp) -> Unit = {},
+    val onQuitRunningHostAppFromHub: () -> Unit = {},
     val onRefreshHosts: () -> Unit = {},
     val onAddHost: () -> Unit = {},
     val onCloseAddHost: () -> Unit = {},

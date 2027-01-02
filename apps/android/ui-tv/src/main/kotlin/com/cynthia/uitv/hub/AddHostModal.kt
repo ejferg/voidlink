@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,19 +20,30 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -52,10 +64,12 @@ import com.cynthia.uitv.theme.cynthiaAmbientCanvas
 
 /**
  * 10-foot Cynthia-themed Add Host, LAN Scan, and RFC 8628 QR / 4-Digit PIN Pairing Modal.
- * Uses [TvEditableTextCard] (Two-Stage Press-to-Edit) for all text inputs so D-pad / gamepad
- * navigation traverses freely across Host Address, Name, Scan LAN, and Save without caret traps.
+ * - Strict modal focus trap (`focusGroup()` + `exit = { FocusRequester.Cancel }` + backdrop pointer consumer).
+ * - Auto-focuses Host IP card on mount; explicit vertical links connect top row <-> `✕ Close`.
+ * - Inner padding sits INSIDE `verticalScroll` so the `✕ Close` pill's `1.03x` focus scale & `2.dp` border never clip.
+ * - Gamepad `X` shortcut triggers Scan LAN; `B`/`Back` closes the modal cleanly.
  */
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun AddHostModal(
     modal: AddHostModalState,
@@ -65,30 +79,66 @@ fun AddHostModal(
     var password by remember(modal.visible) { mutableStateOf("") }
     var manualToken by remember(modal.visible) { mutableStateOf("") }
 
+    val closeRequester = remember { FocusRequester() }
+    val hostIpRequester = remember { FocusRequester() }
+    val hostNameRequester = remember { FocusRequester() }
+    val scanLanRequester = remember { FocusRequester() }
+
+    LaunchedEffect(modal.visible) {
+        if (modal.visible) {
+            runCatching { hostIpRequester.requestFocus() }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(CynthiaPalette.BgCanvas.copy(alpha = 0.84f))
+            .consumeModalBackdropPointer()
+            .onKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (ev.key) {
+                    Key.Back, Key.Escape, Key.ButtonB -> {
+                        callbacks.onCloseAddHost()
+                        true
+                    }
+
+                    Key.ButtonX -> {
+                        if (!modal.isScanningLan && !modal.isBusy) {
+                            callbacks.onScanLanForHost()
+                        }
+                        true
+                    }
+
+                    else -> false
+                }
+            }
             .padding(28.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // Inner padding placed AFTER verticalScroll so focused `✕ Close` pill never clips on top/right edges.
         Column(
             modifier = Modifier
-                .width(780.dp)
+                .width(790.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(26.dp))
-                .padding(26.dp)
-                .verticalScroll(rememberScrollState()),
+                .focusGroup()
+                .focusProperties { exit = { FocusRequester.Cancel } }
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Header
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -104,12 +154,21 @@ fun AddHostModal(
                             text = "Press OK on any text field to edit, or move right directly to Scan LAN",
                             fontSize = 12.sp,
                             color = CynthiaPalette.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(14.dp))
                 OneUiPillActionButton(
                     label = "Close",
                     icon = CynthiaIcon.CLOSE,
+                    modifier = Modifier
+                        .focusRequester(closeRequester)
+                        .focusProperties {
+                            up = FocusRequester.Cancel
+                            down = hostIpRequester
+                        },
                     onClick = callbacks.onCloseAddHost,
                 )
             }
@@ -125,19 +184,38 @@ fun AddHostModal(
                     value = modal.hostAddress,
                     onValueChange = callbacks.onUpdateAddHostAddress,
                     placeholder = "10.0.0.40 or 100.x.y.z",
-                    modifier = Modifier.weight(1.35f),
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .focusRequester(hostIpRequester)
+                        .focusProperties {
+                            up = closeRequester
+                            right = hostNameRequester
+                        },
                 )
                 TvEditableTextCard(
                     label = "Host Name (optional)",
                     value = modal.displayName,
                     onValueChange = callbacks.onUpdateAddHostDisplayName,
                     placeholder = "ejferg-desktop",
-                    modifier = Modifier.weight(0.95f),
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .focusRequester(hostNameRequester)
+                        .focusProperties {
+                            up = closeRequester
+                            left = hostIpRequester
+                            right = scanLanRequester
+                        },
                 )
                 OneUiPillActionButton(
                     label = if (modal.isScanningLan) "Scanning…" else "Scan LAN",
                     icon = CynthiaIcon.WIFI,
                     primary = true,
+                    modifier = Modifier
+                        .focusRequester(scanLanRequester)
+                        .focusProperties {
+                            up = closeRequester
+                            left = hostNameRequester
+                        },
                     onClick = {
                         if (!modal.isScanningLan && !modal.isBusy) {
                             callbacks.onScanLanForHost()

@@ -18,6 +18,7 @@ object CynthiaPalette {
     val BgSurfaceDeep = Color(0xFF0E1226)
     val Surface = Color(0xFF131830)
     val SurfaceHover = Color(0xFF1A2140)
+    val LaunchingCardSurface = Color(0xFF171A21)
     val SurfaceOverlay = Color(0xF20D1021)
     val KeylineBorder = Color.White.copy(alpha = 0.10f)
     val BorderSubtle = Color(0x24A9B8FF)

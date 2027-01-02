@@ -46,6 +46,7 @@ enum class CynthiaIcon {
     DISCONNECT,
     QUIT,
     CHECK,
+    CHEVRON_DOWN,
 }
 
 /**
@@ -447,6 +448,15 @@ internal fun DrawScope.drawCynthiaGlyph(
                 lineTo(pt(4f, 12f).x, pt(4f, 12f).y)
             }
             drawPath(check, tint, style = stroke)
+        }
+
+        CynthiaIcon.CHEVRON_DOWN -> {
+            val chevron = Path().apply {
+                moveTo(pt(6f, 9f).x, pt(6f, 9f).y)
+                lineTo(pt(12f, 15f).x, pt(12f, 15f).y)
+                lineTo(pt(18f, 9f).x, pt(18f, 9f).y)
+            }
+            drawPath(chevron, tint, style = stroke)
         }
     }
 }

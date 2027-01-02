@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,10 +18,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +42,8 @@ import com.cynthia.core.model.StreamProfilePreset
 import com.cynthia.core.model.StreamProfileType
 import com.cynthia.core.model.VideoCodec
 import com.cynthia.core.model.VideoPacingMode
+import com.cynthia.uitv.hub.ContextualActionPillBar
+import com.cynthia.uitv.hub.ContextualHintResolver
 import com.cynthia.uitv.hub.OneUiPillActionButton
 import com.cynthia.uitv.state.BitrateStepCatalog
 import com.cynthia.uitv.state.CynthiaTvCallbacks
@@ -51,12 +60,28 @@ fun CynthiaSettingsScreen(
     state: CynthiaTvUiState,
     callbacks: CynthiaTvCallbacks,
 ) {
-    Column(
+    val hints = remember(state.screen) { ContextualHintResolver.resolve(state) }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .cynthiaAmbientCanvas()
-            .padding(horizontal = 48.dp, vertical = 32.dp),
+            .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown &&
+                    (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.ButtonB)
+                ) {
+                    callbacks.onCloseSettings()
+                    true
+                } else {
+                    false
+                }
+            },
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 48.dp, end = 48.dp, top = 32.dp, bottom = 68.dp),
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -155,6 +180,14 @@ fun CynthiaSettingsScreen(
                 }
             }
         }
+    }
+
+        ContextualActionPillBar(
+            hints = hints,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 36.dp, bottom = 20.dp),
+        )
     }
 }
 
