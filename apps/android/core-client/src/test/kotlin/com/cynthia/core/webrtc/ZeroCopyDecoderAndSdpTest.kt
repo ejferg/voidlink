@@ -7,7 +7,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.webrtc.EncodedImage
 import org.webrtc.VideoCodecInfo
+import org.webrtc.VideoCodecStatus
+import java.nio.ByteBuffer
 
 class ZeroCopyDecoderAndSdpTest {
 
@@ -127,5 +130,32 @@ class ZeroCopyDecoderAndSdpTest {
         provider.removeListener(listener)
         provider.detachSurface()
         assertEquals(1, destroyedCount)
+    }
+
+    @Test
+    fun zeroCopyDecoderHandlesNullDecodeInfoFromWebRtcM150WithoutThrowing() {
+        val descriptor = HardwareDecoderDescriptor(
+            codecName = "OMX.Nvidia.h265.decode",
+            mimeType = HardwareCodecCatalog.MIME_HEVC,
+            videoCodec = VideoCodec.HEVC,
+            supportsMain10Hdr10 = true,
+            supportsLowLatency = true,
+        )
+        val decoder = ZeroCopySurfaceVideoDecoder(
+            descriptor = descriptor,
+            hdr10Expected = true,
+            surfaceProvider = HardwareVideoSurfaceProvider(),
+        )
+        assertEquals(VideoCodecStatus.OK, decoder.initDecode(null, null))
+        val image = EncodedImage.builder()
+            .setBuffer(ByteBuffer.wrap(byteArrayOf(0, 0, 0, 1, 0x26, 0x01)), null)
+            .setEncodedWidth(1920)
+            .setEncodedHeight(1080)
+            .setFrameType(EncodedImage.FrameType.VideoFrameKey)
+            .createEncodedImage()
+        // WebRTC M150 native VideoDecoderWrapper passes nullptr for DecodeInfo; must never throw NPE.
+        assertEquals(VideoCodecStatus.OK, decoder.decode(image, null))
+        assertEquals(VideoCodecStatus.OK, decoder.decode(null, null))
+        assertEquals(VideoCodecStatus.OK, decoder.release())
     }
 }

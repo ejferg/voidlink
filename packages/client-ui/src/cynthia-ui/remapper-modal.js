@@ -57,11 +57,11 @@ function updateRangeFill(el) {
   const val = Number(el.value) || min;
   const pct = max > min ? Math.round(((val - min) / (max - min)) * 100) : 0;
   el.style.background =
-    "linear-gradient(90deg, #387aff 0%, #387aff " +
+    "linear-gradient(90deg, #A9B8FF 0%, #A9B8FF " +
     String(pct) +
-    "%, #282e3c " +
+    "%, #1A2140 " +
     String(pct) +
-    "%, #282e3c 100%)";
+    "%, #1A2140 100%)";
 }
 
 export function createRemapperModal(options) {

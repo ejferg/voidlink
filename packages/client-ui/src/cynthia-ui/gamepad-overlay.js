@@ -23,38 +23,38 @@ export function createGamepadVisualOverlay(rootEl, options) {
     rootEl.innerHTML =
       '<svg viewBox="0 0 320 175" width="280" height="153" aria-hidden="true">' +
       // Controller chassis
-      '<rect x="14" y="34" width="292" height="128" rx="44" fill="rgba(20,20,24,0.82)" stroke="#3a3a3c" stroke-width="2"/>' +
+      '<rect x="14" y="34" width="292" height="128" rx="44" fill="rgba(13,16,33,0.92)" stroke="rgba(169,184,255,0.28)" stroke-width="2"/>' +
       // LT / RT analog trigger bars
-      '<rect x="46" y="8" width="54" height="12" rx="5" fill="#2c2c2e" stroke="#48484a" stroke-width="1.5"/>' +
-      '<rect id="gvo-lt" x="46" y="8" width="0" height="12" rx="5" fill="#0a84ff"/>' +
-      '<rect x="220" y="8" width="54" height="12" rx="5" fill="#2c2c2e" stroke="#48484a" stroke-width="1.5"/>' +
-      '<rect id="gvo-rt" x="220" y="8" width="0" height="12" rx="5" fill="#0a84ff"/>' +
+      '<rect x="46" y="8" width="54" height="12" rx="5" fill="#1A2140" stroke="rgba(169,184,255,0.24)" stroke-width="1.5"/>' +
+      '<rect id="gvo-lt" x="46" y="8" width="0" height="12" rx="5" fill="#A9B8FF"/>' +
+      '<rect x="220" y="8" width="54" height="12" rx="5" fill="#1A2140" stroke="rgba(169,184,255,0.24)" stroke-width="1.5"/>' +
+      '<rect id="gvo-rt" x="220" y="8" width="0" height="12" rx="5" fill="#A9B8FF"/>' +
       // LB / RB bumpers
-      '<rect id="gvo-lb" x="44" y="25" width="58" height="12" rx="5" fill="#2c2c2e" stroke="#48484a" stroke-width="1.5"/>' +
-      '<rect id="gvo-rb" x="218" y="25" width="58" height="12" rx="5" fill="#2c2c2e" stroke="#48484a" stroke-width="1.5"/>' +
+      '<rect id="gvo-lb" x="44" y="25" width="58" height="12" rx="5" fill="#1A2140" stroke="rgba(169,184,255,0.24)" stroke-width="1.5"/>' +
+      '<rect id="gvo-rb" x="218" y="25" width="58" height="12" rx="5" fill="#1A2140" stroke="rgba(169,184,255,0.24)" stroke-width="1.5"/>' +
       // Left Stick well + dot
-      '<circle cx="76" cy="84" r="24" fill="#1c1c1e" stroke="#48484a" stroke-width="2"/>' +
-      '<circle id="gvo-ls" cx="76" cy="84" r="9" fill="#0a84ff"/>' +
+      '<circle cx="76" cy="84" r="24" fill="#131830" stroke="rgba(169,184,255,0.28)" stroke-width="2"/>' +
+      '<circle id="gvo-ls" cx="76" cy="84" r="9" fill="#A9B8FF"/>' +
       // D-pad
-      '<rect id="gvo-du" x="114" y="106" width="14" height="14" rx="3" fill="#2c2c2e"/>' +
-      '<rect id="gvo-dd" x="114" y="134" width="14" height="14" rx="3" fill="#2c2c2e"/>' +
-      '<rect id="gvo-dl" x="100" y="120" width="14" height="14" rx="3" fill="#2c2c2e"/>' +
-      '<rect id="gvo-dr" x="128" y="120" width="14" height="14" rx="3" fill="#2c2c2e"/>' +
+      '<rect id="gvo-du" x="114" y="106" width="14" height="14" rx="3" fill="#1A2140"/>' +
+      '<rect id="gvo-dd" x="114" y="134" width="14" height="14" rx="3" fill="#1A2140"/>' +
+      '<rect id="gvo-dl" x="100" y="120" width="14" height="14" rx="3" fill="#1A2140"/>' +
+      '<rect id="gvo-dr" x="128" y="120" width="14" height="14" rx="3" fill="#1A2140"/>' +
       // Back / Start pills
-      '<rect id="gvo-back" x="132" y="76" width="18" height="10" rx="5" fill="#2c2c2e"/>' +
-      '<rect id="gvo-start" x="170" y="76" width="18" height="10" rx="5" fill="#2c2c2e"/>' +
+      '<rect id="gvo-back" x="132" y="76" width="18" height="10" rx="5" fill="#1A2140"/>' +
+      '<rect id="gvo-start" x="170" y="76" width="18" height="10" rx="5" fill="#1A2140"/>' +
       // Right Stick well + dot
-      '<circle cx="196" cy="126" r="22" fill="#1c1c1e" stroke="#48484a" stroke-width="2"/>' +
-      '<circle id="gvo-rs" cx="196" cy="126" r="8" fill="#00c896"/>' +
+      '<circle cx="196" cy="126" r="22" fill="#131830" stroke="rgba(169,184,255,0.28)" stroke-width="2"/>' +
+      '<circle id="gvo-rs" cx="196" cy="126" r="8" fill="#7C6AE6"/>' +
       // Face buttons (A/B/X/Y)
-      '<circle id="gvo-y" cx="248" cy="64" r="11" fill="#2c2c2e" stroke="#48484a" stroke-width="1.5"/>' +
-      '<circle id="gvo-b" cx="270" cy="84" r="11" fill="#2c2c2e" stroke="#48484a" stroke-width="1.5"/>' +
-      '<circle id="gvo-a" cx="248" cy="104" r="11" fill="#2c2c2e" stroke="#48484a" stroke-width="1.5"/>' +
-      '<circle id="gvo-x" cx="226" cy="84" r="11" fill="#2c2c2e" stroke="#48484a" stroke-width="1.5"/>' +
-      '<text x="248" y="68" text-anchor="middle" fill="#fff" font-size="10" font-weight="700" font-family="sans-serif">Y</text>' +
-      '<text x="270" y="88" text-anchor="middle" fill="#fff" font-size="10" font-weight="700" font-family="sans-serif">B</text>' +
-      '<text x="248" y="108" text-anchor="middle" fill="#fff" font-size="10" font-weight="700" font-family="sans-serif">A</text>' +
-      '<text x="226" y="88" text-anchor="middle" fill="#fff" font-size="10" font-weight="700" font-family="sans-serif">X</text>' +
+      '<circle id="gvo-y" cx="248" cy="64" r="11" fill="#1A2140" stroke="rgba(169,184,255,0.24)" stroke-width="1.5"/>' +
+      '<circle id="gvo-b" cx="270" cy="84" r="11" fill="#1A2140" stroke="rgba(169,184,255,0.24)" stroke-width="1.5"/>' +
+      '<circle id="gvo-a" cx="248" cy="104" r="11" fill="#1A2140" stroke="rgba(169,184,255,0.24)" stroke-width="1.5"/>' +
+      '<circle id="gvo-x" cx="226" cy="84" r="11" fill="#1A2140" stroke="rgba(169,184,255,0.24)" stroke-width="1.5"/>' +
+      '<text x="248" y="68" text-anchor="middle" fill="#EEF1FA" font-size="10" font-weight="700" font-family="Space Grotesk, sans-serif">Y</text>' +
+      '<text x="270" y="88" text-anchor="middle" fill="#EEF1FA" font-size="10" font-weight="700" font-family="Space Grotesk, sans-serif">B</text>' +
+      '<text x="248" y="108" text-anchor="middle" fill="#EEF1FA" font-size="10" font-weight="700" font-family="Space Grotesk, sans-serif">A</text>' +
+      '<text x="226" y="88" text-anchor="middle" fill="#EEF1FA" font-size="10" font-weight="700" font-family="Space Grotesk, sans-serif">X</text>' +
       "</svg>";
   }
 
@@ -95,21 +95,21 @@ export function createGamepadVisualOverlay(rootEl, options) {
     };
     const setFill = function (id, on, activeColor) {
       const el = rootEl.querySelector("#" + id);
-      if (el) el.setAttribute("fill", on ? (activeColor || "#0a84ff") : "#2c2c2e");
+      if (el) el.setAttribute("fill", on ? (activeColor || "#7C6AE6") : "#1A2140");
     };
 
-    setFill("gvo-a", pressed("A"), "#34c759");
-    setFill("gvo-b", pressed("B"), "#ff453a");
-    setFill("gvo-x", pressed("X"), "#0a84ff");
-    setFill("gvo-y", pressed("Y"), "#ffd60a");
-    setFill("gvo-lb", pressed("LB"), "#0a84ff");
-    setFill("gvo-rb", pressed("RB"), "#0a84ff");
-    setFill("gvo-back", pressed("BACK"), "#0a84ff");
-    setFill("gvo-start", pressed("START"), "#0a84ff");
-    setFill("gvo-du", pressed("DPAD_UP"), "#0a84ff");
-    setFill("gvo-dd", pressed("DPAD_DOWN"), "#0a84ff");
-    setFill("gvo-dl", pressed("DPAD_LEFT"), "#0a84ff");
-    setFill("gvo-dr", pressed("DPAD_RIGHT"), "#0a84ff");
+    setFill("gvo-a", pressed("A"), "#22C55E");
+    setFill("gvo-b", pressed("B"), "#FF8FA3");
+    setFill("gvo-x", pressed("X"), "#7C6AE6");
+    setFill("gvo-y", pressed("Y"), "#FDE047");
+    setFill("gvo-lb", pressed("LB"), "#7C6AE6");
+    setFill("gvo-rb", pressed("RB"), "#7C6AE6");
+    setFill("gvo-back", pressed("BACK"), "#7C6AE6");
+    setFill("gvo-start", pressed("START"), "#7C6AE6");
+    setFill("gvo-du", pressed("DPAD_UP"), "#7C6AE6");
+    setFill("gvo-dd", pressed("DPAD_DOWN"), "#7C6AE6");
+    setFill("gvo-dl", pressed("DPAD_LEFT"), "#7C6AE6");
+    setFill("gvo-dr", pressed("DPAD_RIGHT"), "#7C6AE6");
 
     const ltEl = rootEl.querySelector("#gvo-lt");
     const rtEl = rootEl.querySelector("#gvo-rt");
@@ -124,14 +124,14 @@ export function createGamepadVisualOverlay(rootEl, options) {
       const ly = typeof ax[1] === "number" ? ax[1] : 0;
       lsEl.setAttribute("cx", (76 + lx * 14).toFixed(1));
       lsEl.setAttribute("cy", (84 + ly * 14).toFixed(1));
-      lsEl.setAttribute("fill", pressed("LEFT_STICK") ? "#ffffff" : "#0a84ff");
+      lsEl.setAttribute("fill", pressed("LEFT_STICK") ? "#EEF1FA" : "#A9B8FF");
     }
     if (rsEl) {
       const rx = typeof ax[2] === "number" ? ax[2] : 0;
       const ry = typeof ax[3] === "number" ? ax[3] : 0;
       rsEl.setAttribute("cx", (196 + rx * 13).toFixed(1));
       rsEl.setAttribute("cy", (126 + ry * 13).toFixed(1));
-      rsEl.setAttribute("fill", pressed("RIGHT_STICK") ? "#ffffff" : "#00c896");
+      rsEl.setAttribute("fill", pressed("RIGHT_STICK") ? "#EEF1FA" : "#7C6AE6");
     }
   }
 

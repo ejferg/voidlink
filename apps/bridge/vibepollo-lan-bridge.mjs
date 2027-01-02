@@ -604,18 +604,98 @@ export function renderMobilePairPage(params) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D1021" />
   <meta name="color-scheme" content="dark" />
   <title>Pair TV — Cynthia (${safeHost})</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
+    @font-face {
+      font-family: "Outfit";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/outfit-600.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "Outfit";
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/outfit-700.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "DM Sans";
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/dm-sans-400.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "DM Sans";
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/dm-sans-500.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "DM Sans";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/dm-sans-600.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "Space Grotesk";
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/space-grotesk-500.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "Space Grotesk";
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/space-grotesk-700.woff2") format("woff2");
+    }
+    :root {
+      --cynthia-bg-canvas: #0D1021;
+      --cynthia-bg-ambient: radial-gradient(circle at 14% 8%, #181F42 0%, #0D1021 60%);
+      --cynthia-surface-1: #131830;
+      --cynthia-surface-2: #1A2140;
+      --cynthia-surface-overlay: rgba(13, 16, 33, 0.94);
+      --cynthia-border-subtle: rgba(169, 184, 255, 0.14);
+      --cynthia-border-strong: rgba(169, 184, 255, 0.28);
+      --cynthia-periwinkle: #A9B8FF;
+      --cynthia-iris: #7C6AE6;
+      --cynthia-iris-hover: #8B7BF0;
+      --cynthia-pearl: #EEF1FA;
+      --cynthia-text-secondary: #B4BEE0;
+      --cynthia-text-muted: #7E88B0;
+      --cynthia-focus-border: 2px solid #EEF1FA;
+      --cynthia-focus-glow: 0 0 0 4px rgba(169, 184, 255, 0.28), 0 8px 24px rgba(13, 16, 33, 0.65);
+      --cynthia-online-bg: rgba(34, 197, 94, 0.14);
+      --cynthia-online-text: #86EFAC;
+      --cynthia-online-dot: #22C55E;
+      --cynthia-danger-bg: #351728;
+      --cynthia-danger-border: rgba(255, 143, 163, 0.32);
+      --cynthia-danger-text: #FF8FA3;
+      --cynthia-font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+      --cynthia-font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --cynthia-font-accent: 'Space Grotesk', ui-monospace, SFMono-Regular, monospace;
+    }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
       padding: 0;
       min-height: 100%;
-      background: radial-gradient(circle at top, #151b28 0%, #0b0d12 58%, #06070a 100%);
-      color: #f3f5f8;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--cynthia-bg-canvas);
+      background-image: var(--cynthia-bg-ambient);
+      color: var(--cynthia-pearl);
+      font-family: var(--cynthia-font-body);
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
     }
     .wrap {
       max-width: 440px;
@@ -629,31 +709,48 @@ export function renderMobilePairPage(params) {
       margin-bottom: 18px;
     }
     .brand-icon {
-      width: 42px;
-      height: 42px;
+      width: 44px;
+      height: 44px;
       border-radius: 14px;
-      background: #171a21;
-      border: 1px solid rgba(255,255,255,0.1);
+      background: var(--cynthia-surface-1);
+      border: 1px solid var(--cynthia-border-strong);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #387aff;
       flex-shrink: 0;
+    }
+    .cynthia-wordmark {
+      font-family: var(--cynthia-font-heading);
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--cynthia-pearl);
     }
     .brand h1 {
       margin: 0;
-      font-size: 20px;
+      font-family: var(--cynthia-font-heading);
+      font-size: 19px;
       font-weight: 700;
-      letter-spacing: -0.01em;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand-tag {
+      font-family: var(--cynthia-font-body);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0;
+      color: var(--cynthia-periwinkle);
     }
     .brand p {
       margin: 2px 0 0;
       font-size: 13px;
-      color: #9aa4b6;
+      color: var(--cynthia-text-secondary);
     }
     .card {
-      background: rgba(23, 26, 33, 0.96);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--cynthia-surface-1);
+      border: 1px solid var(--cynthia-border-subtle);
       border-radius: 24px;
       padding: 22px;
     }
@@ -663,32 +760,36 @@ export function renderMobilePairPage(params) {
       gap: 8px;
       padding: 6px 12px;
       border-radius: 999px;
-      background: #11141c;
-      border: 1px solid rgba(255,255,255,0.08);
+      background: var(--cynthia-online-bg);
+      border: 1px solid rgba(34, 197, 94, 0.28);
+      font-family: var(--cynthia-font-accent);
       font-size: 13px;
-      color: #cfd7e6;
+      font-weight: 600;
+      color: var(--cynthia-online-text);
       margin-bottom: 18px;
     }
     .host-dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #2bd576;
+      background: var(--cynthia-online-dot);
     }
     label {
       display: block;
       font-size: 13px;
       font-weight: 600;
-      color: #b7c0d1;
+      color: var(--cynthia-text-secondary);
       margin-bottom: 6px;
     }
     .pin-input {
       width: 100%;
       height: 58px;
       border-radius: 16px;
-      border: 2px solid rgba(255,255,255,0.12);
-      background: #0f1219;
-      color: #ffffff;
+      border: 2px solid var(--cynthia-border-strong);
+      background: #0E1226;
+      color: var(--cynthia-periwinkle);
+      font-family: var(--cynthia-font-accent);
+      font-variant-numeric: tabular-nums;
       font-size: 30px;
       font-weight: 700;
       letter-spacing: 0.4em;
@@ -698,32 +799,39 @@ export function renderMobilePairPage(params) {
       margin-bottom: 18px;
     }
     .pin-input:focus {
-      border-color: #387aff;
-      background: #131824;
+      border: var(--cynthia-focus-border);
+      box-shadow: var(--cynthia-focus-glow);
+      background: var(--cynthia-surface-2);
     }
     .tabs {
       display: flex;
       gap: 6px;
-      background: #10131a;
-      border: 1px solid rgba(255,255,255,0.07);
+      background: #0E1226;
+      border: 1px solid var(--cynthia-border-subtle);
       border-radius: 16px;
       padding: 5px;
       margin-bottom: 18px;
     }
     .tab-btn {
       flex: 1;
-      border: none;
+      border: 2px solid transparent;
       border-radius: 12px;
       background: transparent;
-      color: #9aa4b6;
+      color: var(--cynthia-text-secondary);
+      font-family: var(--cynthia-font-body);
       font-size: 13px;
       font-weight: 600;
       padding: 10px 8px;
       cursor: pointer;
     }
     .tab-btn.is-active {
-      background: #387aff;
-      color: #ffffff;
+      background: var(--cynthia-iris);
+      color: var(--cynthia-pearl);
+    }
+    .tab-btn:focus {
+      border: var(--cynthia-focus-border);
+      box-shadow: var(--cynthia-focus-glow);
+      outline: none;
     }
     .field {
       margin-bottom: 14px;
@@ -732,35 +840,53 @@ export function renderMobilePairPage(params) {
       width: 100%;
       height: 46px;
       border-radius: 14px;
-      border: 1.5px solid rgba(255,255,255,0.12);
-      background: #0f1219;
-      color: #f3f5f8;
+      border: 1.5px solid var(--cynthia-border-strong);
+      background: #0E1226;
+      color: var(--cynthia-pearl);
+      font-family: var(--cynthia-font-body);
       font-size: 15px;
       padding: 0 14px;
       outline: none;
     }
     .text-input:focus {
-      border-color: #387aff;
-      background: #131824;
+      border: var(--cynthia-focus-border);
+      box-shadow: var(--cynthia-focus-glow);
+      background: var(--cynthia-surface-2);
     }
     .hint {
       font-size: 12.5px;
-      color: #8f99ad;
+      color: var(--cynthia-text-secondary);
       margin: 0 0 16px;
+    }
+    code {
+      font-family: var(--cynthia-font-accent);
+      color: var(--cynthia-periwinkle);
+      background: rgba(169, 184, 255, 0.10);
+      padding: 1px 6px;
+      border-radius: 5px;
     }
     .primary-btn {
       width: 100%;
       height: 52px;
-      border: none;
+      border: 2px solid transparent;
       border-radius: 16px;
-      background: #387aff;
-      color: #ffffff;
+      background: var(--cynthia-iris);
+      color: var(--cynthia-pearl);
+      font-family: var(--cynthia-font-heading);
       font-size: 16px;
       font-weight: 700;
       cursor: pointer;
     }
+    .primary-btn:hover:not(:disabled) {
+      background: var(--cynthia-iris-hover);
+    }
+    .primary-btn:focus {
+      border: var(--cynthia-focus-border);
+      box-shadow: var(--cynthia-focus-glow);
+      outline: none;
+    }
     .primary-btn:disabled {
-      opacity: 0.55;
+      opacity: 0.5;
       cursor: default;
     }
     .status-box {
@@ -772,22 +898,22 @@ export function renderMobilePairPage(params) {
     }
     .status-box.is-error {
       display: block;
-      background: rgba(217, 56, 72, 0.16);
-      border: 1px solid rgba(255, 90, 101, 0.45);
-      color: #ff9ba2;
+      background: var(--cynthia-danger-bg);
+      border: 1px solid var(--cynthia-danger-border);
+      color: var(--cynthia-danger-text);
     }
     .status-box.is-success {
       display: block;
-      background: rgba(43, 213, 118, 0.14);
-      border: 1px solid rgba(43, 213, 118, 0.45);
-      color: #8bf0b6;
+      background: var(--cynthia-online-bg);
+      border: 1px solid rgba(34, 197, 94, 0.42);
+      color: var(--cynthia-online-text);
     }
     .pane[hidden] { display: none; }
     .footer-note {
       margin-top: 16px;
       text-align: center;
       font-size: 12px;
-      color: #707b90;
+      color: var(--cynthia-text-muted);
     }
   </style>
 </head>
@@ -795,14 +921,21 @@ export function renderMobilePairPage(params) {
   <main class="wrap">
     <header class="brand">
       <div class="brand-icon" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="3" width="20" height="14" rx="3"></rect>
-          <path d="M8 21h8"></path>
-          <path d="M12 17v4"></path>
+        <svg class="cynthia-emblem" viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="cynthia-crescent-grad-pair" x1="4" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#EEF1FA" />
+              <stop offset="45%" stop-color="#A9B8FF" />
+              <stop offset="100%" stop-color="#7C6AE6" />
+            </linearGradient>
+          </defs>
+          <path d="M25.5 9.2A12.2 12.2 0 1 1 9.4 5.6" stroke="#7C6AE6" stroke-width="1.5" stroke-linecap="round" opacity="0.65" />
+          <path d="M20.8 25.4A10.2 10.2 0 1 1 20.8 6.6A8.1 8.1 0 1 0 20.8 25.4Z" fill="url(#cynthia-crescent-grad-pair)" />
+          <path d="M15.2 11.7C15.2 11.0 16.0 10.6 16.6 11.0L23.4 15.3C24.0 15.6 24.0 16.4 23.4 16.7L16.6 21.0C16.0 21.4 15.2 21.0 15.2 20.3V11.7Z" fill="#EEF1FA" />
         </svg>
       </div>
       <div>
-        <h1>Pair Cynthia TV</h1>
+        <h1><span class="cynthia-wordmark">CYNTHIA</span><span class="brand-tag">Pair TV</span></h1>
         <p>Approve TV access on your local LAN</p>
       </div>
     </header>
@@ -1331,7 +1464,7 @@ export function createBridgeServer(options) {
       "X-Frame-Options": "DENY",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy":
-        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none';",
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none';",
     });
     res.end(html);
   }
@@ -2728,6 +2861,105 @@ export function createBridgeServer(options) {
       return;
     }
 
+    // Self-contained Cynthia brand favicon & local self-hosted font routes
+    if (
+      (reqPath === "/favicon.svg" || reqPath === "/favicon.ico") &&
+      (clientReq.method === "GET" || clientReq.method === "HEAD")
+    ) {
+      if (reqPath === "/favicon.svg") {
+        const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">' +
+          '<defs><linearGradient id="cynthia-fav-grad" x1="4" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse">' +
+          '<stop offset="0%" stop-color="#EEF1FA" /><stop offset="45%" stop-color="#A9B8FF" /><stop offset="100%" stop-color="#7C6AE6" />' +
+          "</linearGradient></defs>" +
+          '<rect width="32" height="32" rx="8" fill="#0D1021" />' +
+          '<path d="M25.5 9.2A12.2 12.2 0 1 1 9.4 5.6" stroke="#7C6AE6" stroke-width="1.5" stroke-linecap="round" opacity="0.65" />' +
+          '<path d="M20.8 25.4A10.2 10.2 0 1 1 20.8 6.6A8.1 8.1 0 1 0 20.8 25.4Z" fill="url(#cynthia-fav-grad)" />' +
+          '<path d="M15.2 11.7C15.2 11.0 16.0 10.6 16.6 11.0L23.4 15.3C24.0 15.6 24.0 16.4 23.4 16.7L16.6 21.0C16.0 21.4 15.2 21.0 15.2 20.3V11.7Z" fill="#EEF1FA" />' +
+          "</svg>";
+        const buf = Buffer.from(svg, "utf8");
+        clientRes.writeHead(200, {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Content-Length": String(buf.length),
+          "Cache-Control": "public, max-age=86400",
+          "X-Content-Type-Options": "nosniff",
+        });
+        clientRes.end(clientReq.method === "HEAD" ? undefined : buf);
+        return;
+      }
+
+      const icoCandidates = [
+        path.join(runtimeDir, "assets", "favicon.ico"),
+        path.join(runtimeDir, "play", "favicon.ico"),
+        path.resolve(runtimeDir, "..", "web", "public", "favicon.ico"),
+        path.resolve(runtimeDir, "..", "web", "dist", "favicon.ico"),
+      ];
+      const icoPath = icoCandidates.find((p) => {
+        try {
+          return fs.existsSync(p) && fs.statSync(p).isFile();
+        } catch (_err) {
+          return false;
+        }
+      });
+      if (icoPath) {
+        const icoBuf = fs.readFileSync(icoPath);
+        clientRes.writeHead(200, {
+          "Content-Type": "image/x-icon",
+          "Content-Length": String(icoBuf.length),
+          "Cache-Control": "public, max-age=86400",
+          "X-Content-Type-Options": "nosniff",
+        });
+        clientRes.end(clientReq.method === "HEAD" ? undefined : icoBuf);
+        return;
+      }
+      clientRes.writeHead(204);
+      clientRes.end();
+      return;
+    }
+
+    if (
+      reqPath.startsWith("/vibepollo-bridge/assets/fonts/") &&
+      (clientReq.method === "GET" || clientReq.method === "HEAD")
+    ) {
+      const fontName = reqPath.slice("/vibepollo-bridge/assets/fonts/".length);
+      const allowedFonts = new Set([
+        "outfit-600.woff2",
+        "outfit-700.woff2",
+        "dm-sans-400.woff2",
+        "dm-sans-500.woff2",
+        "dm-sans-600.woff2",
+        "space-grotesk-500.woff2",
+        "space-grotesk-700.woff2",
+      ]);
+      if (allowedFonts.has(fontName)) {
+        const fontCandidates = [
+          path.join(runtimeDir, "assets", "fonts", fontName),
+          path.resolve(runtimeDir, "..", "..", "packages", "client-ui", "src", "cynthia-ui", "fonts", fontName),
+        ];
+        const fontPath = fontCandidates.find((p) => {
+          try {
+            return fs.existsSync(p) && fs.statSync(p).isFile();
+          } catch (_err) {
+            return false;
+          }
+        });
+        if (fontPath) {
+          const fontBuf = fs.readFileSync(fontPath);
+          clientRes.writeHead(200, {
+            "Content-Type": "font/woff2",
+            "Content-Length": String(fontBuf.length),
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+          });
+          clientRes.end(clientReq.method === "HEAD" ? undefined : fontBuf);
+          return;
+        }
+      }
+      clientRes.writeHead(404);
+      clientRes.end();
+      return;
+    }
+
     // Self-contained dark-mode mobile approval page (`GET /pair?pin=XXXX`)
     if (reqPath === PAIR_PAGE_PATH && clientReq.method === "GET") {
       const html = renderMobilePairPage({
@@ -2739,7 +2971,7 @@ export function createBridgeServer(options) {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
         "X-Frame-Options": "DENY",
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none';",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none';",
       });
       clientRes.end(html);
       return;
@@ -2831,6 +3063,8 @@ export function createBridgeServer(options) {
         ".svg": "image/svg+xml",
         ".png": "image/png",
         ".ico": "image/x-icon",
+        ".woff2": "font/woff2",
+        ".woff": "font/woff",
         ".json": "application/json; charset=utf-8",
         ".webmanifest": "application/manifest+json; charset=utf-8",
       };

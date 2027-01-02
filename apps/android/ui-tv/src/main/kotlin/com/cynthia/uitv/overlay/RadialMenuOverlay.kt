@@ -43,8 +43,8 @@ import androidx.tv.material3.Text
 import com.cynthia.uitv.state.StreamOverlay
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
+import com.cynthia.uitv.theme.CynthiaEmblemIcon
 import com.cynthia.uitv.theme.CynthiaIcon
-import com.cynthia.uitv.theme.CynthiaMonochromeIcon
 import com.cynthia.uitv.theme.CynthiaPalette
 import com.cynthia.uitv.theme.drawCynthiaGlyph
 import kotlin.math.cos
@@ -63,7 +63,7 @@ private data class RadialSector(
  * Compact 340dp Concentric 4-Wedge One UI Radial Menu matching `radial-menu.js`:
  *  - `R_inner = 76dp`, `R_outer = 162dp`, uniform `4°` gap
  *  - Top: PC Toolbox, Right: Stick Mouse, Bottom: Disconnect/Quit (2-wedge sub-ring), Left: Quick Panel
- *  - Center 132dp `#0B0D12` hub displaying active wedge icon, bold title, and muted subtitle
+ *  - Center 132dp `#0D1021` hub displaying Cynthia emblem, active wedge title, and muted subtitle
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -131,7 +131,7 @@ fun RadialMenuOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f))
+            .background(CynthiaPalette.BgCanvas.copy(alpha = 0.72f))
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { ev ->
@@ -208,17 +208,22 @@ fun RadialMenuOverlay(
                         val isSel = idx == safeIndex
 
                         val fillColor = when {
-                            isSel && sector.danger -> Color(0xFFD93848)
+                            isSel && sector.danger -> CynthiaPalette.DangerActive
                             isSel -> CynthiaPalette.Accent
                             sector.active -> CynthiaPalette.Accent.copy(alpha = 0.28f)
-                            sector.danger -> Color(0xF026161C)
-                            else -> Color(0xF0171A21)
+                            sector.danger -> Color(0xF0351728)
+                            else -> Color(0xF0131830)
                         }
                         val strokeColor = when {
-                            isSel -> Color.White
-                            sector.active -> CynthiaPalette.Accent
-                            sector.danger -> CynthiaPalette.Danger.copy(alpha = 0.35f)
-                            else -> Color.White.copy(alpha = 0.08f)
+                            isSel -> CynthiaPalette.FocusRing
+                            sector.active -> CynthiaPalette.Periwinkle
+                            sector.danger -> CynthiaPalette.DangerBorder
+                            else -> CynthiaPalette.BorderStrong
+                        }
+                        val iconTint = when {
+                            isSel -> CynthiaPalette.TextPrimary
+                            sector.danger -> CynthiaPalette.Danger
+                            else -> CynthiaPalette.TextPrimary.copy(alpha = 0.90f)
                         }
                         val strokePx = (if (isSel) 2.dp else 1.5.dp).toPx()
 
@@ -243,7 +248,7 @@ fun RadialMenuOverlay(
                         ) {
                             drawCynthiaGlyph(
                                 icon = sector.icon,
-                                tint = Color.White.copy(alpha = if (isSel) 1f else 0.85f),
+                                tint = iconTint,
                                 stroke = glyphStroke,
                             )
                         }
@@ -260,7 +265,7 @@ fun RadialMenuOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    CynthiaMonochromeIcon(activeSector.icon, size = 24.dp, tint = Color.White)
+                    CynthiaEmblemIcon(size = 32.dp)
                     Text(
                         text = activeSector.title,
                         fontSize = 14.sp,

@@ -61,12 +61,14 @@ class ZeroCopyVideoDecoderFactory(
         HardwareCodecCatalog.buildAdvertisedWebRtcCodecs(cachedDescriptors, preferHdr10Hevc)
             .toTypedArray()
 
-    override fun createDecoder(codecInfo: VideoCodecInfo): VideoDecoder? {
-        val videoCodec = HardwareCodecCatalog.videoCodecForWebRtcName(codecInfo.name) ?: return null
+    override fun createDecoder(codecInfo: VideoCodecInfo?): VideoDecoder? {
+        val info = codecInfo ?: return null
+        val name = info.name ?: return null
+        val videoCodec = HardwareCodecCatalog.videoCodecForWebRtcName(name) ?: return null
         val descriptor = cachedDescriptors.firstOrNull { it.videoCodec == videoCodec } ?: return null
         val wantsHdr10 = when (videoCodec) {
             VideoCodec.HEVC -> descriptor.supportsMain10Hdr10 &&
-                HardwareCodecCatalog.isMain10Params(codecInfo.params)
+                HardwareCodecCatalog.isMain10Params(info.params)
 
             VideoCodec.AV1 -> descriptor.supportsMain10Hdr10 && preferHdr10Hevc
             VideoCodec.H264 -> false
@@ -168,12 +170,12 @@ class ZeroCopySurfaceVideoDecoder(
         "ZeroCopySurface(${descriptor.codecName}${if (hdr10Expected) ",HDR10" else ""})"
 
     override fun initDecode(
-        settings: VideoDecoder.Settings,
-        callback: VideoDecoder.Callback,
-    ): VideoCodecStatus {
+        settings: VideoDecoder.Settings?,
+        callback: VideoDecoder.Callback?,
+    ): VideoCodecStatus = try {
         synchronized(codecLock) {
-            configuredWidth = settings.width.takeIf { it > 0 } ?: 1920
-            configuredHeight = settings.height.takeIf { it > 0 } ?: 1080
+            configuredWidth = settings?.width?.takeIf { it > 0 } ?: 1920
+            configuredHeight = settings?.height?.takeIf { it > 0 } ?: 1080
             awaitingKeyframe.set(true)
             surfaceProvider.addListener(this)
 
@@ -182,17 +184,23 @@ class ZeroCopySurfaceVideoDecoder(
                 val ok = configureAndStartLocked(surface, configuredWidth, configuredHeight)
                 if (!ok) return VideoCodecStatus.ERROR
             }
-            return VideoCodecStatus.OK
+            VideoCodecStatus.OK
         }
+    } catch (_: Throwable) {
+        VideoCodecStatus.ERROR
     }
 
     override fun decode(
-        frame: EncodedImage,
-        info: VideoDecoder.DecodeInfo,
-    ): VideoCodecStatus {
-        val isKeyframe = frame.frameType == EncodedImage.FrameType.VideoFrameKey
-        val frameWidth = frame.encodedWidth.takeIf { it > 0 } ?: configuredWidth
-        val frameHeight = frame.encodedHeight.takeIf { it > 0 } ?: configuredHeight
+        frame: EncodedImage?,
+        info: VideoDecoder.DecodeInfo?,
+    ): VideoCodecStatus = try {
+        // WebRTC M150+ passes null for DecodeInfo over JNI; keep parameters nullable and
+        // never let an exception escape back into native CHECK_EXCEPTION(jni).
+        val encoded = frame ?: return VideoCodecStatus.OK
+        val encodedBuffer = encoded.buffer ?: return VideoCodecStatus.OK
+        val isKeyframe = encoded.frameType == EncodedImage.FrameType.VideoFrameKey
+        val frameWidth = encoded.encodedWidth.takeIf { it > 0 } ?: configuredWidth
+        val frameHeight = encoded.encodedHeight.takeIf { it > 0 } ?: configuredHeight
 
         synchronized(codecLock) {
             val activeSurface = surfaceProvider.currentSurface() ?: run {
@@ -221,10 +229,10 @@ class ZeroCopySurfaceVideoDecoder(
             }
 
             val activeCodec = codec ?: return VideoCodecStatus.REQUEST_SLI
-            val size = frame.buffer.remaining()
+            val size = encodedBuffer.remaining()
             if (size <= 0) return VideoCodecStatus.OK
 
-            return try {
+            try {
                 val inputIndex = activeCodec.dequeueInputBuffer(INPUT_DEQUEUE_TIMEOUT_US)
                 if (inputIndex < 0) {
                     framesDroppedCount += 1L
@@ -233,10 +241,15 @@ class ZeroCopySurfaceVideoDecoder(
                 val inputBuffer = activeCodec.getInputBuffer(inputIndex)
                     ?: return VideoCodecStatus.ERROR
                 inputBuffer.clear()
-                val dup = frame.buffer.slice()
+                if (size > inputBuffer.remaining()) {
+                    activeCodec.queueInputBuffer(inputIndex, 0, 0, 0L, 0)
+                    framesDroppedCount += 1L
+                    return VideoCodecStatus.NO_OUTPUT
+                }
+                val dup = encodedBuffer.slice()
                 inputBuffer.put(dup)
 
-                val ptsUs = frame.captureTimeNs / 1_000L
+                val ptsUs = encoded.captureTimeNs / 1_000L
                 val nowNs = System.nanoTime()
                 synchronized(pendingTimestamps) {
                     if (pendingTimestamps.size >= MAX_PENDING_TIMESTAMPS) {
@@ -252,16 +265,18 @@ class ZeroCopySurfaceVideoDecoder(
                 awaitingKeyframe.set(true)
                 stopAndReleaseCodecLocked()
                 VideoCodecStatus.REQUEST_SLI
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 awaitingKeyframe.set(true)
                 stopAndReleaseCodecLocked()
                 VideoCodecStatus.ERROR
             }
         }
+    } catch (_: Throwable) {
+        VideoCodecStatus.ERROR
     }
 
     override fun release(): VideoCodecStatus {
-        surfaceProvider.removeListener(this)
+        runCatching { surfaceProvider.removeListener(this) }
         synchronized(codecLock) {
             stopAndReleaseCodecLocked()
         }

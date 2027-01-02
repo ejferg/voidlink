@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +50,7 @@ import com.cynthia.uitv.state.HubAppUiItem
 import com.cynthia.uitv.state.HubHostUiItem
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
+import com.cynthia.uitv.theme.CynthiaEmblemIcon
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaMonochromeIcon
 import com.cynthia.uitv.theme.CynthiaPalette
@@ -86,7 +88,7 @@ fun CynthiaHubScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            CynthiaMonochromeIcon(CynthiaIcon.MONITOR, size = 20.dp, tint = CynthiaPalette.Accent)
+                            CynthiaEmblemIcon(size = 24.dp)
                             Text(
                                 text = "Cynthia TV",
                                 style = MaterialTheme.typography.titleMedium,
@@ -99,7 +101,7 @@ fun CynthiaHubScreen(
                     // Live Transport / VPN Badge
                     StatusPill(
                         label = state.vpnState.badgeLabel,
-                        accentColor = if (state.vpnState.vpnActive) CynthiaPalette.Accent else CynthiaPalette.Green,
+                        accentColor = if (state.vpnState.vpnActive) CynthiaPalette.Periwinkle else CynthiaPalette.Green,
                     )
                 }
 
@@ -186,17 +188,37 @@ fun CynthiaHubScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        CynthiaMonochromeIcon(CynthiaIcon.GAMEPAD, size = 36.dp, tint = CynthiaPalette.TextSecondary)
+                        CynthiaMonochromeIcon(CynthiaIcon.GAMEPAD, size = 36.dp, tint = CynthiaPalette.Periwinkle)
                         Text(
-                            text = "No Gaming PCs or Applications Loaded",
+                            text = if (state.hosts.isEmpty()) "No Gaming PCs Added" else "No Applications Loaded",
                             style = MaterialTheme.typography.titleMedium,
                             color = CynthiaPalette.TextPrimary,
                         )
                         Text(
-                            text = "Add a LAN or Tailscale (100.x.y.z) Vibepollo host to launch 4K60 HDR10 streams directly on :47990.",
+                            text = if (state.hosts.isEmpty()) {
+                                "Add a LAN or Tailscale (100.x.y.z) Vibepollo host to launch 4K60 HDR10 streams directly on :47990."
+                            } else {
+                                "Select Refresh to reload applications from ${state.selectedHost?.profile?.name ?: "your host"}."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = CynthiaPalette.TextSecondary,
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        if (state.hosts.isEmpty()) {
+                            OneUiPillActionButton(
+                                label = "Add Your First Host",
+                                icon = CynthiaIcon.PLUS,
+                                primary = true,
+                                onClick = callbacks.onAddHost,
+                            )
+                        } else {
+                            OneUiPillActionButton(
+                                label = "Refresh Applications",
+                                icon = CynthiaIcon.REFRESH,
+                                primary = true,
+                                onClick = callbacks.onRefreshHosts,
+                            )
+                        }
                     }
                 }
             } else {
@@ -218,6 +240,24 @@ fun CynthiaHubScreen(
             }
         }
 
+        // Add Host / Scan LAN / QR-PIN Pairing Modal
+        if (state.addHostModal.visible) {
+            AddHostModal(
+                modal = state.addHostModal,
+                callbacks = callbacks,
+            )
+        }
+
+        // Active Session Conflict Modal (409 -> Force Quit & Launch)
+        state.sessionConflict?.let { conflict ->
+            SessionConflictModal(
+                appTitle = conflict.app.title,
+                serverError = conflict.serverError,
+                onForceLaunch = callbacks.onForceLaunchConflict,
+                onCancel = callbacks.onDismissConflict,
+            )
+        }
+
         // Explicit TOFU Certificate Rotation Re-Trust Dialog (never silently accepted)
         state.pendingCertRotation?.let { prompt ->
             CertRotationModal(
@@ -225,6 +265,70 @@ fun CynthiaHubScreen(
                 onApprove = { callbacks.onApproveCertRotation(prompt) },
                 onReject = { callbacks.onRejectCertRotation(prompt.hostKey) },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SessionConflictModal(
+    appTitle: String,
+    serverError: String,
+    onForceLaunch: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CynthiaPalette.BgCanvas.copy(alpha = 0.84f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .width(580.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(CynthiaPalette.SurfaceOverlay)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Active Session Conflict",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = CynthiaPalette.TextPrimary,
+            )
+            Text(
+                text = "Another streaming session is active on this host. Close it to launch $appTitle?",
+                style = MaterialTheme.typography.bodyMedium,
+                color = CynthiaPalette.TextSecondary,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CynthiaPalette.DangerBg)
+                    .padding(14.dp),
+            ) {
+                Text(
+                    text = serverError,
+                    fontSize = 12.sp,
+                    color = CynthiaPalette.Danger,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OneUiPillActionButton(label = "Cancel", icon = CynthiaIcon.CLOSE, onClick = onCancel)
+                    OneUiPillActionButton(
+                        label = "Force Quit & Launch",
+                        icon = CynthiaIcon.POWER,
+                        danger = true,
+                        onClick = onForceLaunch,
+                    )
+                }
+            }
         }
     }
 }
@@ -251,7 +355,7 @@ private fun HostBadgeCard(
             border = Border(
                 BorderStroke(
                     width = if (selected) 1.5.dp else 1.dp,
-                    color = if (selected) CynthiaPalette.Accent else Color.White.copy(alpha = 0.08f),
+                    color = if (selected) CynthiaPalette.Accent else CynthiaPalette.BorderSubtle,
                 )
             ),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
@@ -293,7 +397,7 @@ private fun AppPosterCard(
             focusedContainerColor = CynthiaPalette.SurfaceHover,
         ),
         border = CardDefaults.border(
-            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))),
+            border = Border(BorderStroke(1.dp, CynthiaPalette.BorderSubtle)),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
         scale = CardDefaults.scale(focusedScale = 1.03f),
@@ -314,10 +418,18 @@ private fun AppPosterCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(CynthiaPalette.SurfaceHover),
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF312A6E),
+                                    Color(0xFF192044),
+                                    CynthiaPalette.BgCanvas,
+                                )
+                            )
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CynthiaMonochromeIcon(CynthiaIcon.GAMEPAD, size = 34.dp, tint = CynthiaPalette.TextSecondary)
+                    CynthiaMonochromeIcon(CynthiaIcon.GAMEPAD, size = 34.dp, tint = CynthiaPalette.Periwinkle)
                 }
             }
 
@@ -470,20 +582,22 @@ internal fun OneUiPillActionButton(
     onClick: () -> Unit,
 ) {
     val bg = when {
-        danger -> CynthiaPalette.Danger
+        danger -> CynthiaPalette.DangerBg
         primary -> CynthiaPalette.Accent
         else -> CynthiaPalette.Surface
     }
+    val fg = if (danger) CynthiaPalette.Danger else CynthiaPalette.TextPrimary
     Button(
         onClick = onClick,
         shape = ButtonDefaults.shape(RoundedCornerShape(999.dp)),
         colors = ButtonDefaults.colors(
             containerColor = bg,
-            focusedContainerColor = if (danger) CynthiaPalette.Danger else CynthiaPalette.Accent,
-            contentColor = CynthiaPalette.TextPrimary,
-            focusedContentColor = Color.White,
+            focusedContainerColor = if (danger) CynthiaPalette.DangerActive else CynthiaPalette.AccentHover,
+            contentColor = fg,
+            focusedContentColor = CynthiaPalette.TextPrimary,
         ),
         border = ButtonDefaults.border(
+            border = if (danger) Border(BorderStroke(1.dp, CynthiaPalette.DangerBorder)) else Border.None,
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
         scale = ButtonDefaults.scale(focusedScale = 1.03f),
@@ -492,7 +606,7 @@ internal fun OneUiPillActionButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CynthiaMonochromeIcon(icon, size = 18.dp, tint = Color.White)
+            CynthiaMonochromeIcon(icon, size = 18.dp, tint = CynthiaPalette.TextPrimary)
             Text(text = label, fontWeight = FontWeight.SemiBold)
         }
     }

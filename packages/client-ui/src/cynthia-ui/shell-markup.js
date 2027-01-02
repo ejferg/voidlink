@@ -6,6 +6,8 @@
  * LG webOS, and Web client shells.
  */
 
+import { renderCynthiaEmblem } from "../ui/icons.js";
+
 function escapeHtml(value) {
   return String(value == null ? "" : value)
     .replace(/&/g, "&amp;")
@@ -25,6 +27,24 @@ export function renderAppShellMarkup(adapter) {
       "Stream refresh cadence (60 FPS recommended on Smart TVs for lowest WebRTC latency)"
   );
   return RAW_SHELL_TEMPLATE
+    .replace(
+      '<img class="brand-mark" src="assets/cynthia-icon.svg" alt="">',
+      renderCynthiaEmblem(28, "brand-mark", "topbar")
+    )
+    .replace(
+      '<img class="empty-host-mark" src="assets/cynthia-icon.svg" alt="">',
+      renderCynthiaEmblem(56, "empty-host-mark", "empty")
+    )
+    .replace(
+      '<img class="launching-mark" src="assets/cynthia-icon.svg" alt="">',
+      renderCynthiaEmblem(64, "launching-mark", "launch")
+    )
+    .replace(
+      '<div class="radial-hint-bar">Stick / D-Pad: Select &nbsp;•&nbsp; A / OK: Confirm &nbsp;•&nbsp; B / Back: Close</div>',
+      '<div class="radial-hint-bar">' +
+        renderCynthiaEmblem(18, "radial-hint-emblem", "radial-hint") +
+        '<span>Stick / D-Pad: Select &nbsp;•&nbsp; A / OK: Confirm &nbsp;•&nbsp; B / Back: Close</span></div>'
+    )
     .replace(/Cynthia-Tizen/g, appName)
     .replace(/One UI Tizen 2026 × Cynthia TV/g, designSystem)
     .replace(

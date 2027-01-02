@@ -52,33 +52,107 @@ export function renderAdminDashboardPage(options) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cynthia Bridge — Samsung TV Deployer</title>
+  <meta name="theme-color" content="#0D1021" />
+  <meta name="color-scheme" content="dark" />
+  <title>Cynthia Bridge — TV Deployer</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
+    @font-face {
+      font-family: "Outfit";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/outfit-600.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "Outfit";
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/outfit-700.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "DM Sans";
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/dm-sans-400.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "DM Sans";
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/dm-sans-500.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "DM Sans";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/dm-sans-600.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "Space Grotesk";
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/space-grotesk-500.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "Space Grotesk";
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("/vibepollo-bridge/assets/fonts/space-grotesk-700.woff2") format("woff2");
+    }
     * { box-sizing: border-box; }
     :root {
-      --bg: #0b0d12;
-      --card: #151923;
-      --card-elev: #1b2130;
-      --border: rgba(255,255,255,0.09);
-      --border-strong: rgba(255,255,255,0.16);
-      --text: #f3f6fb;
-      --muted: #98a3b8;
-      --accent: #387aff;
-      --accent-hover: #5390ff;
-      --green: #2fd070;
-      --green-bg: rgba(47,208,112,0.14);
-      --amber: #ffb84d;
-      --amber-bg: rgba(255,184,77,0.14);
-      --red: #ff5c6c;
-      --red-bg: rgba(255,92,108,0.14);
+      /* Canvas & Satin Surfaces (Opaque / Alpha-safe, NO blur filters) */
+      --cynthia-bg-canvas: #0D1021;
+      --cynthia-bg-ambient: radial-gradient(circle at 14% 8%, #181F42 0%, #0D1021 60%);
+      --cynthia-surface-1: #131830;
+      --cynthia-surface-2: #1A2140;
+      --cynthia-surface-overlay: rgba(13, 16, 33, 0.94);
+      --cynthia-border-subtle: rgba(169, 184, 255, 0.14);
+      --cynthia-border-strong: rgba(169, 184, 255, 0.28);
+
+      /* Brand Accents & 10-Foot Contrast Pairing */
+      --cynthia-periwinkle: #A9B8FF;
+      --cynthia-iris: #7C6AE6;
+      --cynthia-iris-hover: #8B7BF0;
+      --cynthia-pearl: #EEF1FA;
+      --cynthia-text-secondary: #B4BEE0;
+      --cynthia-text-muted: #7E88B0;
+
+      /* Focus Ring */
+      --cynthia-focus-border: 2px solid #EEF1FA;
+      --cynthia-focus-glow: 0 0 0 4px rgba(169, 184, 255, 0.28), 0 8px 24px rgba(13, 16, 33, 0.65);
+
+      /* Harmonized Semantic Status */
+      --cynthia-online-bg: rgba(34, 197, 94, 0.14);
+      --cynthia-online-text: #86EFAC;
+      --cynthia-online-dot: #22C55E;
+      --cynthia-warning-bg: rgba(250, 204, 21, 0.14);
+      --cynthia-warning-text: #FDE047;
+      --cynthia-danger-bg: #351728;
+      --cynthia-danger-border: rgba(255, 143, 163, 0.32);
+      --cynthia-danger-text: #FF8FA3;
+
+      /* Typography Roles */
+      --cynthia-font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+      --cynthia-font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --cynthia-font-accent: 'Space Grotesk', ui-monospace, SFMono-Regular, monospace;
     }
     html, body {
       margin: 0;
       padding: 0;
       min-height: 100%;
-      background: radial-gradient(circle at 50% 0%, #151c2e 0%, #0b0d12 58%, #07090d 100%);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      background-color: var(--cynthia-bg-canvas);
+      background-image: var(--cynthia-bg-ambient);
+      color: var(--cynthia-pearl);
+      font-family: var(--cynthia-font-body);
       -webkit-font-smoothing: antialiased;
     }
     .shell {
@@ -99,40 +173,61 @@ export function renderAdminDashboardPage(options) {
     .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
     }
     .brand-mark {
-      width: 44px;
-      height: 44px;
-      border-radius: 14px;
-      background: var(--card);
-      border: 1px solid var(--border-strong);
+      width: 46px;
+      height: 46px;
+      border-radius: 15px;
+      background: var(--cynthia-surface-1);
+      border: 1px solid var(--cynthia-border-strong);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--accent);
-      font-weight: 800;
-      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .cynthia-wordmark {
+      font-family: var(--cynthia-font-heading);
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--cynthia-pearl);
     }
     .brand h1 {
       margin: 0;
-      font-size: 21px;
-      letter-spacing: -0.01em;
+      font-family: var(--cynthia-font-heading);
+      font-size: 20px;
+      font-weight: 700;
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand-subtitle-tag {
+      font-family: var(--cynthia-font-body);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0;
+      color: var(--cynthia-periwinkle);
     }
     .brand p {
-      margin: 2px 0 0;
+      margin: 3px 0 0;
       font-size: 13px;
-      color: var(--muted);
+      color: var(--cynthia-text-secondary);
+      font-family: var(--cynthia-font-accent);
+      font-variant-numeric: tabular-nums;
     }
     .loopback-pill {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 7px 13px;
+      padding: 7px 14px;
       border-radius: 999px;
-      background: rgba(47,208,112,0.12);
-      border: 1px solid rgba(47,208,112,0.3);
-      color: #8df0b5;
+      background: var(--cynthia-online-bg);
+      border: 1px solid rgba(34, 197, 94, 0.30);
+      color: var(--cynthia-online-text);
+      font-family: var(--cynthia-font-accent);
+      font-variant-numeric: tabular-nums;
       font-size: 12px;
       font-weight: 600;
     }
@@ -142,8 +237,8 @@ export function renderAdminDashboardPage(options) {
       gap: 18px;
     }
     .card {
-      background: var(--card);
-      border: 1px solid var(--border);
+      background: var(--cynthia-surface-1);
+      border: 1px solid var(--cynthia-border-subtle);
       border-radius: 20px;
       padding: 20px;
       grid-column: span 12;
@@ -162,29 +257,33 @@ export function renderAdminDashboardPage(options) {
     }
     .card-head h2 {
       margin: 0;
-      font-size: 16px;
+      font-family: var(--cynthia-font-heading);
+      font-size: 17px;
       font-weight: 700;
+      color: var(--cynthia-pearl);
     }
     .card-sub {
       margin: 2px 0 0;
       font-size: 13px;
-      color: var(--muted);
+      color: var(--cynthia-text-secondary);
     }
     .pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 10px;
+      padding: 4px 11px;
       border-radius: 999px;
+      font-family: var(--cynthia-font-accent);
+      font-variant-numeric: tabular-nums;
       font-size: 12px;
       font-weight: 600;
-      border: 1px solid var(--border);
-      background: #10141f;
-      color: var(--muted);
+      border: 1px solid var(--cynthia-border-subtle);
+      background: var(--cynthia-bg-canvas);
+      color: var(--cynthia-text-secondary);
     }
-    .pill.ok { background: var(--green-bg); border-color: rgba(47,208,112,0.32); color: #8af2b2; }
-    .pill.warn { background: var(--amber-bg); border-color: rgba(255,184,77,0.34); color: #ffd48c; }
-    .pill.err { background: var(--red-bg); border-color: rgba(255,92,108,0.34); color: #ff9ba5; }
+    .pill.ok { background: var(--cynthia-online-bg); border-color: rgba(34, 197, 94, 0.32); color: var(--cynthia-online-text); }
+    .pill.warn { background: var(--cynthia-warning-bg); border-color: rgba(250, 204, 21, 0.34); color: var(--cynthia-warning-text); }
+    .pill.err { background: var(--cynthia-danger-bg); border-color: var(--cynthia-danger-border); color: var(--cynthia-danger-text); }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
     .stat-list {
       display: flex;
@@ -198,85 +297,96 @@ export function renderAdminDashboardPage(options) {
       gap: 12px;
       padding: 10px 12px;
       border-radius: 12px;
-      background: #10141d;
-      border: 1px solid var(--border);
+      background: #0E1226;
+      border: 1px solid var(--cynthia-border-subtle);
       font-size: 13px;
     }
-    .stat-label { color: var(--muted); }
-    .stat-val { font-weight: 600; text-align: right; }
+    .stat-label { color: var(--cynthia-text-secondary); }
+    .stat-val { font-weight: 600; text-align: right; color: var(--cynthia-pearl); }
     label {
       display: block;
       font-size: 12px;
       font-weight: 600;
-      color: #c2cbe0;
+      color: var(--cynthia-text-secondary);
       margin-bottom: 5px;
     }
     input[type="text"], input[type="password"], select, textarea {
       width: 100%;
-      background: #0e121b;
-      border: 1px solid var(--border-strong);
+      background: #0E1226;
+      border: 1.5px solid var(--cynthia-border-strong);
       border-radius: 10px;
-      color: var(--text);
+      color: var(--cynthia-pearl);
       padding: 9px 11px;
       font-size: 13px;
-      font-family: inherit;
+      font-family: var(--cynthia-font-body);
       outline: none;
     }
-    textarea { min-height: 76px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; resize: vertical; }
-    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 76px; font-family: var(--cynthia-font-accent); font-size: 11px; resize: vertical; }
+    input:focus, select:focus, textarea:focus {
+      border: var(--cynthia-focus-border);
+      box-shadow: var(--cynthia-focus-glow);
+      background: var(--cynthia-surface-2);
+    }
     .field-highlight {
-      border-color: var(--amber) !important;
-      box-shadow: 0 0 0 3px rgba(255,184,77,0.24);
+      border-color: var(--cynthia-warning-text) !important;
+      box-shadow: 0 0 0 3px var(--cynthia-warning-bg);
     }
     .creds-box-highlight {
-      border-color: rgba(255,184,77,0.55) !important;
-      box-shadow: 0 0 0 2px rgba(255,184,77,0.18);
+      border-color: rgba(250, 204, 21, 0.55) !important;
+      box-shadow: 0 0 0 2px var(--cynthia-warning-bg);
     }
     .field { margin-bottom: 12px; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .row > .grow { flex: 1; min-width: 160px; }
     .btn {
       appearance: none;
-      border: 1px solid var(--border-strong);
+      border: 1.5px solid var(--cynthia-border-strong);
       border-radius: 11px;
       padding: 9px 14px;
       font-size: 13px;
       font-weight: 600;
+      font-family: var(--cynthia-font-body);
       cursor: pointer;
-      background: var(--card-elev);
-      color: var(--text);
+      background: var(--cynthia-surface-2);
+      color: var(--cynthia-pearl);
       transition: background 120ms ease, border-color 120ms ease;
     }
-    .btn:hover:not(:disabled) { background: #242c3f; border-color: rgba(255,255,255,0.28); }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
+    .btn:hover:not(:disabled) { background: #232C54; border-color: var(--cynthia-periwinkle); }
+    .btn:focus {
+      border: var(--cynthia-focus-border);
+      box-shadow: var(--cynthia-focus-glow);
+      outline: none;
     }
-    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--cynthia-iris);
+      border-color: var(--cynthia-iris);
+      color: var(--cynthia-pearl);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--cynthia-iris-hover); border-color: var(--cynthia-iris-hover); }
     .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 9px; }
     .tabs {
       display: flex;
       gap: 6px;
       padding: 4px;
-      background: #0e121b;
-      border: 1px solid var(--border);
+      background: #0E1226;
+      border: 1px solid var(--cynthia-border-subtle);
       border-radius: 12px;
       margin-bottom: 14px;
     }
     .tab {
       flex: 1;
-      border: none;
+      border: 2px solid transparent;
       border-radius: 9px;
       padding: 8px 10px;
       background: transparent;
-      color: var(--muted);
+      color: var(--cynthia-text-secondary);
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
-    .tab.active { background: var(--accent); color: #fff; }
+    .tab.active { background: var(--cynthia-iris); color: var(--cynthia-pearl); }
+    .tab:focus { border: var(--cynthia-focus-border); box-shadow: var(--cynthia-focus-glow); outline: none; }
     .duid-chips {
       display: flex;
       flex-wrap: wrap;
@@ -286,11 +396,12 @@ export function renderAdminDashboardPage(options) {
     .chip {
       padding: 4px 9px;
       border-radius: 999px;
-      background: #101624;
-      border: 1px solid rgba(56,122,255,0.34);
-      color: #b7d0ff;
+      background: rgba(124, 106, 230, 0.16);
+      border: 1px solid var(--cynthia-border-strong);
+      color: var(--cynthia-periwinkle);
       font-size: 11px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: var(--cynthia-font-accent);
+      font-variant-numeric: tabular-nums;
     }
     .tv-list {
       display: grid;
@@ -299,24 +410,24 @@ export function renderAdminDashboardPage(options) {
       margin-top: 14px;
     }
     .tv-card {
-      background: #10141e;
-      border: 1px solid var(--border);
+      background: #0E1226;
+      border: 1px solid var(--cynthia-border-subtle);
       border-radius: 16px;
       padding: 16px;
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
-    .tv-title { font-size: 15px; font-weight: 700; margin: 0; }
-    .tv-meta { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+    .tv-title { font-family: var(--cynthia-font-heading); font-size: 15px; font-weight: 700; margin: 0; color: var(--cynthia-pearl); }
+    .tv-meta { font-family: var(--cynthia-font-accent); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--cynthia-text-secondary); margin: 2px 0 0; }
     .guide-box {
       padding: 10px 12px;
       border-radius: 12px;
-      background: rgba(255,184,77,0.09);
-      border: 1px solid rgba(255,184,77,0.28);
+      background: var(--cynthia-warning-bg);
+      border: 1px solid rgba(250, 204, 21, 0.30);
       font-size: 12px;
       line-height: 1.5;
-      color: #ffe2b3;
+      color: var(--cynthia-warning-text);
     }
     .guide-box ol { margin: 6px 0 0 18px; padding: 0; }
     .toggle-row {
@@ -325,7 +436,7 @@ export function renderAdminDashboardPage(options) {
       justify-content: space-between;
       gap: 10px;
       font-size: 12px;
-      color: #cfd7e8;
+      color: var(--cynthia-text-secondary);
     }
     .progress-wrap {
       display: flex;
@@ -333,29 +444,29 @@ export function renderAdminDashboardPage(options) {
       gap: 6px;
       padding: 10px 12px;
       border-radius: 12px;
-      background: #0c1018;
-      border: 1px solid var(--border);
+      background: var(--cynthia-bg-canvas);
+      border: 1px solid var(--cynthia-border-subtle);
     }
     .progress-wrap.is-error {
-      background: var(--red-bg);
-      border-color: rgba(255,92,108,0.38);
+      background: var(--cynthia-danger-bg);
+      border-color: var(--cynthia-danger-border);
     }
     .progress-bar-track {
       height: 7px;
       border-radius: 999px;
-      background: #1f2738;
+      background: var(--cynthia-surface-2);
       overflow: hidden;
     }
     .progress-bar-fill {
       height: 100%;
       width: 0%;
-      background: var(--accent);
+      background: var(--cynthia-periwinkle);
       transition: width 160ms ease;
     }
-    .progress-bar-fill.ok { background: var(--green); }
-    .progress-bar-fill.err { background: var(--red); }
-    .progress-msg { font-size: 12px; color: #dbe4f7; line-height: 1.45; }
-    .progress-wrap.is-error .progress-msg { color: #ffb3ba; }
+    .progress-bar-fill.ok { background: var(--cynthia-online-dot); }
+    .progress-bar-fill.err { background: var(--cynthia-danger-text); }
+    .progress-msg { font-size: 12px; color: var(--cynthia-pearl); line-height: 1.45; }
+    .progress-wrap.is-error .progress-msg { color: var(--cynthia-danger-text); }
     .notice {
       padding: 10px 12px;
       border-radius: 11px;
@@ -364,21 +475,34 @@ export function renderAdminDashboardPage(options) {
       display: none;
     }
     .notice.show { display: block; }
-    .notice.ok { background: var(--green-bg); border: 1px solid rgba(47,208,112,0.32); color: #a7f6c4; }
-    .notice.err { background: var(--red-bg); border: 1px solid rgba(255,92,108,0.34); color: #ffb3ba; }
-    .notice.warn { background: var(--amber-bg); border: 1px solid rgba(255,184,77,0.34); color: #ffe0a8; }
-    .muted { color: var(--muted); font-size: 12px; }
+    .notice.ok { background: var(--cynthia-online-bg); border: 1px solid rgba(34, 197, 94, 0.34); color: var(--cynthia-online-text); }
+    .notice.err { background: var(--cynthia-danger-bg); border: 1px solid var(--cynthia-danger-border); color: var(--cynthia-danger-text); }
+    .notice.warn { background: var(--cynthia-warning-bg); border: 1px solid rgba(250, 204, 21, 0.34); color: var(--cynthia-warning-text); }
+    .muted { color: var(--cynthia-text-muted); font-size: 12px; }
     .hidden { display: none !important; }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 5px; }
+    code { font-family: var(--cynthia-font-accent); font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--cynthia-periwinkle); background: rgba(169, 184, 255, 0.10); padding: 1px 6px; border-radius: 5px; }
   </style>
 </head>
 <body>
   <main class="shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark">VL</div>
+        <div class="brand-mark" aria-hidden="true">
+          <svg class="cynthia-emblem" viewBox="0 0 32 32" width="28" height="28" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="cynthia-crescent-grad-admin" x1="4" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#EEF1FA" />
+                <stop offset="45%" stop-color="#A9B8FF" />
+                <stop offset="100%" stop-color="#7C6AE6" />
+              </linearGradient>
+            </defs>
+            <path d="M25.5 9.2A12.2 12.2 0 1 1 9.4 5.6" stroke="#7C6AE6" stroke-width="1.5" stroke-linecap="round" opacity="0.65" />
+            <path d="M20.8 25.4A10.2 10.2 0 1 1 20.8 6.6A8.1 8.1 0 1 0 20.8 25.4Z" fill="url(#cynthia-crescent-grad-admin)" />
+            <path d="M15.2 11.7C15.2 11.0 16.0 10.6 16.6 11.0L23.4 15.3C24.0 15.6 24.0 16.4 23.4 16.7L16.6 21.0C16.0 21.4 15.2 21.0 15.2 20.3V11.7Z" fill="#EEF1FA" />
+          </svg>
+        </div>
         <div>
-          <h1>Cynthia Bridge &mdash; TV Deployer</h1>
+          <h1><span class="cynthia-wordmark">CYNTHIA</span><span class="brand-subtitle-tag">Cynthia Bridge &mdash; TV Deployer</span></h1>
           <p>${safeHost} &middot; Local Admin Console (:${port})</p>
         </div>
       </div>
@@ -432,7 +556,7 @@ export function renderAdminDashboardPage(options) {
           <select id="lan-ip-select"></select>
         </div>
 
-        <div id="autopair-creds-box" class="hidden" style="margin-top: 10px; padding: 12px; border-radius: 12px; background: #10141d; border: 1px solid var(--border);">
+        <div id="autopair-creds-box" class="hidden" style="margin-top: 10px; padding: 12px; border-radius: 12px; background: #0E1226; border: 1px solid var(--cynthia-border-subtle);">
           <div class="muted" style="margin-bottom: 8px;">No pre-saved <code>bridge-token.json</code> found. Enter Vibepollo local admin credentials (used in-memory only, never saved) or a scoped API token for Auto-Pair:</div>
           <div class="row">
             <div class="grow"><input id="vp-user" type="text" placeholder="Vibepollo Username" autocomplete="username" /></div>

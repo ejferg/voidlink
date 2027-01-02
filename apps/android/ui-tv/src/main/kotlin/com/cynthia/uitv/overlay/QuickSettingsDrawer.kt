@@ -115,7 +115,7 @@ fun QuickSettingsDrawerOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Bitrate", fontWeight = FontWeight.SemiBold, color = CynthiaPalette.TextPrimary)
-                    Text("${draftBitrate / 1000} Mbps", fontWeight = FontWeight.Bold, color = CynthiaPalette.Accent)
+                    Text("${draftBitrate / 1000} Mbps", fontWeight = FontWeight.Bold, color = CynthiaPalette.Periwinkle)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickSmallBtn("-") {

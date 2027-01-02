@@ -405,8 +405,8 @@ export function packageUnsignedWgt(options = {}) {
   mkdirSync(stageDir, { recursive: true });
   cpSync(distDir, stageDir, { recursive: true });
 
-  // Ensure config.xml and icon.png are copied from apps/tizen/tizen/ if absent
-  for (const requiredAsset of ["config.xml", "icon.png"]) {
+  // Ensure config.xml, icon.png, and splash-1920x1080.png are copied from apps/tizen/tizen/ if absent
+  for (const requiredAsset of ["config.xml", "icon.png", "splash-1920x1080.png"]) {
     const stagedPath = resolve(stageDir, requiredAsset);
     if (!existsSync(stagedPath)) {
       const fallbackSrc = resolve(appDir, "tizen", requiredAsset);

@@ -11,7 +11,7 @@ globs:
 Every edit inside `apps/android/**` MUST preserve native Kotlin multi-module boundaries, true zero-copy 4K60 HDR10 playback, `<120 MB` release RSS survival on 32-bit 2 GB Shield Cylinder hardware, and strict `:47991` vs. `:47990` TOFU network boundaries.
 
 ## 1. 100% Native Multi-Module Boundaries (`:core-client`, `:ui-tv`, `:app-tv`)
-* **Zero WebView, zero WASM, zero `moonlight-common-c`.** All protocol, WebRTC, audio, and input code is native Kotlin + prebuilt `org.webrtc` (`io.getstream:stream-webrtc-android`).
+* **Zero WebView, zero WASM, zero `moonlight-common-c`.** All protocol, WebRTC, audio, and input code is native Kotlin + prebuilt `org.webrtc` (`io.github.webrtc-sdk:android`, compiled with H.265 RTP depacketization).
 * Keep **`:core-client`** strictly UI-agnostic with **zero** Jetpack Compose, `androidx.tv.*`, or Android View/Activity UI dependencies so future `:ui-mobile` / `:app-mobile` targets share `:core-client` without refactoring.
 * Keep **`:ui-tv`** dependent only on `:core-client` (consuming immutable state flows & callbacks rather than concrete transport/socket internals).
 
@@ -33,7 +33,7 @@ Every edit inside `apps/android/**` MUST preserve native Kotlin multi-module bou
 * Completely unmount in-stream Compose overlays (`if (overlayOpen)`) and Telemetry HUD (`if (hudEnabled)`) during active gameplay so zero Compose redraws occur on the video path.
 
 ## 5. True Zero-Copy 10-Bit HEVC HDR10 (`1–3 ms` Decode)
-* Use maintained prebuilt `org.webrtc` (`io.getstream:stream-webrtc-android`) with a custom `VideoDecoderFactory` configuring `MediaCodec` (`video/hevc`, Main & Main10 `profile-id=2`, `MediaFormat.KEY_LOW_LATENCY = 1` on API 30+) directly against a hardware overlay `SurfaceView.holder.surface`.
+* Use maintained prebuilt `org.webrtc` (`io.github.webrtc-sdk:android` with native H.265 depacketization; note M150+ passes `null` for `VideoDecoder.DecodeInfo` over JNI) with a custom `VideoDecoderFactory` configuring `MediaCodec` (`video/hevc`, Main & Main10 `profile-id=2`, `MediaFormat.KEY_LOW_LATENCY = 1` on API 30+) directly against a hardware overlay `SurfaceView.holder.surface`.
 * **NEVER** pass active video frames through `SurfaceTextureHelper`, `EglRenderer`, or `SurfaceViewRenderer` 8-bit RGB shaders, which strip 10-bit BT.2020 PQ HDR10 metadata and add frame latency.
 
 ## 6. High-Rate Native Input, Verification Gates & Artifact Hygiene

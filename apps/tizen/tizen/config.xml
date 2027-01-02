@@ -15,5 +15,8 @@
     <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
     <tizen:privilege name="http://tizen.org/privilege/filesystem.write"/>
     <tizen:profile name="tv-samsung"/>
+    <tizen:launch_screen ready_when="first-paint">
+        <tizen:ls_default background_image="splash-1920x1080.png" background_color="#0D1021" image_border="0px stretch"/>
+    </tizen:launch_screen>
     <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
 </widget>

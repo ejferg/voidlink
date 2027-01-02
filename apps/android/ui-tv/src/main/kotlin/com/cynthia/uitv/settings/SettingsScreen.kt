@@ -134,7 +134,7 @@ fun CynthiaSettingsScreen(
                     SettingsCategory.VIDEO -> VideoSettingsPanel(state, callbacks)
                     SettingsCategory.CONTROLLER -> ControllerSettingsPanel(state, callbacks)
                     SettingsCategory.AUDIO -> AudioSettingsPanel(state, callbacks)
-                    SettingsCategory.CONNECTION -> ConnectionSettingsPanel(state)
+                    SettingsCategory.CONNECTION -> ConnectionSettingsPanel(state, callbacks)
                     SettingsCategory.ABOUT -> AboutSettingsPanel()
                 }
             }
@@ -293,12 +293,46 @@ private fun AudioSettingsPanel(
 }
 
 @Composable
-private fun ConnectionSettingsPanel(state: CynthiaTvUiState) {
+private fun ConnectionSettingsPanel(
+    state: CynthiaTvUiState,
+    callbacks: CynthiaTvCallbacks,
+) {
     val host = state.selectedHost
     SettingReadoutRow("Active Host", "Selected Vibepollo host", host?.profile?.name ?: "-")
     SettingReadoutRow("Direct Endpoint", "TOFU X.509 SHA-256 pinned HTTPS", host?.let { "https://${it.profile.hostAddress}:${it.profile.vibepolloPort}" } ?: "-")
     SettingReadoutRow("Route", "Direct LAN vs Tailscale WireGuard", host?.route?.badgeLabel ?: "-")
     SettingReadoutRow("VPN Transport", "Android ConnectivityManager TRANSPORT_VPN", state.vpnState.badgeLabel)
+    if (host != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(CynthiaPalette.Surface)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Remove Saved Host",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CynthiaPalette.TextPrimary,
+                )
+                Text(
+                    text = "Delete saved token & host entry for ${host.profile.name}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CynthiaPalette.TextSecondary,
+                )
+            }
+            OneUiPillActionButton(
+                label = "Remove",
+                icon = CynthiaIcon.CLOSE,
+                danger = true,
+                onClick = { callbacks.onDeleteHost(host.profile.id) },
+            )
+        }
+    }
 }
 
 @Composable
@@ -323,7 +357,7 @@ private fun SettingReadoutRow(title: String, subtitle: String, value: String) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = CynthiaPalette.TextPrimary)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = CynthiaPalette.TextSecondary)
         }
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = CynthiaPalette.Accent)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = CynthiaPalette.Periwinkle)
     }
 }
 
@@ -410,7 +444,7 @@ private fun SettingStepperRow(
             ) {
                 Text("-", fontWeight = FontWeight.Bold)
             }
-            Text(valueLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CynthiaPalette.TextPrimary)
+            Text(valueLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CynthiaPalette.Periwinkle)
             Button(
                 onClick = onIncrement,
                 shape = ButtonDefaults.shape(RoundedCornerShape(999.dp)),

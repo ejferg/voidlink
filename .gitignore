@@ -43,7 +43,9 @@ apps/webos/*.ipk
 
 # Android / Gradle build outputs & signing keystores (never commit keystores or APKs!)
 .gradle/
+.kotlin/
 apps/android/.gradle/
+apps/android/.kotlin/
 apps/android/**/build/
 apps/android/local.properties
 local.properties

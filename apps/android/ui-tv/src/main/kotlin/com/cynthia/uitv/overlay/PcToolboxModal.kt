@@ -117,14 +117,14 @@ fun PcToolboxOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.70f)),
+            .background(CynthiaPalette.BgCanvas.copy(alpha = 0.76f)),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
                 .width(780.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(CynthiaPalette.BgCanvas.copy(alpha = 0.96f))
+                .background(CynthiaPalette.SurfaceOverlay)
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -148,12 +148,12 @@ fun PcToolboxOverlay(
                 )
             }
 
-            Text("SESSION CONTROLS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CynthiaPalette.TextSecondary)
+            Text("SESSION CONTROLS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CynthiaPalette.Periwinkle)
             FourColumnTileGrid(sessionTiles)
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            Text("WINDOWS & OVERLAY SHORTCUTS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CynthiaPalette.TextSecondary)
+            Text("WINDOWS & OVERLAY SHORTCUTS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CynthiaPalette.Periwinkle)
             FourColumnTileGrid(shortcutTiles)
         }
     }
@@ -170,8 +170,8 @@ private fun FourColumnTileGrid(tiles: List<ToolboxTile>) {
             ) {
                 for (tile in rowTiles) {
                     val containerColor = when {
-                        tile.danger -> Color(0xFF2A161C)
-                        tile.active -> CynthiaPalette.Accent.copy(alpha = 0.28f)
+                        tile.danger -> CynthiaPalette.DangerBg
+                        tile.active -> CynthiaPalette.Accent
                         else -> CynthiaPalette.Surface
                     }
                     Card(
@@ -180,10 +180,15 @@ private fun FourColumnTileGrid(tiles: List<ToolboxTile>) {
                         shape = CardDefaults.shape(RoundedCornerShape(14.dp)),
                         colors = CardDefaults.colors(
                             containerColor = containerColor,
-                            focusedContainerColor = if (tile.danger) CynthiaPalette.Danger else CynthiaPalette.Accent,
+                            focusedContainerColor = if (tile.danger) CynthiaPalette.DangerActive else CynthiaPalette.AccentHover,
                         ),
                         border = CardDefaults.border(
-                            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))),
+                            border = Border(
+                                BorderStroke(
+                                    1.dp,
+                                    if (tile.danger) CynthiaPalette.DangerBorder else CynthiaPalette.BorderSubtle,
+                                )
+                            ),
                             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
                         ),
                         scale = CardDefaults.scale(focusedScale = 1.03f),
@@ -199,12 +204,16 @@ private fun FourColumnTileGrid(tiles: List<ToolboxTile>) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                CynthiaMonochromeIcon(tile.icon, size = 20.dp, tint = Color.White)
+                                CynthiaMonochromeIcon(
+                                    tile.icon,
+                                    size = 20.dp,
+                                    tint = if (tile.danger) CynthiaPalette.Danger else CynthiaPalette.TextPrimary,
+                                )
                                 Text(
                                     text = tile.badge,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = CynthiaPalette.TextSecondary,
+                                    color = if (tile.danger) CynthiaPalette.Danger else if (tile.active) CynthiaPalette.TextPrimary else CynthiaPalette.Periwinkle,
                                 )
                             }
                             Text(
