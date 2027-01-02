@@ -6,9 +6,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -35,6 +38,57 @@ enum class CynthiaIcon {
     BAR_CHART,
     SHIELD,
     ARROW_LEFT,
+}
+
+/**
+ * Official wordmark-free Cynthia Crescent-Play vector emblem rendered natively on Compose Canvas.
+ */
+@Composable
+fun CynthiaEmblemIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val sx = this.size.width / 32f
+        val sy = this.size.height / 32f
+
+        // Outer subtle Nebula Iris orbital arc
+        drawArc(
+            color = CynthiaPalette.Accent.copy(alpha = 0.65f),
+            startAngle = -35f,
+            sweepAngle = 250f,
+            useCenter = false,
+            topLeft = Offset(3.8f * sx, 3.8f * sy),
+            size = Size(24.4f * sx, 24.4f * sy),
+            style = Stroke(width = 1.5f * sx, cap = StrokeCap.Round),
+        )
+
+        // Waxing lunar crescent C (outer circle minus offset inner circle)
+        val crescentBrush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.0f to CynthiaPalette.TextPrimary,
+                0.45f to CynthiaPalette.Periwinkle,
+                1.0f to CynthiaPalette.Accent,
+            ),
+            start = Offset(4f * sx, 4f * sy),
+            end = Offset(26f * sx, 28f * sy),
+        )
+        val crescentPath = Path().apply {
+            fillType = PathFillType.EvenOdd
+            addOval(Rect(5.8f * sx, 5.8f * sy, 26.2f * sx, 26.2f * sy))
+            addOval(Rect(10.5f * sx, 7.9f * sy, 26.7f * sx, 24.1f * sy))
+        }
+        drawPath(path = crescentPath, brush = crescentBrush)
+
+        // Frosted Moonlight Pearl play prism
+        val playPath = Path().apply {
+            moveTo(15.2f * sx, 11.4f * sy)
+            lineTo(23.6f * sx, 16.0f * sy)
+            lineTo(15.2f * sx, 20.6f * sy)
+            close()
+        }
+        drawPath(path = playPath, color = CynthiaPalette.TextPrimary)
+    }
 }
 
 /**

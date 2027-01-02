@@ -323,7 +323,7 @@ private fun SettingReadoutRow(title: String, subtitle: String, value: String) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = CynthiaPalette.TextPrimary)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = CynthiaPalette.TextSecondary)
         }
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = CynthiaPalette.Accent)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = CynthiaPalette.Periwinkle)
     }
 }
 
@@ -410,7 +410,7 @@ private fun SettingStepperRow(
             ) {
                 Text("-", fontWeight = FontWeight.Bold)
             }
-            Text(valueLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CynthiaPalette.TextPrimary)
+            Text(valueLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CynthiaPalette.Periwinkle)
             Button(
                 onClick = onIncrement,
                 shape = ButtonDefaults.shape(RoundedCornerShape(999.dp)),
