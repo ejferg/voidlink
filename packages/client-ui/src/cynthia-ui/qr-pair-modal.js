@@ -16,7 +16,7 @@ import {
   PAIR_START_PATH,
   PAIR_TTL_SECONDS,
   buildPairUrls,
-} from "@voidlink/core";
+} from "@cynthia/core";
 import { focusElementWithRing } from "../input/index.js";
 import { renderQrSvg } from "./qr-svg.js";
 
@@ -51,7 +51,7 @@ function detectDeviceName(isTizen) {
       }
     }
   } catch (_err) {}
-  return isTizen ? "Samsung Tizen TV" : "VoidLink Web Client";
+  return isTizen ? "Samsung Tizen TV" : "Cynthia Web Client";
 }
 
 export function createQrPairModal(options) {

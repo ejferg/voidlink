@@ -19,13 +19,13 @@ async function importVibepolloNativeTransport() {
   // Rewrite relative & workspace imports so Node ESM can execute directly without Vite
   const raw = fs.readFileSync(srcPath, "utf8");
   const rewritten = raw
-    .replace(/from\s+["']@voidlink\/core["']/g, `from ${JSON.stringify(coreDistUrl)}`)
+    .replace(/from\s+["']@cynthia\/core["']/g, `from ${JSON.stringify(coreDistUrl)}`)
     .replace(/from\s+["']\.\.\/webrtc\/index\.js["']/g, `from ${JSON.stringify(webrtcUrl)}`)
     .replace(/from\s+["']\.\.\/input\/index\.js["']/g, `from ${JSON.stringify(inputUrl)}`)
     .replace(/from\s+["']\.\/cover-cache\.js["']/g, `from ${JSON.stringify(coverUrl)}`);
 
-  // Also ensure src/webrtc/capabilities.js resolves @voidlink/core if needed:
-  // Instead of relying on node resolving @voidlink/core inside webrtc/capabilities.js,
+  // Also ensure src/webrtc/capabilities.js resolves @cynthia/core if needed:
+  // Instead of relying on node resolving @cynthia/core inside webrtc/capabilities.js,
   // stub minimal browser-independent webrtc/input/cover modules via inline data URLs.
   const stubWebrtc =
     "data:text/javascript;base64," +
@@ -50,7 +50,7 @@ async function importVibepolloNativeTransport() {
     Buffer.from("export function createCoverCache(){return {fetchAuthenticatedCover: async () => null};}", "utf8").toString("base64");
 
   const finalSrc = raw
-    .replace(/from\s+["']@voidlink\/core["']/g, `from ${JSON.stringify(coreDistUrl)}`)
+    .replace(/from\s+["']@cynthia\/core["']/g, `from ${JSON.stringify(coreDistUrl)}`)
     .replace(/from\s+["']\.\.\/webrtc\/index\.js["']/g, `from ${JSON.stringify(stubWebrtc)}`)
     .replace(/from\s+["']\.\.\/input\/index\.js["']/g, `from ${JSON.stringify(stubInput)}`)
     .replace(/from\s+["']\.\/cover-cache\.js["']/g, `from ${JSON.stringify(stubCover)}`);
@@ -68,7 +68,7 @@ function makeJsonResponse(status, data) {
   };
 }
 
-describe("@voidlink/client-ui Vibepollo transport readiness gate, capability caching & watchdog", () => {
+describe("@cynthia/client-ui Vibepollo transport readiness gate, capability caching & watchdog", () => {
   it("caches capabilities in connect() and rejects cleanly when availability.state !== 'ready'", async () => {
     const mod = await importVibepolloNativeTransport();
     const prevFetch = globalThis.fetch;
@@ -190,7 +190,7 @@ describe("@voidlink/client-ui Vibepollo transport readiness gate, capability cac
           assert.equal(err.vibepolloPort, 47990);
           assert.match(
             err.message,
-            /Gaming PC is awake \(VoidLink Bridge online\), waiting for Vibepollo \(:47990\) service/i
+            /Gaming PC is awake \(Cynthia Bridge online\), waiting for Vibepollo \(:47990\) service/i
           );
           return true;
         }

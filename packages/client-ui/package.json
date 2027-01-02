@@ -1,8 +1,8 @@
 {
-  "name": "@voidlink/client-ui",
+  "name": "@cynthia/client-ui",
   "version": "0.1.0",
   "private": true,
-  "description": "Shared 10-foot TV UI, WebRTC streaming engine, input/gamepad remapping, and PlatformAdapter contract for VoidLink clients",
+  "description": "Shared 10-foot TV UI, WebRTC streaming engine, input/gamepad remapping, and PlatformAdapter contract for Cynthia clients",
   "license": "GPL-3.0-only",
   "type": "module",
   "main": "./src/index.ts",
@@ -13,7 +13,7 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./styles.css": "./src/voidlink-ui/styles.css",
+    "./styles.css": "./src/cynthia-ui/styles.css",
     "./platform": {
       "types": "./src/platform/index.ts",
       "import": "./src/platform/index.ts",
@@ -22,11 +22,11 @@
     "./transport": "./src/transport/index.js",
     "./webrtc": "./src/webrtc/index.js",
     "./input": "./src/input/index.js",
-    "./ui": "./src/voidlink-ui/index.js",
-    "./shell": "./src/voidlink-ui/shell-markup.js"
+    "./ui": "./src/cynthia-ui/index.js",
+    "./shell": "./src/cynthia-ui/shell-markup.js"
   },
   "dependencies": {
-    "@voidlink/core": "workspace:*"
+    "@cynthia/core": "workspace:*"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",

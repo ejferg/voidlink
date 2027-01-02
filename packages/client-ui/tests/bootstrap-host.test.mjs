@@ -19,7 +19,7 @@ async function importBootstrapModules() {
     "utf8"
   );
   const rewritten = bootstrapSrc
-    .replace(/from\s+["']@voidlink\/core["']/g, `from ${JSON.stringify(coreDistUrl)}`)
+    .replace(/from\s+["']@cynthia\/core["']/g, `from ${JSON.stringify(coreDistUrl)}`)
     .replace(/from\s+["']\.\/host-store\.js["']/g, `from ${JSON.stringify(hostStoreUrl)}`);
   const dataUrl =
     "data:text/javascript;base64," + Buffer.from(rewritten, "utf8").toString("base64");
@@ -46,7 +46,7 @@ function createMemoryStorage(initial = {}) {
   };
 }
 
-describe("@voidlink/client-ui bootstrap-host.json non-destructive pre-pair hook", () => {
+describe("@cynthia/client-ui bootstrap-host.json non-destructive pre-pair hook", () => {
   it("silently ignores 404, missing file, network error, and invalid JSON", async () => {
     const { createHostStore, loadBootstrapHostFromUrl } = await importBootstrapModules();
     const storage = createMemoryStorage();
@@ -78,8 +78,8 @@ describe("@voidlink/client-ui bootstrap-host.json non-destructive pre-pair hook"
   it("inserts bootstrap host without touching unrelated hosts, settings, or profiles, and never logs secrets", async () => {
     const { BACKENDS, createHostStore, loadBootstrapHostFromUrl } = await importBootstrapModules();
     const storage = createMemoryStorage({
-      voidlink_tizen_settings_v1: JSON.stringify({ resolution: "3840x2160", bitrateKbps: 80000 }),
-      voidlink_gamepad_profiles_v1: JSON.stringify({ razer: { innerDeadzone: 0.06 } }),
+      cynthia_tizen_settings_v1: JSON.stringify({ resolution: "3840x2160", bitrateKbps: 80000 }),
+      cynthia_gamepad_profiles_v1: JSON.stringify({ razer: { innerDeadzone: 0.06 } }),
     });
     const hostStore = createHostStore(storage);
 
@@ -144,11 +144,11 @@ describe("@voidlink/client-ui bootstrap-host.json non-destructive pre-pair hook"
     assert.equal(office.apiToken, "tok_office_existing");
     assert.equal(gaming.baseUrl, "http://10.0.0.40:47991");
     assert.equal(gaming.apiToken, secretToken);
-    assert.deepEqual(JSON.parse(storage.getItem("voidlink_tizen_settings_v1")), {
+    assert.deepEqual(JSON.parse(storage.getItem("cynthia_tizen_settings_v1")), {
       resolution: "3840x2160",
       bitrateKbps: 80000,
     });
-    assert.deepEqual(JSON.parse(storage.getItem("voidlink_gamepad_profiles_v1")), {
+    assert.deepEqual(JSON.parse(storage.getItem("cynthia_gamepad_profiles_v1")), {
       razer: { innerDeadzone: 0.06 },
     });
   });

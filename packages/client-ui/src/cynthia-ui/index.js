@@ -1,4 +1,4 @@
-export { createVoidLinkToolbox } from "./toolbox.js";
+export { createCynthiaToolbox } from "./toolbox.js";
 export { createPcToolbox, PC_SHORTCUTS } from "./pc-toolbox.js";
 export { createRemapperModal } from "./remapper-modal.js";
 export { createPickerController, updatePickerTriggerLabel } from "./picker.js";

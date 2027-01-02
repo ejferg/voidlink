@@ -1,11 +1,11 @@
 /**
- * Shared PlatformAdapter Contract for VoidLink WebRTC Clients
+ * Shared PlatformAdapter Contract for Cynthia WebRTC Clients
  * (Samsung Tizen, LG webOS, Browser / PWA, and future TV platforms).
  *
  * Strictly Chrome 79/80+ (ES2020) safe with zero platform globals required at import time.
  */
 
-import type { VideoCodec } from "@voidlink/core";
+import type { VideoCodec } from "@cynthia/core";
 
 export type ClientPlatformId = "tizen" | "webos" | "web" | "android-tv";
 
@@ -26,10 +26,10 @@ export interface PlatformAdapter {
   /** Platform identifier (e.g., "tizen", "webos", "web"). */
   readonly id: ClientPlatformId;
 
-  /** Display application name (e.g., "VoidLink-Tizen", "VoidLink-webOS", "VoidLink"). */
+  /** Display application name (e.g., "Cynthia", "Cynthia-Tizen", "Cynthia-webOS"). */
   readonly appName: string;
 
-  /** Console log prefix (e.g., "[VoidLink-Tizen]"). */
+  /** Console log prefix (e.g., "[Cynthia-Tizen]"). */
   readonly logPrefix: string;
 
   /** Design system label displayed in the About settings panel. */
@@ -114,10 +114,10 @@ export type PlatformAdapterOverrides = Partial<Omit<PlatformAdapter, "storageKey
 };
 
 export const DEFAULT_STORAGE_KEYS: Readonly<PlatformStorageKeys> = Object.freeze({
-  hosts: "voidlink_tizen_hosts_v1",
-  prefs: "voidlink_tizen_settings_v1",
-  gamepadProfiles: "voidlink.tizen.gamepad-profiles.v1",
-  coverCacheDb: "voidlink-tizen-cover-cache",
+  hosts: "cynthia_tizen_hosts_v1",
+  prefs: "cynthia_tizen_settings_v1",
+  gamepadProfiles: "cynthia_tizen_gamepad_profiles_v1",
+  coverCacheDb: "cynthia_tizen_cover_cache",
 });
 
 export function isDefaultBackKeyEvent(
@@ -144,9 +144,9 @@ export function createDefaultPlatformAdapter(
 ): PlatformAdapter {
   const ov = overrides || {};
   const id: ClientPlatformId = ov.id || "web";
-  const appName = ov.appName || "VoidLink";
+  const appName = ov.appName || "Cynthia";
   const logPrefix = ov.logPrefix || "[" + appName + "]";
-  const designSystemLabel = ov.designSystemLabel || "One UI TV × VoidLink";
+  const designSystemLabel = ov.designSystemLabel || "One UI TV × Cynthia";
   const fpsHintText =
     ov.fpsHintText ||
     "Stream refresh cadence (60 FPS recommended on Smart TVs for lowest WebRTC latency)";
@@ -207,7 +207,7 @@ export function createDefaultPlatformAdapter(
     getDeviceName:
       typeof ov.getDeviceName === "function"
         ? ov.getDeviceName
-        : () => (isTvMode() ? appName + " TV" : "VoidLink Web Client"),
+        : () => (isTvMode() ? appName + " TV" : "Cynthia Web Client"),
     getDefaultCodec:
       typeof ov.getDefaultCodec === "function"
         ? ov.getDefaultCodec

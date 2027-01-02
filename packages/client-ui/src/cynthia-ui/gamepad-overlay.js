@@ -1,7 +1,7 @@
 /**
- * Optional VoidLink Gamepad Visual Feedback Overlay (Chrome 85 safe)
+ * Optional Cynthia Gamepad Visual Feedback Overlay (Chrome 79/80 safe)
  *
- * Inspired by upstream VoidLink's AbstractGamepadOverlayWidgetView.swift:
+ * Inspired by upstream Moonlight/VoidLink's gamepad overlay:
  *  - Completely hidden (`hidden` / `display: none !important`) and ZERO polling
  *    by default so Samsung's hardware video plane remains untouched.
  *  - When explicitly toggled ON from Settings or Radial Menu -> More, renders a

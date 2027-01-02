@@ -15,7 +15,7 @@ import {
   parseFmtpParam,
   sdpOffersCodec,
   separateAudioSync,
-} from "@voidlink/core";
+} from "@cynthia/core";
 
 export {
   PLAYOUT_DELAY_URI,

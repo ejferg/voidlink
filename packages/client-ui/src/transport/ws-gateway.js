@@ -39,7 +39,7 @@ export function createWsGatewayTransport(hostProfile, options) {
   const clientName =
     typeof opts.clientName === "string" && opts.clientName.trim()
       ? opts.clientName.trim()
-      : "VoidLink-Tizen";
+      : "Cynthia-Tizen";
   const log = typeof opts.log === "function" ? opts.log : function () {};
   const profileStore = opts.profileStore || null;
   const onCredentialsUpdated =

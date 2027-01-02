@@ -18,7 +18,7 @@ import {
   HIGH_BITRATE_NIC_THRESHOLD_KBPS,
   findNearestBitrateIndex,
   getBitrateStepsKbps,
-} from "@voidlink/core";
+} from "@cynthia/core";
 import { focusElementWithRing } from "../input/index.js";
 
 function updateSliderFill(sliderEl) {
@@ -35,7 +35,7 @@ function updateSliderFill(sliderEl) {
     "%, #282e3c 100%)";
 }
 
-export function createVoidLinkToolbox(options) {
+export function createCynthiaToolbox(options) {
   const opts = options || {};
   const rootEl = opts.rootEl;
 

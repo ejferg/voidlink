@@ -1,5 +1,5 @@
 /**
- * VoidLink-Tizen — Compact Concentric 340x340 One UI Radial Menu (Chrome 85 safe)
+ * Cynthia — Compact Concentric 340x340 One UI Radial Menu (Chrome 79/80 safe)
  *
  * Geometry:
  *  - viewBox="0 0 340 340", center (170, 170)
@@ -77,7 +77,7 @@ export function createRadialMenu(options) {
   let runtimeState = {
     stickMouse: false,
     showHud: false,
-    appTitle: "VoidLink-Tizen",
+    appTitle: "Cynthia",
   };
 
   function currentSectors() {
@@ -215,7 +215,7 @@ export function createRadialMenu(options) {
       centerIcon.innerHTML = renderIcon(active.icon, 24);
     }
     if (centerTitle) {
-      centerTitle.textContent = active ? active.title : "VoidLink";
+      centerTitle.textContent = active ? active.title : "Cynthia";
     }
     if (centerSub) {
       centerSub.textContent = active ? active.subtitle : "";

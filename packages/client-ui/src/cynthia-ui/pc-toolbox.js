@@ -1,5 +1,5 @@
 /**
- * 4-Column PC Shortcut Toolbox Modal (One UI Tizen 2026 × VoidLink TV)
+ * 4-Column PC Shortcut Toolbox Modal (One UI TV × Cynthia)
  *
  * All 12 tiles use unified 22x22 monochrome 1.85px-stroke SVGs from src/ui/icons.js
  * (zero emojis or raw Unicode symbols). Strictly Chrome 85 safe.

@@ -1,13 +1,13 @@
 /**
- * Persistent Host Store for VoidLink-Tizen (Chrome 85 safe)
+ * Persistent Host Store for Cynthia (Chrome 79/80 safe)
  *
- * Uses an isolated storage key (`voidlink_tizen_hosts_v1`) completely separate
- * from app settings (`voidlink_tizen_settings_v1`) so saving Video/Controller/Audio
+ * Uses an isolated storage key (`cynthia_tizen_hosts_v1`) completely separate
+ * from app settings (`cynthia_tizen_settings_v1`) so saving Video/Controller/Audio
  * preferences can never reset hosts or Bearer API tokens.
  *
  * Guarantees:
  *  - Auto-loads from storage on creation (survives page refresh & Vite HMR).
- *  - Seamlessly migrates existing entries from `voidlink.tizen.hosts.v1` and
+ *  - Seamlessly migrates existing entries from `cynthia.tizen.hosts.v1` and
  *    legacy `moonlight-webrtc.client.gateways.v1`.
  *  - Matches existing hosts by `id` OR normalized `baseUrl` / `host:port`.
  *  - NEVER clobbers an existing saved `apiToken` with an empty string unless
@@ -19,8 +19,8 @@ export const BACKENDS = Object.freeze({
   WS_GATEWAY: "ws-gateway",
 });
 
-export const HOSTS_STORAGE_KEY = "voidlink_tizen_hosts_v1";
-const PREV_HOSTS_STORAGE_KEY = "voidlink.tizen.hosts.v1";
+export const HOSTS_STORAGE_KEY = "cynthia_tizen_hosts_v1";
+const PREV_HOSTS_STORAGE_KEY = "cynthia.tizen.hosts.v1";
 const LEGACY_GATEWAY_KEY = "moonlight-webrtc.client.gateways.v1";
 
 function sanitizeBaseUrl(raw) {
@@ -177,7 +177,7 @@ export function createHostStore(storage, options) {
         if (norm) hosts.push(norm);
       }
     } else {
-      // One-time migration from previous key (`voidlink.tizen.hosts.v1`) or legacy gateway key
+      // One-time migration from previous key (`cynthia.tizen.hosts.v1`) or legacy gateway key
       const prevList = readArrayFromKey(PREV_HOSTS_STORAGE_KEY);
       if (prevList && prevList.length > 0) {
         for (let i = 0; i < prevList.length; i += 1) {
