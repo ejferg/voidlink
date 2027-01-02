@@ -32,6 +32,7 @@ import com.cynthia.uitv.state.PcShortcutCatalog
 import com.cynthia.uitv.state.StreamOverlay
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
+import com.cynthia.uitv.theme.CynthiaFonts
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaMonochromeIcon
 import com.cynthia.uitv.theme.CynthiaPalette
@@ -186,11 +187,12 @@ private fun FourColumnTileGrid(tiles: List<ToolboxTile>) {
                             border = Border(
                                 BorderStroke(
                                     1.dp,
-                                    if (tile.danger) CynthiaPalette.DangerBorder else CynthiaPalette.KeylineBorder,
+                                    if (tile.danger) CynthiaPalette.DangerBorder else CynthiaPalette.BorderSubtle,
                                 )
                             ),
                             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
                         ),
+                        glow = CardDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
                         scale = CardDefaults.scale(focusedScale = 1.03f),
                     ) {
                         Column(
@@ -211,6 +213,7 @@ private fun FourColumnTileGrid(tiles: List<ToolboxTile>) {
                                 )
                                 Text(
                                     text = tile.badge,
+                                    fontFamily = CynthiaFonts.Accent,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (tile.danger) CynthiaPalette.Danger else if (tile.active) CynthiaPalette.TextPrimary else CynthiaPalette.Periwinkle,

@@ -50,6 +50,7 @@ import com.cynthia.uitv.state.BitrateStepCatalog
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
 import com.cynthia.uitv.state.StreamOverlay
+import com.cynthia.uitv.theme.CynthiaFonts
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaPalette
 
@@ -440,12 +441,13 @@ private fun QuickSmallBtn(
             border = Border(
                 BorderStroke(
                     width = if (active) 1.5.dp else 1.dp,
-                    color = if (active) CynthiaPalette.AccentHover else CynthiaPalette.KeylineBorder,
+                    color = if (active) CynthiaPalette.AccentHover else CynthiaPalette.BorderSubtle,
                 )
             ),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
+        glow = ButtonDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
     ) {
-        Text(label, fontWeight = FontWeight.SemiBold)
+        Text(label, fontFamily = CynthiaFonts.Body, fontWeight = FontWeight.SemiBold)
     }
 }

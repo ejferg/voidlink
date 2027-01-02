@@ -1,6 +1,7 @@
 package com.cynthia.uitv.overlay
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +14,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.cynthia.core.webrtc.StreamTelemetrySnapshot
+import com.cynthia.uitv.theme.CynthiaFonts
 import com.cynthia.uitv.theme.CynthiaPalette
 
 /**
@@ -47,6 +48,7 @@ fun TelemetryHudOverlay(
             modifier = Modifier
                 .clip(RoundedCornerShape(14.dp))
                 .background(CynthiaPalette.SurfaceOverlay)
+                .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(14.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -83,16 +85,17 @@ private fun HudMetric(
         Text(
             text = label,
             fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = CynthiaFonts.Accent,
+            fontWeight = FontWeight.Medium,
             color = CynthiaPalette.TextSecondary,
         )
         Text(
             text = value,
             fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = CynthiaFonts.Accent,
             fontWeight = FontWeight.Bold,
             color = valueColor,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         )
     }
 }

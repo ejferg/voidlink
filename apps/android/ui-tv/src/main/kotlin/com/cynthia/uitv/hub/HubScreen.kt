@@ -45,7 +45,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +67,7 @@ import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
 import com.cynthia.uitv.state.HubAppUiItem
 import com.cynthia.uitv.state.HubHostUiItem
+import com.cynthia.uitv.theme.CynthiaFonts
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaMonochromeIcon
 import com.cynthia.uitv.theme.CynthiaPalette
@@ -75,7 +76,6 @@ import com.cynthia.uitv.theme.cynthiaAmbientCanvas
 private enum class ModalOpener {
     NONE,
     HOST_PILL,
-    HOST_MORE,
     ADD_HOST_BTN,
     REFRESH_BTN,
 }
@@ -88,13 +88,12 @@ fun CynthiaHubScreen(
     coverLoader: CynthiaCoverImageLoader? = null,
 ) {
     val hasActiveModal = state.hasActiveHubModal
-    var homeFocusZone by remember { mutableStateOf(HomeFocusZone.HEADER_OR_HOST) }
+    var homeFocusZone by remember { mutableStateOf(HomeFocusZone.HOST_PILL) }
     var focusedApp by remember { mutableStateOf<RemoteApp?>(null) }
     var lastOpener by remember { mutableStateOf(ModalOpener.NONE) }
     var wasModalOpen by remember { mutableStateOf(false) }
 
     val hostPillRequester = remember { FocusRequester() }
-    val hostMoreRequester = remember { FocusRequester() }
     val addHostRequester = remember { FocusRequester() }
     val refreshRequester = remember { FocusRequester() }
 
@@ -102,8 +101,7 @@ fun CynthiaHubScreen(
     LaunchedEffect(hasActiveModal) {
         if (wasModalOpen && !hasActiveModal) {
             val target = when (lastOpener) {
-                ModalOpener.HOST_PILL -> hostPillRequester
-                ModalOpener.HOST_MORE -> hostMoreRequester
+                ModalOpener.HOST_PILL -> if (state.selectedHost != null) hostPillRequester else addHostRequester
                 ModalOpener.ADD_HOST_BTN -> addHostRequester
                 ModalOpener.REFRESH_BTN -> refreshRequester
                 ModalOpener.NONE -> if (state.selectedHost != null) hostPillRequester else addHostRequester
@@ -117,8 +115,10 @@ fun CynthiaHubScreen(
     val contextualHints = remember(
         state.screen,
         state.hasActiveHubModal,
+        state.switchHostModalOpen,
         state.addHostModal.visible,
         state.hasRunningApp,
+        state.hosts.size,
         state.selectedHost?.profile?.id,
         homeFocusZone,
         focusedApp?.id,
@@ -140,11 +140,7 @@ fun CynthiaHubScreen(
                 when (ev.key) {
                     Key.ButtonY -> {
                         val hostId = state.selectedHost?.profile?.id ?: return@onPreviewKeyEvent false
-                        lastOpener = if (homeFocusZone == HomeFocusZone.HEADER_OR_HOST) {
-                            ModalOpener.HOST_MORE
-                        } else {
-                            ModalOpener.HOST_PILL
-                        }
+                        lastOpener = ModalOpener.HOST_PILL
                         callbacks.onOpenHostMenu(hostId)
                         true
                     }
@@ -174,8 +170,8 @@ fun CynthiaHubScreen(
                 }
                 .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 20.dp),
         ) {
-            // Streamlined Single-Row Top Header Bar:
-            // Top-Left: Primary Host Switcher Pill + Adjacent Standalone ⋯ Button
+            // Streamlined Single-Row Top Header Bar (Option B):
+            // Top-Left: ONE single unified Console Host Pill (no brand pill, no Local LAN pill, no adjacent ⋯ button)
             // Top-Right: Refresh, Add Host, Settings
             Row(
                 modifier = Modifier
@@ -184,67 +180,48 @@ fun CynthiaHubScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    val activeHost = state.selectedHost
-                    if (activeHost != null) {
-                        PrimaryHostSwitcherPill(
-                            item = activeHost,
-                            hasMultipleHosts = state.hosts.size > 1,
-                            modifier = Modifier
-                                .focusRequester(hostPillRequester)
-                                .onFocusChanged {
-                                    if (it.isFocused) {
-                                        homeFocusZone = HomeFocusZone.HEADER_OR_HOST
-                                        focusedApp = null
-                                    }
-                                },
-                            onClick = {
-                                lastOpener = ModalOpener.HOST_PILL
-                                if (state.hosts.size > 1) {
-                                    callbacks.onOpenSwitchHost()
-                                } else {
-                                    callbacks.onOpenHostMenu(activeHost.profile.id)
+                val activeHost = state.selectedHost
+                if (activeHost != null) {
+                    PrimaryHostSwitcherPill(
+                        item = activeHost,
+                        hasMultipleHosts = state.hosts.size > 1,
+                        modifier = Modifier
+                            .focusRequester(hostPillRequester)
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    homeFocusZone = HomeFocusZone.HOST_PILL
+                                    focusedApp = null
                                 }
                             },
-                        )
-
-                        StandaloneHostMoreButton(
-                            modifier = Modifier
-                                .focusRequester(hostMoreRequester)
-                                .onFocusChanged {
-                                    if (it.isFocused) {
-                                        homeFocusZone = HomeFocusZone.HEADER_OR_HOST
-                                        focusedApp = null
-                                    }
-                                },
-                            onClick = {
-                                lastOpener = ModalOpener.HOST_MORE
+                        onClick = {
+                            lastOpener = ModalOpener.HOST_PILL
+                            if (state.hosts.size > 1) {
+                                callbacks.onOpenSwitchHost()
+                            } else {
                                 callbacks.onOpenHostMenu(activeHost.profile.id)
-                            },
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(CynthiaPalette.Surface)
-                                .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(16.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                CynthiaMonochromeIcon(CynthiaIcon.MONITOR, size = 18.dp, tint = CynthiaPalette.Periwinkle)
-                                Text(
-                                    text = "No Gaming PCs",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = CynthiaPalette.TextSecondary,
-                                )
                             }
+                        },
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CynthiaPalette.Surface)
+                            .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CynthiaMonochromeIcon(CynthiaIcon.MONITOR, size = 18.dp, tint = CynthiaPalette.Periwinkle)
+                            Text(
+                                text = "No Gaming PCs",
+                                fontFamily = CynthiaFonts.Heading,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CynthiaPalette.TextSecondary,
+                            )
                         }
                     }
                 }
@@ -257,7 +234,7 @@ fun CynthiaHubScreen(
                             .focusRequester(refreshRequester)
                             .onFocusChanged {
                                 if (it.isFocused) {
-                                    homeFocusZone = HomeFocusZone.HEADER_OR_HOST
+                                    homeFocusZone = HomeFocusZone.HEADER_ACTION
                                     focusedApp = null
                                 }
                             },
@@ -271,7 +248,7 @@ fun CynthiaHubScreen(
                             .focusRequester(addHostRequester)
                             .onFocusChanged {
                                 if (it.isFocused) {
-                                    homeFocusZone = HomeFocusZone.HEADER_OR_HOST
+                                    homeFocusZone = HomeFocusZone.HEADER_ACTION
                                     focusedApp = null
                                 }
                             },
@@ -285,7 +262,7 @@ fun CynthiaHubScreen(
                         icon = CynthiaIcon.SETTINGS,
                         modifier = Modifier.onFocusChanged {
                             if (it.isFocused) {
-                                homeFocusZone = HomeFocusZone.HEADER_OR_HOST
+                                homeFocusZone = HomeFocusZone.HEADER_ACTION
                                 focusedApp = null
                             }
                         },
@@ -318,7 +295,7 @@ fun CynthiaHubScreen(
                 Text(
                     text = state.selectedHost?.profile?.name?.let { "$it • Applications" } ?: "Applications",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = CynthiaPalette.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -343,7 +320,7 @@ fun CynthiaHubScreen(
                         .padding(top = 14.dp, bottom = 54.dp, start = 16.dp, end = 16.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(CynthiaPalette.Surface)
-                        .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(20.dp)),
+                        .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -387,8 +364,7 @@ fun CynthiaHubScreen(
                     }
                 }
             } else {
-                // 5-Column Gaming Hub Poster Grid with top/edge contentPadding so 1.03x focus scale never clips
-                // Extra bottom padding leaves clean breathing room above the bottom-right contextual action pill.
+                // 5-Column Gaming Hub Poster Grid with generous top/edge contentPadding so 1.03x focus scale never clips
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(5),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -469,9 +445,13 @@ fun CynthiaHubScreen(
 }
 
 /**
- * Single-border Primary Host Switcher Pill for the top-left of the Home header:
- * - `1.dp` subtle keyline border when unfocused, single crisp `2.dp` white focus border on the whole pill when focused.
- * - `36.dp` Monitor icon badge + bold hostname (+ subtle `▾` chevron if >1 host saved) + status dot & connection subtitle.
+ * Single unified Console Host Pill (Option B) for the top-left of the Home header:
+ * - `#131830` surface, `1.dp` `rgba(169, 184, 255, 0.14)` subtle periwinkle border unfocused,
+ *   single clean `2.dp` `#EEF1FA` focus border + periwinkle glow when focused (zero nested borders).
+ * - `36.dp` Monitor icon badge + `Outfit` hostname + `#22C55E`/`#FDE047`/`#7E88B0` status dot
+ *   and `Space Grotesk` transport subtitle (`Direct :47990 LAN` / `Tailscale :47990` / `Offline`).
+ * - Integrated subtle `1.85.dp`-stroke downward chevron (`▾` in `#A9B8FF`) inside right padding ONLY
+ *   when `hasMultipleHosts == true` (omitted when only 1 host is saved).
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -492,15 +472,21 @@ private fun PrimaryHostSwitcherPill(
             focusedContainerColor = CynthiaPalette.SurfaceHover,
         ),
         border = CardDefaults.border(
-            border = Border(BorderStroke(1.dp, CynthiaPalette.KeylineBorder)),
+            border = Border(BorderStroke(1.dp, CynthiaPalette.BorderSubtle)),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
+        glow = CardDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
         scale = CardDefaults.scale(focusedScale = 1.03f),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(
+                start = 12.dp,
+                end = if (hasMultipleHosts) 14.dp else 16.dp,
+                top = 8.dp,
+                bottom = 8.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -521,30 +507,18 @@ private fun PrimaryHostSwitcherPill(
             }
 
             Column(
-                modifier = Modifier.widthIn(min = 124.dp, max = 220.dp),
+                modifier = Modifier.widthIn(min = 126.dp, max = 228.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = item.profile.name,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CynthiaPalette.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (hasMultipleHosts) {
-                        CynthiaMonochromeIcon(
-                            icon = CynthiaIcon.CHEVRON_DOWN,
-                            size = 14.dp,
-                            tint = CynthiaPalette.TextSecondary,
-                        )
-                    }
-                }
+                Text(
+                    text = item.profile.name,
+                    fontFamily = CynthiaFonts.Heading,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CynthiaPalette.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -557,53 +531,25 @@ private fun PrimaryHostSwitcherPill(
                     )
                     Text(
                         text = subtitle,
+                        fontFamily = CynthiaFonts.Accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = CynthiaPalette.TextSecondary,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        }
-    }
-}
 
-/**
- * Standalone circular `⋯` Host Menu button positioned adjacent to the Primary Host Pill.
- */
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun StandaloneHostMoreButton(
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.size(44.dp),
-        contentPadding = PaddingValues(0.dp),
-        shape = ButtonDefaults.shape(CircleShape),
-        colors = ButtonDefaults.colors(
-            containerColor = CynthiaPalette.Surface,
-            focusedContainerColor = CynthiaPalette.Accent,
-            contentColor = CynthiaPalette.TextPrimary,
-            focusedContentColor = CynthiaPalette.TextPrimary,
-        ),
-        border = ButtonDefaults.border(
-            border = Border(BorderStroke(1.dp, CynthiaPalette.KeylineBorder)),
-            focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
-        ),
-        scale = ButtonDefaults.scale(focusedScale = 1.04f),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            CynthiaMonochromeIcon(
-                icon = CynthiaIcon.MORE_HORIZONTAL,
-                size = 20.dp,
-                tint = CynthiaPalette.TextPrimary,
-            )
+            if (hasMultipleHosts) {
+                CynthiaMonochromeIcon(
+                    icon = CynthiaIcon.CHEVRON_DOWN,
+                    size = 16.dp,
+                    tint = CynthiaPalette.Periwinkle,
+                    strokeWidth = 1.85.dp,
+                )
+            }
         }
     }
 }
@@ -711,9 +657,10 @@ private fun AppPosterCard(
             focusedContainerColor = CynthiaPalette.SurfaceHover,
         ),
         border = CardDefaults.border(
-            border = Border(BorderStroke(1.dp, CynthiaPalette.KeylineBorder)),
+            border = Border(BorderStroke(1.dp, CynthiaPalette.BorderSubtle)),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
+        glow = CardDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
         scale = CardDefaults.scale(focusedScale = 1.03f),
         modifier = Modifier
             .fillMaxWidth()
@@ -736,15 +683,17 @@ private fun AppPosterCard(
                     item.app.title.contains("desktop", ignoreCase = true) -> CynthiaIcon.MONITOR
                     else -> CynthiaIcon.GAMEPAD
                 }
+                // Cynthia celestial satin fallback gradient (#0D1021 / #192044 / #312A6E / #7C6AE6)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFF312A6E),
-                                    Color(0xFF192044),
-                                    CynthiaPalette.BgCanvas,
+                                colorStops = arrayOf(
+                                    0.0f to CynthiaPalette.Accent.copy(alpha = 0.42f),
+                                    0.30f to Color(0xFF312A6E),
+                                    0.68f to Color(0xFF192044),
+                                    1.0f to CynthiaPalette.BgCanvas,
                                 )
                             )
                         ),
@@ -768,7 +717,7 @@ private fun AppPosterCard(
                 }
             }
 
-            // Footer matching packages/client-ui `.app-card-footer` with title + uppercase capability tag
+            // Footer matching packages/client-ui `.app-card-footer` with title + Space Grotesk uppercase micro-tag
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -792,7 +741,7 @@ private fun AppPosterCard(
                     Text(
                         text = capTag,
                         fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = CynthiaFonts.Accent,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.6.sp,
                         color = if (item.app.running && capTag == "RESUME") {
@@ -828,7 +777,7 @@ private fun WatchdogStatusBanner(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CynthiaPalette.Surface)
-            .border(1.dp, CynthiaPalette.Warning.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .border(1.dp, CynthiaPalette.Warning.copy(alpha = 0.36f), RoundedCornerShape(16.dp))
             .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -870,7 +819,7 @@ private fun CertRotationModal(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.84f))
+            .background(CynthiaPalette.BgCanvas.copy(alpha = 0.84f))
             .consumeModalBackdropPointer()
             .onPreviewKeyEvent { ev ->
                 if (ev.type == KeyEventType.KeyDown &&
@@ -906,11 +855,13 @@ private fun CertRotationModal(
             }
             Text(
                 text = "Expected SHA-256: ${prompt.expectedFormattedSha256}",
+                fontFamily = CynthiaFonts.Accent,
                 fontSize = 12.sp,
                 color = CynthiaPalette.TextSecondary,
             )
             Text(
                 text = "Presented SHA-256: ${prompt.presented.formattedSha256}",
+                fontFamily = CynthiaFonts.Accent,
                 fontSize = 12.sp,
                 color = CynthiaPalette.TextPrimary,
             )
@@ -937,8 +888,8 @@ internal fun StatusPill(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(accentColor.copy(alpha = 0.20f))
-            .border(1.dp, accentColor.copy(alpha = 0.36f), RoundedCornerShape(999.dp))
+            .background(accentColor.copy(alpha = 0.16f))
+            .border(1.dp, accentColor.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -953,9 +904,10 @@ internal fun StatusPill(
         }
         Text(
             text = label,
+            fontFamily = CynthiaFonts.Body,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = CynthiaPalette.TextPrimary,
+            color = if (accentColor == CynthiaPalette.Green) CynthiaPalette.OnlineText else CynthiaPalette.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -981,7 +933,7 @@ internal fun OneUiPillActionButton(
     val unfocusedBorder = when {
         danger -> Border(BorderStroke(1.dp, CynthiaPalette.DangerBorder))
         primary -> Border(BorderStroke(1.dp, CynthiaPalette.AccentHover.copy(alpha = 0.45f)))
-        else -> Border(BorderStroke(1.dp, CynthiaPalette.KeylineBorder))
+        else -> Border(BorderStroke(1.dp, CynthiaPalette.BorderSubtle))
     }
     Button(
         onClick = onClick,
@@ -997,6 +949,7 @@ internal fun OneUiPillActionButton(
             border = unfocusedBorder,
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
+        glow = ButtonDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
         scale = ButtonDefaults.scale(focusedScale = 1.03f),
     ) {
         Row(
@@ -1006,6 +959,7 @@ internal fun OneUiPillActionButton(
             CynthiaMonochromeIcon(icon, size = 18.dp, tint = CynthiaPalette.TextPrimary)
             Text(
                 text = label,
+                fontFamily = CynthiaFonts.Body,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

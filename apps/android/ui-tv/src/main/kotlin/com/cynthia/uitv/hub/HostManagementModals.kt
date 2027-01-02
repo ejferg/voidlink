@@ -7,6 +7,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -37,12 +39,14 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -53,6 +57,7 @@ import com.cynthia.core.network.HostWatchdogStatus
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.EditHostModalState
 import com.cynthia.uitv.state.HubHostUiItem
+import com.cynthia.uitv.theme.CynthiaFonts
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaMonochromeIcon
 import com.cynthia.uitv.theme.CynthiaPalette
@@ -71,7 +76,8 @@ internal fun Modifier.consumeModalBackdropPointer(): Modifier = this.pointerInpu
 }
 
 /**
- * Discoverable Host Menu modal opened from the standalone `⋯` button or gamepad `Y` key.
+ * Discoverable Host Menu modal opened from the single Host Pill (1 host), `Switch Gaming PC` (`⋯` or `Y`),
+ * or gamepad `Y` anywhere on Home.
  *
  * Focus guarantees:
  * - Auto-focuses `Host Settings / Edit Host` on mount.
@@ -114,18 +120,20 @@ fun HostMenuModal(
     ) {
         Column(
             modifier = Modifier
-                .width(540.dp)
+                .width(548.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(24.dp))
                 .focusGroup()
                 .focusProperties { exit = { FocusRequester.Cancel } }
-                .padding(horizontal = 26.dp, vertical = 24.dp),
+                .padding(horizontal = 28.dp, vertical = 26.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Header
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -159,8 +167,9 @@ fun HostMenuModal(
                         Text(
                             text = "${host.profile.hostAddress}:${host.profile.vibepolloPort} • ${host.route.badgeLabel}",
                             fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = CynthiaFonts.Accent,
                             color = CynthiaPalette.TextSecondary,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -257,8 +266,17 @@ fun HostMenuModal(
 }
 
 /**
- * Compact Switch Host picker modal opened when pressing A/OK on the Primary Host Pill
+ * Isolated-focus **Switch Gaming PC** modal opened when pressing A/OK on the unified Host Pill
  * while multiple gaming PCs are saved.
+ *
+ * Each saved host row provides two clean horizontal focus stops:
+ * 1. Main Host Row (`weight(1f)`): Monitor badge, `Outfit` hostname, `#7C6AE6` `Active` pill on
+ *    the current host, status dot + `Space Grotesk` connection subtitle. `A`/`OK` switches host;
+ *    `Y` opens `Host Menu` for that specific host.
+ * 2. Trailing circular `⋯` button (`DPAD_RIGHT`): lets plain TV remotes without a `Y` button
+ *    open `Host Menu` for any saved host (even offline ones).
+ *
+ * Includes a `+ Add Gaming PC` footer CTA and explicit `up`/`down` links to `✕ Close`.
  */
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -268,11 +286,13 @@ fun SwitchHostModal(
     callbacks: CynthiaTvCallbacks,
 ) {
     val closeRequester = remember { FocusRequester() }
-    val itemRequesters = remember(hosts.size) { List(hosts.size) { FocusRequester() } }
+    val rowRequesters = remember(hosts.size) { List(hosts.size) { FocusRequester() } }
+    val moreRequesters = remember(hosts.size) { List(hosts.size) { FocusRequester() } }
+    val addHostRequester = remember { FocusRequester() }
     val initialIndex = hosts.indexOfFirst { it.profile.id == selectedHostId }.takeIf { it >= 0 } ?: 0
 
     LaunchedEffect(hosts.size) {
-        itemRequesters.getOrNull(initialIndex)?.let { req ->
+        rowRequesters.getOrNull(initialIndex)?.let { req ->
             runCatching { req.requestFocus() }
         }
     }
@@ -297,18 +317,20 @@ fun SwitchHostModal(
     ) {
         Column(
             modifier = Modifier
-                .width(520.dp)
+                .width(590.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(24.dp))
                 .focusGroup()
                 .focusProperties { exit = { FocusRequester.Cancel } }
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 26.dp, vertical = 24.dp),
+                .padding(horizontal = 28.dp, vertical = 26.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -320,9 +342,11 @@ fun SwitchHostModal(
                         color = CynthiaPalette.TextPrimary,
                     )
                     Text(
-                        text = "Select a saved host to load its applications",
-                        fontSize = 12.sp,
+                        text = "Select a PC to switch, or press Right (⋯) / Y for Host Menu",
+                        style = MaterialTheme.typography.bodySmall,
                         color = CynthiaPalette.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -333,7 +357,7 @@ fun SwitchHostModal(
                         .focusRequester(closeRequester)
                         .focusProperties {
                             up = FocusRequester.Cancel
-                            down = itemRequesters.firstOrNull() ?: FocusRequester.Cancel
+                            down = rowRequesters.firstOrNull() ?: addHostRequester
                         },
                     onClick = callbacks.onCloseSwitchHost,
                 )
@@ -342,98 +366,206 @@ fun SwitchHostModal(
             hosts.forEachIndexed { idx, host ->
                 val isSelected = host.profile.id == selectedHostId
                 val (dotColor, subtitle) = hostStatusIndicator(host)
-                val upReq = if (idx == 0) closeRequester else itemRequesters[idx - 1]
-                val downReq = if (idx < itemRequesters.lastIndex) itemRequesters[idx + 1] else FocusRequester.Cancel
+                val upRowReq = if (idx == 0) closeRequester else rowRequesters[idx - 1]
+                val downRowReq = if (idx < rowRequesters.lastIndex) rowRequesters[idx + 1] else addHostRequester
+                val upMoreReq = if (idx == 0) closeRequester else moreRequesters[idx - 1]
+                val downMoreReq = if (idx < moreRequesters.lastIndex) moreRequesters[idx + 1] else addHostRequester
 
-                Card(
-                    onClick = {
-                        callbacks.onCloseSwitchHost()
-                        callbacks.onSelectHost(host.profile.id)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(itemRequesters[idx])
-                        .focusProperties {
-                            up = upReq
-                            down = downReq
-                            left = FocusRequester.Cancel
-                            right = FocusRequester.Cancel
-                        },
-                    shape = CardDefaults.shape(RoundedCornerShape(16.dp)),
-                    colors = CardDefaults.colors(
-                        containerColor = if (isSelected) CynthiaPalette.SurfaceHover else CynthiaPalette.Surface,
-                        focusedContainerColor = CynthiaPalette.SurfaceHover,
-                    ),
-                    border = CardDefaults.border(
-                        border = Border(
-                            BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) CynthiaPalette.Accent else CynthiaPalette.KeylineBorder,
-                            )
-                        ),
-                        focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
-                    ),
-                    scale = CardDefaults.scale(focusedScale = 1.02f),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(
+                    // (a) Main Host Row
+                    Card(
+                        onClick = {
+                            callbacks.onCloseSwitchHost()
+                            callbacks.onSelectHost(host.profile.id)
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            .weight(1f)
+                            .focusRequester(rowRequesters[idx])
+                            .focusProperties {
+                                up = upRowReq
+                                down = downRowReq
+                                left = FocusRequester.Cancel
+                                right = moreRequesters[idx]
+                            }
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.ButtonY) {
+                                    callbacks.onOpenHostMenu(host.profile.id)
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                        shape = CardDefaults.shape(RoundedCornerShape(16.dp)),
+                        colors = CardDefaults.colors(
+                            containerColor = if (isSelected) CynthiaPalette.SurfaceHover else CynthiaPalette.Surface,
+                            focusedContainerColor = CynthiaPalette.SurfaceHover,
+                        ),
+                        border = CardDefaults.border(
+                            border = Border(
+                                BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) CynthiaPalette.Accent else CynthiaPalette.BorderSubtle,
+                                )
+                            ),
+                            focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
+                        ),
+                        glow = CardDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
+                        scale = CardDefaults.scale(focusedScale = 1.02f),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (isSelected) CynthiaPalette.Accent else CynthiaPalette.BgSurfaceDeep
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CynthiaMonochromeIcon(
+                                    icon = CynthiaIcon.MONITOR,
+                                    size = 18.dp,
+                                    tint = CynthiaPalette.TextPrimary,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = host.profile.name,
+                                        fontFamily = CynthiaFonts.Heading,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CynthiaPalette.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(CynthiaPalette.Accent)
+                                                .padding(horizontal = 9.dp, vertical = 2.dp),
+                                        ) {
+                                            Text(
+                                                text = "Active",
+                                                fontFamily = CynthiaFonts.Body,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = CynthiaPalette.TextPrimary,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor),
+                                    )
+                                    Text(
+                                        text = "$subtitle • ${host.profile.hostAddress}",
+                                        fontFamily = CynthiaFonts.Accent,
+                                        fontSize = 12.sp,
+                                        color = CynthiaPalette.TextSecondary,
+                                        style = TextStyle(fontFeatureSettings = "tnum"),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // (b) Trailing ⋯ Host Menu button (for plain TV remotes without a Y button)
+                    Button(
+                        onClick = { callbacks.onOpenHostMenu(host.profile.id) },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .focusRequester(moreRequesters[idx])
+                            .focusProperties {
+                                up = upMoreReq
+                                down = downMoreReq
+                                left = rowRequesters[idx]
+                                right = FocusRequester.Cancel
+                            }
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.ButtonY) {
+                                    callbacks.onOpenHostMenu(host.profile.id)
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                        contentPadding = PaddingValues(0.dp),
+                        shape = ButtonDefaults.shape(CircleShape),
+                        colors = ButtonDefaults.colors(
+                            containerColor = CynthiaPalette.Surface,
+                            focusedContainerColor = CynthiaPalette.Accent,
+                            contentColor = CynthiaPalette.TextPrimary,
+                            focusedContentColor = CynthiaPalette.TextPrimary,
+                        ),
+                        border = ButtonDefaults.border(
+                            border = Border(BorderStroke(1.dp, CynthiaPalette.BorderSubtle)),
+                            focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
+                        ),
+                        glow = ButtonDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
+                        scale = ButtonDefaults.scale(focusedScale = 1.04f),
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected) CynthiaPalette.Accent else CynthiaPalette.BgSurfaceDeep
-                                ),
+                            modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
                             CynthiaMonochromeIcon(
-                                icon = CynthiaIcon.MONITOR,
+                                icon = CynthiaIcon.MORE_HORIZONTAL,
                                 size = 18.dp,
                                 tint = CynthiaPalette.TextPrimary,
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = host.profile.name,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CynthiaPalette.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(dotColor),
-                                )
-                                Text(
-                                    text = "$subtitle • ${host.profile.hostAddress}",
-                                    fontSize = 12.sp,
-                                    color = CynthiaPalette.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        if (isSelected) {
-                            CynthiaMonochromeIcon(
-                                icon = CynthiaIcon.CHECK,
-                                size = 18.dp,
-                                tint = CynthiaPalette.Periwinkle,
-                            )
-                        }
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            // Footer CTA: + Add Gaming PC
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                OneUiPillActionButton(
+                    label = "Add Gaming PC",
+                    icon = CynthiaIcon.PLUS,
+                    primary = true,
+                    modifier = Modifier
+                        .focusRequester(addHostRequester)
+                        .focusProperties {
+                            up = rowRequesters.lastOrNull() ?: closeRequester
+                            down = FocusRequester.Cancel
+                        },
+                    onClick = {
+                        callbacks.onCloseSwitchHost()
+                        callbacks.onAddHost()
+                    },
+                )
             }
         }
     }
@@ -461,11 +593,12 @@ private fun HostMenuActionRow(
             border = Border(
                 BorderStroke(
                     1.dp,
-                    if (danger) CynthiaPalette.DangerBorder else CynthiaPalette.KeylineBorder,
+                    if (danger) CynthiaPalette.DangerBorder else CynthiaPalette.BorderSubtle,
                 )
             ),
             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
         ),
+        glow = CardDefaults.glow(focusedGlow = CynthiaPalette.FocusGlow),
         scale = CardDefaults.scale(focusedScale = 1.02f),
     ) {
         Row(
@@ -483,6 +616,7 @@ private fun HostMenuActionRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
+                    fontFamily = CynthiaFonts.Body,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (danger) CynthiaPalette.Danger else CynthiaPalette.TextPrimary,
@@ -491,6 +625,7 @@ private fun HostMenuActionRow(
                 )
                 Text(
                     text = subtitle,
+                    fontFamily = CynthiaFonts.Body,
                     fontSize = 12.sp,
                     color = CynthiaPalette.TextSecondary,
                     maxLines = 1,
@@ -539,22 +674,23 @@ fun EditHostModal(
             .padding(28.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // Padding placed INSIDE verticalScroll so focused header/Close pills never clip at viewport edges.
         Column(
             modifier = Modifier
-                .width(740.dp)
+                .width(748.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(26.dp))
                 .focusGroup()
                 .focusProperties { exit = { FocusRequester.Cancel } }
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 26.dp),
+                .padding(horizontal = 30.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Header
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -573,7 +709,7 @@ fun EditHostModal(
                         )
                         Text(
                             text = "Press OK on any field to edit; Back or Done exits back to D-pad navigation",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = CynthiaPalette.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -646,7 +782,7 @@ fun EditHostModal(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(CynthiaPalette.Surface)
-                    .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(14.dp))
+                    .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(14.dp))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -654,6 +790,7 @@ fun EditHostModal(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Pinned TOFU Certificate (:47990)",
+                        fontFamily = CynthiaFonts.Body,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = CynthiaPalette.TextPrimary,
@@ -661,8 +798,9 @@ fun EditHostModal(
                     Text(
                         text = modal.pinnedCertPreview.ifBlank { "No certificate currently pinned" },
                         fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = CynthiaFonts.Accent,
                         color = CynthiaPalette.Periwinkle,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -698,7 +836,7 @@ fun EditHostModal(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(CynthiaPalette.SurfaceHover)
-                        .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(14.dp))
+                        .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Text(
@@ -748,10 +886,10 @@ fun EditHostModal(
     }
 }
 
-internal fun hostStatusIndicator(item: HubHostUiItem): Pair<androidx.compose.ui.graphics.Color, String> =
+internal fun hostStatusIndicator(item: HubHostUiItem): Pair<Color, String> =
     when (item.watchdogStatus) {
         is HostWatchdogStatus.OnlineDirect -> CynthiaPalette.Green to when (item.route) {
-            HostConnectionRoute.DIRECT_TAILSCALE -> "Tailscale VPN"
+            HostConnectionRoute.DIRECT_TAILSCALE -> "Tailscale :${item.profile.vibepolloPort}"
             HostConnectionRoute.DIRECT_LAN -> "Direct :${item.profile.vibepolloPort} LAN"
         }
 
@@ -761,7 +899,7 @@ internal fun hostStatusIndicator(item: HubHostUiItem): Pair<androidx.compose.ui.
         is HostWatchdogStatus.HostAsleepOrUnreachable -> CynthiaPalette.OfflineDot to "Offline"
         is HostWatchdogStatus.AuthFailed -> CynthiaPalette.OfflineDot to "Auth Failed"
         null -> CynthiaPalette.Green to when (item.route) {
-            HostConnectionRoute.DIRECT_TAILSCALE -> "Tailscale VPN"
+            HostConnectionRoute.DIRECT_TAILSCALE -> "Tailscale :${item.profile.vibepolloPort}"
             HostConnectionRoute.DIRECT_LAN -> "Direct :${item.profile.vibepolloPort} LAN"
         }
     }

@@ -27,7 +27,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +45,7 @@ import com.cynthia.uitv.state.LaunchingStreamState
 import com.cynthia.uitv.state.StreamOverlay
 import com.cynthia.uitv.state.TvScreen
 import com.cynthia.uitv.theme.CynthiaEmblemIcon
+import com.cynthia.uitv.theme.CynthiaFonts
 import com.cynthia.uitv.theme.CynthiaIcon
 import com.cynthia.uitv.theme.CynthiaPalette
 import com.cynthia.uitv.theme.OneUiCynthiaTvTheme
@@ -129,10 +129,11 @@ fun CynthiaTvAppShell(
 
 /**
  * Connecting / `STARTING STREAM` overlay:
- * - Zero-bitmap GPU ambient top-left to bottom-right gradient (`cynthiaAmbientCanvas()`),
- *   completely unmounted as soon as active video renders on `SurfaceView`.
- * - Centered card styled with `#171A21` surface token and `1.dp` subtle keyline border.
- * - Auto-focuses `✕ Cancel` on mount with `(A) Select • (B) Cancel` contextual footer & `B`/`Back` support.
+ * - Exact zero-bitmap GPU ambient canvas gradient (`14% 8%`, `#181F42 -> #0D1021` at `60%`),
+ *   completely unmounted as soon as active video frames render on `SurfaceView`.
+ * - Centered status card styled with `#131830` (`--cynthia-surface-1`) and `1.dp`
+ *   `rgba(169, 184, 255, 0.14)` (`--cynthia-border-subtle`) border.
+ * - Official Crescent-Play emblem and auto-focused `✕ Cancel` with `(A) Select • (B) Cancel`.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -175,8 +176,8 @@ private fun LaunchingStreamOverlay(
             modifier = Modifier
                 .width(500.dp)
                 .clip(RoundedCornerShape(26.dp))
-                .background(CynthiaPalette.LaunchingCardSurface)
-                .border(1.dp, CynthiaPalette.KeylineBorder, RoundedCornerShape(26.dp))
+                .background(CynthiaPalette.Surface)
+                .border(1.dp, CynthiaPalette.BorderSubtle, RoundedCornerShape(26.dp))
                 .padding(horizontal = 32.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -185,7 +186,7 @@ private fun LaunchingStreamOverlay(
             Text(
                 text = "STARTING STREAM",
                 fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = CynthiaFonts.Accent,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
                 color = CynthiaPalette.Periwinkle,

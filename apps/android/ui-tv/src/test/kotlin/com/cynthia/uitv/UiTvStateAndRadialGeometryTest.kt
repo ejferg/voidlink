@@ -134,9 +134,27 @@ class UiTvStateAndRadialGeometryTest {
         val runningTileHints = ContextualHintResolver.resolve(homeRunning, HomeFocusZone.APP_TILE, runningApp)
         assertEquals(listOf("A" to "Resume", "X" to "Quit App", "Y" to "Host Menu"), runningTileHints.map { it.keyLabel to it.actionLabel })
 
-        // Home: Header / Host pill focused -> Select, Host Menu, Refresh
-        val headerHints = ContextualHintResolver.resolve(homeRunning, HomeFocusZone.HEADER_OR_HOST, null)
+        // Home: Single-host Host Pill focused -> (A) Host Menu, (X) Refresh
+        val singleHostPillHints = ContextualHintResolver.resolve(homeIdle, HomeFocusZone.HOST_PILL, null)
+        assertEquals(listOf("A" to "Host Menu", "X" to "Refresh"), singleHostPillHints.map { it.keyLabel to it.actionLabel })
+
+        // Home: Multi-host Host Pill focused -> (A) Switch PC, (Y) Host Menu, (X) Refresh
+        val secondHost = HubHostUiItem(
+            profile = HostProfile(id = "h2", name = "livingroom-pc", hostAddress = "100.64.0.12"),
+            route = HostConnectionRoute.DIRECT_TAILSCALE,
+        )
+        val multiHostState = homeIdle.copy(hosts = listOf(host, secondHost))
+        val multiHostPillHints = ContextualHintResolver.resolve(multiHostState, HomeFocusZone.HOST_PILL, null)
+        assertEquals(listOf("A" to "Switch PC", "Y" to "Host Menu", "X" to "Refresh"), multiHostPillHints.map { it.keyLabel to it.actionLabel })
+
+        // Home: Header action buttons (Refresh / Add Host / Settings) focused -> Select, Host Menu, Refresh
+        val headerHints = ContextualHintResolver.resolve(homeRunning, HomeFocusZone.HEADER_ACTION, null)
         assertEquals(listOf("A" to "Select", "Y" to "Host Menu", "X" to "Refresh"), headerHints.map { it.keyLabel to it.actionLabel })
+
+        // Switch Gaming PC modal -> Switch PC, Host Menu, Back
+        val switchModalState = multiHostState.copy(switchHostModalOpen = true)
+        val switchHints = ContextualHintResolver.resolve(switchModalState, HomeFocusZone.HOST_PILL, null)
+        assertEquals(listOf("A" to "Switch PC", "Y" to "Host Menu", "B" to "Back"), switchHints.map { it.keyLabel to it.actionLabel })
 
         // Add Gaming PC modal -> Select, Scan LAN, Back
         val addModalState = homeIdle.copy(addHostModal = AddHostModalState(visible = true))
@@ -145,7 +163,7 @@ class UiTvStateAndRadialGeometryTest {
 
         // Host Menu modal -> Select, Back
         val hostMenuState = homeIdle.copy(hostMenuHostId = "h1")
-        val hostMenuHints = ContextualHintResolver.resolve(hostMenuState, HomeFocusZone.HEADER_OR_HOST, null)
+        val hostMenuHints = ContextualHintResolver.resolve(hostMenuState, HomeFocusZone.HOST_PILL, null)
         assertEquals(listOf("A" to "Select", "B" to "Back"), hostMenuHints.map { it.keyLabel to it.actionLabel })
 
         // Settings screen -> Select, Back
