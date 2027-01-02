@@ -9,7 +9,7 @@
  * Strictly Chrome 80+ compatible.
  */
 
-const EMULATE_STORAGE_KEY = "voidlink_tizen_emulate";
+const EMULATE_STORAGE_KEY = "cynthia_tizen_emulate";
 
 function parseTizenQueryOverride(searchStr) {
   const s = String(searchStr || "");

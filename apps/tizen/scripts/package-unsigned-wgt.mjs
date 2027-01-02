@@ -10,7 +10,7 @@
  *     Partner/Platform-only privileges that break consumer certs in Apps2Samsung / TizenBrew).
  *  4. Verifies `$WEBAPIS/webapis/webapis.js` and absence of `type="module"` in `index.html`.
  *  5. Strips any `author-signature.xml`, `signature*.xml`, `.DS_Store`, or `__MACOSX` files.
- *  6. Writes a flat root-level PKZIP `.wgt` archive (`apps/tizen/release/VoidLinkTizen.wgt`).
+ *  6. Writes a flat root-level PKZIP `.wgt` archive (`apps/tizen/release/CynthiaTizen.wgt`).
  */
 
 import { execFileSync } from "node:child_process";
@@ -33,7 +33,7 @@ const __dirname = dirname(__filename);
 const APP_DIR = resolve(__dirname, "..");
 const DEFAULT_DIST_DIR = resolve(APP_DIR, "dist");
 const DEFAULT_STAGE_DIR = resolve(APP_DIR, "build/wgt-unsigned-stage");
-const DEFAULT_OUT_WGT = resolve(APP_DIR, "release/VoidLinkTizen.wgt");
+const DEFAULT_OUT_WGT = resolve(APP_DIR, "release/CynthiaTizen.wgt");
 
 export const STRICT_TIZEN_VERSION_RE = /^\d+\.\d+\.\d+$/;
 export const FORBIDDEN_ARCHIVE_ENTRY_RE =
@@ -360,7 +360,7 @@ export function resolveTargetTizenVersion(options = {}) {
 }
 
 /**
- * Builds and packages an unsigned public `VoidLinkTizen.wgt` archive.
+ * Builds and packages an unsigned public `CynthiaTizen.wgt` archive.
  *
  * @param {{
  *   appDir?: string,
@@ -375,7 +375,7 @@ export function packageUnsignedWgt(options = {}) {
   const appDir = options.appDir || APP_DIR;
   const distDir = options.distDir || resolve(appDir, "dist");
   const stageDir = options.stageDir || resolve(appDir, "build/wgt-unsigned-stage");
-  const outWgt = options.outWgt || resolve(appDir, "release/VoidLinkTizen.wgt");
+  const outWgt = options.outWgt || resolve(appDir, "release/CynthiaTizen.wgt");
   const releaseVersion =
     options.releaseVersion !== undefined
       ? options.releaseVersion
@@ -384,7 +384,7 @@ export function packageUnsignedWgt(options = {}) {
   const widgetVersion = resolveTargetTizenVersion({ releaseVersion, appDir });
 
   if (!options.skipBuild) {
-    console.log("==> [1/5] Building @voidlink/tizen Vite production bundle (chrome80)...");
+    console.log("==> [1/5] Building @cynthia/tizen Vite production bundle (chrome80)...");
     const viteBin = resolve(appDir, "node_modules/vite/bin/vite.js");
     if (existsSync(viteBin)) {
       execFileSync(process.execPath, [viteBin, "build"], {

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(__dirname, "..");
 
-describe("@voidlink/tizen thin shell packaging, $WEBAPIS, and chrome79/chrome80 CSS gates", () => {
+describe("@cynthia/tizen thin shell packaging, $WEBAPIS, and chrome79/chrome80 CSS gates", () => {
   it("preserves $WEBAPIS/webapis/webapis.js in index.html and Samsung + system privileges in config.xml", () => {
     const srcHtml = fs.readFileSync(path.join(appDir, "index.html"), "utf8");
     assert.ok(
