@@ -7,7 +7,7 @@ globs:
   - "client/**"
 ---
 
-# Tizen Client Engineering Rules (`@voidlink/tizen`)
+# Tizen Client Engineering Rules (`@cynthia/tizen`)
 
 Every edit inside `apps/tizen/**` MUST preserve compatibility from **Tizen 6.5 (Chromium M85)** through **Tizen 10 (Chromium M108+)** and maintain locked 60fps UI/video performance on physical Samsung TVs.
 
@@ -28,7 +28,7 @@ Every edit inside `apps/tizen/**` MUST preserve compatibility from **Tizen 6.5 (
 * During active WebRTC streaming, keep all HTML/CSS overlays unmounted or `display: none !important` unless the Radial Menu, Quick Drawer, PC Toolbox, or Telemetry HUD is explicitly opened, keeping Samsung's `<video>` plane on its zero-copy Game Mode fast-path.
 
 ## 4. Tizen Hardware Keys, Gamepads & `.wgt` Packaging
-* Always handle Tizen Return/Back (`keyCode === 10009` / `XF86Back`), keyboard `Escape` / non-typing `Backspace`, and edge-debounced Gamepad `B` (`buttons[1]`) through the global back-navigation handler (including the root Home `"Exit VoidLink?"` confirmation modal calling `window.tizen.application.getCurrentApplication().exit()`).
+* Always handle Tizen Return/Back (`keyCode === 10009` / `XF86Back`), keyboard `Escape` / non-typing `Backspace`, and edge-debounced Gamepad `B` (`buttons[1]`) through the global back-navigation handler (including the root Home `"Exit Cynthia?"` confirmation modal calling `window.tizen.application.getCurrentApplication().exit()`).
 * Preserve the Samsung Remote collision guard so 2.4GHz USB dongles (e.g., Razer Wolverine V3 Pro 8K) do not double-fire synthetic Tizen directional `keydown` events while `navigator.getGamepads()` polling is active.
 * Default video codec to **H.264** on Tizen, guard HEVC/AV1 against `RTCRtpReceiver.getCapabilities('video')`, and retain SDP bitrate-floor munging (`x-google-min/start/max-bitrate`) + H.264 Level 5.1 safeguard for `1440p` / `4K`.
-* Verify `apps/tizen/tizen/config.xml` (`required_version="6.5"`, privileges `internet`, `tv.inputdevice`, `network.public`, `tv.display`, `<access origin="*" subdomains="true"/>`) and square `icon.png` are packaged directly at the **root** of `apps/tizen/VoidLinkTizen.wgt` (never nested inside a subfolder, and zero `type="module"` scripts in `dist/index.html`).
+* Verify `apps/tizen/tizen/config.xml` (`required_version="6.5"`, privileges `internet`, `tv.inputdevice`, `network.public`, `tv.display`, `<access origin="*" subdomains="true"/>`) and square `icon.png` are packaged directly at the **root** of `apps/tizen/CynthiaTizen.wgt` (never nested inside a subfolder, and zero `type="module"` scripts in `dist/index.html`).
