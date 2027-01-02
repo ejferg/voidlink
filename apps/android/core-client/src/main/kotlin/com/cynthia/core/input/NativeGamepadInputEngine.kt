@@ -57,6 +57,9 @@ class NativeGamepadInputEngine(
     var options: InputEngineOptions = InputEngineOptions()
 
     @Volatile
+    var defaultInnerDeadzone: Float = 0.05f
+
+    @Volatile
     var inputSuspended: Boolean = false
 
     private val _stickMouseEnabled = MutableStateFlow(false)
@@ -107,6 +110,18 @@ class NativeGamepadInputEngine(
 
     fun setProfileForDevice(deviceId: Int, profile: ControllerProfile) {
         controllers[deviceId]?.profile = profile
+    }
+
+    /**
+     * Updates the inner analog deadzone (clamped to `0.0..0.30`) for all currently tracked
+     * controllers and future registrations, enabling live mid-stream tuning.
+     */
+    fun setGlobalInnerDeadzone(deadzone: Float) {
+        val clamped = deadzone.coerceIn(0.0f, 0.30f)
+        defaultInnerDeadzone = clamped
+        for (ctrl in controllers.values) {
+            ctrl.profile = ctrl.profile.copy(innerDeadzone = clamped)
+        }
     }
 
     /**
@@ -427,7 +442,8 @@ class NativeGamepadInputEngine(
             slot = freeSlot,
             deviceName = deviceName,
             vendorId = vendorId,
-            profile = ControllerProfile.defaultForDevice(deviceName, vendorId),
+            profile = ControllerProfile.defaultForDevice(deviceName, vendorId)
+                .copy(innerDeadzone = defaultInnerDeadzone),
         )
         controllers[deviceId] = created
         _connectedDevices.value = controllers.values.sortedBy { it.slot }.map { it.deviceName }

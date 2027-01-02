@@ -33,6 +33,8 @@ import com.cynthia.core.network.PairPollResult
 import com.cynthia.core.network.PairStartResult
 import com.cynthia.core.network.RemoteHostWatchdog
 import com.cynthia.core.network.TailscaleHostClassifier
+import com.cynthia.core.network.WakeOnLanSender
+import com.cynthia.core.security.CertFingerprint
 import com.cynthia.core.security.JsonFileCertPinStore
 import com.cynthia.core.security.TofuCertificateManager
 import com.cynthia.core.webrtc.HardwareVideoSurfaceProvider
@@ -47,6 +49,7 @@ import com.cynthia.uitv.state.AddHostModalState
 import com.cynthia.uitv.state.AddHostMode
 import com.cynthia.uitv.state.CynthiaTvCallbacks
 import com.cynthia.uitv.state.CynthiaTvUiState
+import com.cynthia.uitv.state.EditHostModalState
 import com.cynthia.uitv.state.HubAppUiItem
 import com.cynthia.uitv.state.HubHostUiItem
 import com.cynthia.uitv.state.LaunchingStreamState
@@ -92,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private var lanScanJob: Job? = null
     private var qrPairingJob: Job? = null
     private var onboardingJob: Job? = null
+    private var editHostTestJob: Job? = null
     private var streamLaunchJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -145,6 +149,24 @@ class MainActivity : ComponentActivity() {
             onSelectSettingsCategory = { cat -> uiState.update { it.copy(settingsCategory = cat) } },
             onSelectHost = { id -> selectHostById(id) },
             onDeleteHost = { id -> deleteHostById(id) },
+            onOpenHostMenu = { id -> uiState.update { it.copy(hostMenuHostId = id) } },
+            onCloseHostMenu = { uiState.update { it.copy(hostMenuHostId = null) } },
+            onOpenEditHost = { id -> openEditHostModal(id) },
+            onCloseEditHost = { closeEditHostModal() },
+            onUpdateEditHostName = { name ->
+                uiState.update { it.copy(editHostModal = it.editHostModal.copy(displayName = name, errorText = "")) }
+            },
+            onUpdateEditHostAddress = { addr ->
+                uiState.update { it.copy(editHostModal = it.editHostModal.copy(hostAddress = addr, errorText = "")) }
+            },
+            onUpdateEditHostMac = { mac ->
+                uiState.update { it.copy(editHostModal = it.editHostModal.copy(macAddress = mac, errorText = "")) }
+            },
+            onTestEditHostConnection = { testEditHostConnection() },
+            onResetHostTofuCert = { id -> resetHostTofuCert(id) },
+            onRePairHost = { id -> rePairHost(id) },
+            onWakeHost = { id -> wakeHost(id) },
+            onSaveEditHost = { saveEditHost() },
             onRefreshHosts = { refreshSelectedHost() },
             onAddHost = { openAddHostModal() },
             onCloseAddHost = { closeAddHostModal() },
@@ -192,7 +214,14 @@ class MainActivity : ComponentActivity() {
                 uiState.update { it.copy(preferences = normalized) }
             },
             onUpdateDeadzonePct = { pct ->
-                uiState.update { it.copy(stickDeadzonePct = pct) }
+                val clamped = pct.coerceIn(0, 25)
+                inputEngine.setGlobalInnerDeadzone(clamped / 100f)
+                uiState.update { it.copy(stickDeadzonePct = clamped) }
+            },
+            onUpdateStickMouseSpeed = { speed ->
+                val clamped = speed.coerceIn(5, 30)
+                inputEngine.options = inputEngine.options.copy(stickMouseSpeedLevel = clamped)
+                uiState.update { it.copy(stickMouseSpeedLevel = clamped) }
             },
             onUpdateStickMouseCurve = { curve ->
                 inputEngine.options = inputEngine.options.copy(stickMouseCurve = curve)
@@ -250,6 +279,8 @@ class MainActivity : ComponentActivity() {
                     val state = uiState.value
                     val certPrompt = state.pendingCertRotation
                     when {
+                        state.editHostModal.visible -> closeEditHostModal()
+                        state.hostMenuHostId != null -> uiState.update { it.copy(hostMenuHostId = null) }
                         state.addHostModal.visible -> closeAddHostModal()
                         state.sessionConflict != null -> uiState.update { it.copy(sessionConflict = null) }
                         certPrompt != null -> tofuManager.rejectRotation(certPrompt.hostKey)
@@ -381,16 +412,264 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteHostById(hostId: String) {
+        val removed = hostStore.getHost(hostId)
+        if (removed != null) {
+            tofuManager.clearPin(removed.profile.hostAddress, removed.profile.vibepolloPort)
+        }
         hostStore.removeHost(hostId)
         prefsStore.remove(hostId)
+        editHostTestJob?.cancel()
+        editHostTestJob = null
         uiState.update {
             it.copy(
                 screen = TvScreen.HUB,
+                hostMenuHostId = null,
+                editHostModal = EditHostModalState(visible = false),
                 apps = emptyList(),
                 statusMessage = "Removed host.",
             )
         }
         hydrateSavedHostsAndRefresh()
+    }
+
+    private fun openEditHostModal(hostId: String) {
+        val record = hostStore.getHost(hostId) ?: return
+        editHostTestJob?.cancel()
+        val pin = tofuManager.getPin(record.profile.hostAddress, record.profile.vibepolloPort)
+        val preview = pin?.sha256Hex?.let { CertFingerprint.formatColonHex(it) }.orEmpty()
+        uiState.update {
+            it.copy(
+                screen = TvScreen.HUB,
+                hostMenuHostId = null,
+                editHostModal = EditHostModalState(
+                    visible = true,
+                    hostId = record.profile.id,
+                    displayName = record.profile.name,
+                    hostAddress = record.profile.hostAddress,
+                    macAddress = record.profile.macAddress.orEmpty(),
+                    vibepolloPort = record.profile.vibepolloPort,
+                    bridgePort = record.profile.bridgePort,
+                    pinnedCertPreview = preview,
+                ),
+            )
+        }
+    }
+
+    private fun closeEditHostModal() {
+        editHostTestJob?.cancel()
+        editHostTestJob = null
+        uiState.update { it.copy(editHostModal = EditHostModalState(visible = false)) }
+    }
+
+    private fun testEditHostConnection() {
+        val modal = uiState.value.editHostModal
+        val cleanHost = sanitizeHostInput(modal.hostAddress)
+        if (cleanHost.isEmpty()) {
+            uiState.update {
+                it.copy(editHostModal = it.editHostModal.copy(errorText = "Enter a valid LAN IP, Tailscale 100.x.y.z, or MagicDNS hostname."))
+            }
+            return
+        }
+        val token = hostStore.getHost(modal.hostId)?.apiToken.orEmpty()
+        editHostTestJob?.cancel()
+        editHostTestJob = lifecycleScope.launch {
+            uiState.update {
+                it.copy(
+                    editHostModal = it.editHostModal.copy(
+                        isTesting = true,
+                        errorText = "",
+                        statusText = "Testing connection to $cleanHost:${modal.vibepolloPort}…",
+                    )
+                )
+            }
+            val status = hostWatchdog.checkHost(
+                host = cleanHost,
+                apiToken = token,
+                vibepolloPort = modal.vibepolloPort,
+                bridgePort = modal.bridgePort,
+            )
+            when (status) {
+                is HostWatchdogStatus.OnlineDirect -> uiState.update {
+                    it.copy(
+                        editHostModal = it.editHostModal.copy(
+                            isTesting = false,
+                            errorText = "",
+                            statusText = "Connected! ${status.route.badgeLabel} is online.",
+                        )
+                    )
+                }
+
+                is HostWatchdogStatus.BridgeUpVibepolloDown -> uiState.update {
+                    it.copy(
+                        editHostModal = it.editHostModal.copy(
+                            isTesting = false,
+                            errorText = "",
+                            statusText = "Bridge (:47991) online, but Vibepollo (:47990) is not responding yet.",
+                        )
+                    )
+                }
+
+                is HostWatchdogStatus.CertificateRotated -> uiState.update {
+                    it.copy(
+                        editHostModal = it.editHostModal.copy(
+                            isTesting = false,
+                            statusText = "",
+                            errorText = "Certificate changed on $cleanHost. Use Reset TOFU Cert and re-pair if expected.",
+                        )
+                    )
+                }
+
+                is HostWatchdogStatus.UnpinnedHost -> uiState.update {
+                    it.copy(
+                        editHostModal = it.editHostModal.copy(
+                            isTesting = false,
+                            statusText = "",
+                            errorText = "Reachable, but no TOFU certificate is pinned for $cleanHost yet. Re-pair to pin.",
+                        )
+                    )
+                }
+
+                is HostWatchdogStatus.AuthFailed -> uiState.update {
+                    it.copy(
+                        editHostModal = it.editHostModal.copy(
+                            isTesting = false,
+                            statusText = "",
+                            errorText = status.detail,
+                        )
+                    )
+                }
+
+                is HostWatchdogStatus.HostAsleepOrUnreachable -> uiState.update {
+                    it.copy(
+                        editHostModal = it.editHostModal.copy(
+                            isTesting = false,
+                            statusText = "",
+                            errorText = status.detail,
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun resetHostTofuCert(hostId: String) {
+        val record = hostStore.getHost(hostId) ?: return
+        tofuManager.clearPin(record.profile.hostAddress, record.profile.vibepolloPort)
+        val editedHost = sanitizeHostInput(uiState.value.editHostModal.hostAddress)
+        if (editedHost.isNotEmpty() && !editedHost.equals(record.profile.hostAddress, ignoreCase = true)) {
+            tofuManager.clearPin(editedHost, record.profile.vibepolloPort)
+        }
+        val updatedProfile = record.profile.copy(pinnedCertSha256 = null)
+        hostStore.upsertHost(record.copy(profile = updatedProfile))
+        uiState.update {
+            it.copy(
+                editHostModal = if (it.editHostModal.visible && it.editHostModal.hostId == hostId) {
+                    it.editHostModal.copy(
+                        pinnedCertPreview = "",
+                        errorText = "",
+                        statusText = "Pinned TOFU certificate cleared. Re-pair host to trust & pin a new certificate.",
+                    )
+                } else {
+                    it.editHostModal
+                },
+                statusMessage = "Cleared TOFU certificate for ${record.profile.name}.",
+            )
+        }
+    }
+
+    private fun rePairHost(hostId: String) {
+        val record = hostStore.getHost(hostId) ?: return
+        tofuManager.clearPin(record.profile.hostAddress, record.profile.vibepolloPort)
+        cancelAddHostJobs()
+        uiState.update {
+            it.copy(
+                hostMenuHostId = null,
+                editHostModal = EditHostModalState(visible = false),
+                addHostModal = AddHostModalState(
+                    visible = true,
+                    mode = AddHostMode.QR_PAIR,
+                    hostAddress = record.profile.hostAddress,
+                    displayName = record.profile.name,
+                    statusText = "Pinned TOFU cert cleared. Start QR pairing or sign in directly on :47990 to re-pair ${record.profile.name}.",
+                ),
+            )
+        }
+    }
+
+    private fun wakeHost(hostId: String) {
+        val record = hostStore.getHost(hostId) ?: return
+        val mac = record.profile.macAddress?.trim().orEmpty()
+        uiState.update { it.copy(hostMenuHostId = null) }
+        if (mac.isEmpty()) {
+            uiState.update {
+                it.copy(
+                    statusMessage = "No MAC address configured for ${record.profile.name}. Add it in Edit Host to enable Wake-on-LAN.",
+                )
+            }
+            openEditHostModal(hostId)
+            return
+        }
+        lifecycleScope.launch {
+            uiState.update { it.copy(statusMessage = "Sending Wake-on-LAN packet to ${record.profile.name} ($mac)…") }
+            val result = WakeOnLanSender.sendMagicPacket(
+                macAddress = mac,
+                hostAddress = record.profile.hostAddress,
+            )
+            uiState.update {
+                it.copy(
+                    statusMessage = result.getOrElse { err ->
+                        "Wake-on-LAN failed: ${err.message ?: "unknown error"}"
+                    }
+                )
+            }
+        }
+    }
+
+    private fun saveEditHost() {
+        val modal = uiState.value.editHostModal
+        val existing = hostStore.getHost(modal.hostId) ?: return
+        val cleanHost = sanitizeHostInput(modal.hostAddress)
+        if (cleanHost.isEmpty()) {
+            uiState.update {
+                it.copy(editHostModal = it.editHostModal.copy(errorText = "Host address cannot be empty."))
+            }
+            return
+        }
+        val rawMac = modal.macAddress.trim()
+        val normalizedMac = if (rawMac.isEmpty()) {
+            null
+        } else {
+            WakeOnLanSender.normalizeMacAddress(rawMac) ?: run {
+                uiState.update {
+                    it.copy(
+                        editHostModal = it.editHostModal.copy(
+                            errorText = "Invalid MAC address format. Expected AA:BB:CC:DD:EE:FF."
+                        )
+                    )
+                }
+                return
+            }
+        }
+
+        val finalName = modal.displayName.trim().ifEmpty { cleanHost }
+        val addressChanged = !cleanHost.equals(existing.profile.hostAddress, ignoreCase = true)
+        val updatedProfile = existing.profile.copy(
+            name = finalName,
+            hostAddress = cleanHost,
+            macAddress = normalizedMac,
+            profileType = StreamProfileResolver.detectDefaultProfileType(cleanHost, uiState.value.vpnState),
+            pinnedCertSha256 = if (addressChanged) null else existing.profile.pinnedCertSha256,
+        )
+        hostStore.upsertHost(existing.copy(profile = updatedProfile))
+        editHostTestJob?.cancel()
+        editHostTestJob = null
+        uiState.update {
+            it.copy(
+                editHostModal = EditHostModalState(visible = false),
+                statusMessage = "Saved changes for $finalName.",
+            )
+        }
+        hydrateSavedHostsAndRefresh(preferredHostId = updatedProfile.id)
     }
 
     private fun refreshSelectedHost() {
@@ -1131,6 +1410,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         cancelAddHostJobs()
+        editHostTestJob?.cancel()
         refreshJob?.cancel()
         streamLaunchJob?.cancel()
         networkMonitor.stop()

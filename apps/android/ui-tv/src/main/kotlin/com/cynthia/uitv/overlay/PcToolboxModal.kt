@@ -186,7 +186,7 @@ private fun FourColumnTileGrid(tiles: List<ToolboxTile>) {
                             border = Border(
                                 BorderStroke(
                                     1.dp,
-                                    if (tile.danger) CynthiaPalette.DangerBorder else CynthiaPalette.BorderSubtle,
+                                    if (tile.danger) CynthiaPalette.DangerBorder else CynthiaPalette.KeylineBorder,
                                 )
                             ),
                             focusedBorder = Border(BorderStroke(2.dp, CynthiaPalette.FocusRing)),
