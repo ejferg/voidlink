@@ -125,7 +125,6 @@ fun HostMenuModal(
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(24.dp))
                 .focusGroup()
-                .focusProperties { exit = { FocusRequester.Cancel } }
                 .padding(horizontal = 28.dp, vertical = 26.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -186,6 +185,14 @@ fun HostMenuModal(
                             down = editRequester
                             left = FocusRequester.Cancel
                             right = FocusRequester.Cancel
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
+                                runCatching { editRequester.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
                         },
                     onClick = callbacks.onCloseHostMenu,
                 )
@@ -194,9 +201,7 @@ fun HostMenuModal(
             Spacer(modifier = Modifier.height(2.dp))
 
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusGroup(),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 HostMenuActionRow(
@@ -210,6 +215,14 @@ fun HostMenuModal(
                             down = rePairRequester
                             left = FocusRequester.Cancel
                             right = FocusRequester.Cancel
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
+                                runCatching { closeRequester.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
                         },
                     onClick = { callbacks.onOpenEditHost(host.profile.id) },
                 )
@@ -322,7 +335,6 @@ fun SwitchHostModal(
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(24.dp))
                 .focusGroup()
-                .focusProperties { exit = { FocusRequester.Cancel } }
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp, vertical = 26.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -350,6 +362,7 @@ fun SwitchHostModal(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
+                val firstRowReq = rowRequesters.firstOrNull() ?: addHostRequester
                 OneUiPillActionButton(
                     label = "Close",
                     icon = CynthiaIcon.CLOSE,
@@ -357,7 +370,15 @@ fun SwitchHostModal(
                         .focusRequester(closeRequester)
                         .focusProperties {
                             up = FocusRequester.Cancel
-                            down = rowRequesters.firstOrNull() ?: addHostRequester
+                            down = firstRowReq
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
+                                runCatching { firstRowReq.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
                         },
                     onClick = callbacks.onCloseSwitchHost,
                 )
@@ -392,11 +413,19 @@ fun SwitchHostModal(
                                 right = moreRequesters[idx]
                             }
                             .onPreviewKeyEvent { ev ->
-                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.ButtonY) {
-                                    callbacks.onOpenHostMenu(host.profile.id)
-                                    true
-                                } else {
-                                    false
+                                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when {
+                                    ev.key == Key.ButtonY -> {
+                                        callbacks.onOpenHostMenu(host.profile.id)
+                                        true
+                                    }
+
+                                    idx == 0 && ev.key == Key.DirectionUp -> {
+                                        runCatching { closeRequester.requestFocus() }
+                                        true
+                                    }
+
+                                    else -> false
                                 }
                             },
                         shape = CardDefaults.shape(RoundedCornerShape(16.dp)),
@@ -508,11 +537,19 @@ fun SwitchHostModal(
                                 right = FocusRequester.Cancel
                             }
                             .onPreviewKeyEvent { ev ->
-                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.ButtonY) {
-                                    callbacks.onOpenHostMenu(host.profile.id)
-                                    true
-                                } else {
-                                    false
+                                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when {
+                                    ev.key == Key.ButtonY -> {
+                                        callbacks.onOpenHostMenu(host.profile.id)
+                                        true
+                                    }
+
+                                    idx == 0 && ev.key == Key.DirectionUp -> {
+                                        runCatching { closeRequester.requestFocus() }
+                                        true
+                                    }
+
+                                    else -> false
                                 }
                             },
                         contentPadding = PaddingValues(0.dp),
@@ -681,7 +718,6 @@ fun EditHostModal(
                 .cynthiaAmbientCanvas()
                 .border(1.dp, CynthiaPalette.BorderStrong, RoundedCornerShape(26.dp))
                 .focusGroup()
-                .focusProperties { exit = { FocusRequester.Cancel } }
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 30.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -725,6 +761,14 @@ fun EditHostModal(
                         .focusProperties {
                             up = FocusRequester.Cancel
                             down = nameRequester
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
+                                runCatching { nameRequester.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
                         },
                     onClick = callbacks.onCloseEditHost,
                 )
@@ -747,6 +791,14 @@ fun EditHostModal(
                             up = closeRequester
                             down = macRequester
                             right = addressRequester
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
+                                runCatching { closeRequester.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
                         },
                 )
                 TvEditableTextCard(
@@ -761,6 +813,14 @@ fun EditHostModal(
                             up = closeRequester
                             down = macRequester
                             left = nameRequester
+                        }
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
+                                runCatching { closeRequester.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
                         },
                 )
             }

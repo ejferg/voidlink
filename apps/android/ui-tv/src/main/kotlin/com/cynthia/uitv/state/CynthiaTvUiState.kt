@@ -109,10 +109,15 @@ data class HubAppUiItem(
         get() = resolveAppCapabilityTag(app)
 
     companion object {
+        /**
+         * Mirrors `packages/client-ui/src/app.js` (`app.remoteSession` only; never generic
+         * `virtualDisplay`, which Vibepollo sets on standard apps like Playnite & Steam Big Picture).
+         */
         fun resolveAppCapabilityTag(app: RemoteApp): String? {
-            val rs = app.remoteSession.trim()
+            val rs = app.remoteSession.trim().lowercase()
+            if (rs == "input") return "INPUT"
+            if (rs == "monitor") return "MONITOR"
             if (rs.isNotEmpty()) return rs.uppercase()
-            if (app.virtualDisplay) return "MONITOR"
             if (app.running) return "RESUME"
             return null
         }
