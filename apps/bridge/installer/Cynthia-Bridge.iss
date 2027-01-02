@@ -24,9 +24,10 @@ OutputBaseFilename=Cynthia-Bridge-Setup-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\assets\favicon.ico
 CloseApplications=no
 UninstallDisplayName=Cynthia Vibepollo LAN Bridge
-UninstallDisplayIcon={app}\Cynthia-Bridge-Windows-x64.exe
+UninstallDisplayIcon={app}\assets\favicon.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -39,6 +40,9 @@ Source: "..\dist\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\assets\CynthiaTizen.wgt"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "..\dist\assets\CynthiaTizen.wgt.sha256"; DestDir: "{app}\assets"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\dist\assets\CynthiaTizen.wgt.json"; DestDir: "{app}\assets"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\dist\assets\favicon.ico"; DestDir: "{app}\assets"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\dist\assets\emblem-transparent-512.png"; DestDir: "{app}\assets"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\dist\assets\fonts\*.woff2"; DestDir: "{app}\assets\fonts"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\install-windows-lan-bridge.ps1"" -InstallDir ""{app}"""; StatusMsg: "Registering CynthiaBridge Windows Service and configuring Firewall (TCP 47991)..."; Flags: runhidden waituntilterminated

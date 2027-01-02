@@ -49,6 +49,26 @@ for (const name of filesToCopy) {
   copyFileSync(src, resolve(distDir, name));
 }
 
+// Bundle Cynthia brand favicon, emblem, and self-hosted local .woff2 fonts into dist/assets/
+const distAssetsDir = resolve(distDir, "assets");
+mkdirSync(distAssetsDir, { recursive: true });
+for (const brandAsset of ["favicon.ico", "emblem-transparent-512.png"]) {
+  const srcAsset = resolve(appDir, "assets", brandAsset);
+  if (existsSync(srcAsset)) {
+    copyFileSync(srcAsset, resolve(distAssetsDir, brandAsset));
+  }
+}
+const clientFontsDir = resolve(appDir, "../../packages/client-ui/src/cynthia-ui/fonts");
+if (existsSync(clientFontsDir)) {
+  const distFontsDir = resolve(distAssetsDir, "fonts");
+  mkdirSync(distFontsDir, { recursive: true });
+  for (const fontFile of readdirSync(clientFontsDir)) {
+    if (fontFile.endsWith(".woff2")) {
+      copyFileSync(resolve(clientFontsDir, fontFile), resolve(distFontsDir, fontFile));
+    }
+  }
+}
+
 // Optionally bundle unsigned CynthiaTizen.wgt into dist/assets/ for offline TV deployment
 const wgtCandidates = [
   ...(process.env.CYNTHIA_WGT_PATH ? [resolve(process.env.CYNTHIA_WGT_PATH)] : []),
