@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * VoidLink — Zero-Dependency LAN HTTP-to-HTTPS Bridge & RFC 8628 TV Pairing Service
+ * Cynthia — Zero-Dependency LAN HTTP-to-HTTPS Bridge & RFC 8628 TV Pairing Service
  *
  * Uses ONLY built-in Node.js modules (`node:crypto`, `node:fs`, `node:http`,
  * `node:https`, `node:net`, `node:os`, `node:path`, `node:tls`, `node:url`) so
@@ -91,7 +91,7 @@ export {
 };
 
 // ---------------------------------------------------------------------------
-// Protocol Constants (mirrors @voidlink/core)
+// Protocol Constants (mirrors @cynthia/core)
 // ---------------------------------------------------------------------------
 
 export const PAIR_START_PATH = "/vibepollo-bridge/pair/start";
@@ -111,7 +111,7 @@ const MAX_ADMIN_JSON_BODY_BYTES = 512 * 1024;
 const MAX_ACTIVE_PAIR_SESSIONS = 32;
 
 /**
- * Least-privilege Vibepollo API token scopes required by VoidLink-Tizen
+ * Least-privilege Vibepollo API token scopes required by Cynthia-Tizen
  * (mirrors route registrations in Nonary/Vibepollo confighttp.cpp).
  */
 export const VIBEPOLLO_CLIENT_SCOPES = [
@@ -132,7 +132,7 @@ export const VIBEPOLLO_CLIENT_SCOPES = [
 ];
 
 // ---------------------------------------------------------------------------
-// Pure IPv4 / Private Network Allowlist (mirrors @voidlink/core/network.ts)
+// Pure IPv4 / Private Network Allowlist (mirrors @cynthia/core/network.ts)
 // ---------------------------------------------------------------------------
 
 /**
@@ -250,7 +250,7 @@ export function normalizePairPin(input) {
 /**
  * @param {string} bridgeBaseUrl
  * @param {string} pin
- * @returns {import("@voidlink/core").PairUrls}
+ * @returns {import("@cynthia/core").PairUrls}
  */
 export function buildPairUrls(bridgeBaseUrl, pin) {
   const base = String(bridgeBaseUrl || "").trim().replace(/\/+$/, "");
@@ -354,7 +354,7 @@ export function createPairingStore(options) {
     const session = {
       deviceCode,
       pin,
-      deviceName: rawName || "VoidLink TV",
+      deviceName: rawName || "Cynthia TV",
       clientPlatform: rawPlatform || "tizen",
       status: "pending",
       createdAt: now,
@@ -376,7 +376,7 @@ export function createPairingStore(options) {
    * Atomically deletes the session when delivering an `"approved"` token (single-use).
    * @param {string} deviceCode
    * @param {string} hostName
-   * @returns {import("@voidlink/core").PairPollResponse}
+   * @returns {import("@cynthia/core").PairPollResponse}
    */
   function pollSession(deviceCode, hostName) {
     purgeExpired();
@@ -605,7 +605,7 @@ export function renderMobilePairPage(params) {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
-  <title>Pair TV — VoidLink (${safeHost})</title>
+  <title>Pair TV — Cynthia (${safeHost})</title>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -802,7 +802,7 @@ export function renderMobilePairPage(params) {
         </svg>
       </div>
       <div>
-        <h1>Pair VoidLink TV</h1>
+        <h1>Pair Cynthia TV</h1>
         <p>Approve TV access on your local LAN</p>
       </div>
     </header>
@@ -1113,7 +1113,7 @@ function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
 export function isPackagedExecutable() {
   const proc = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (process));
   const glob = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (globalThis));
-  return Boolean(proc && proc.pkg) || Boolean(glob && glob.__VOIDLINK_PACKAGED__);
+  return Boolean(proc && proc.pkg) || Boolean(glob && glob.__CYNTHIA_PACKAGED__);
 }
 
 /**
@@ -1307,7 +1307,7 @@ export function createBridgeServer(options) {
       if (!timingSafeTokenEquals(providedCsrf, adminCsrfToken)) {
         sendAdminJson(res, 403, {
           ok: false,
-          error: "Forbidden: missing or invalid X-VoidLink-CSRF token.",
+          error: "Forbidden: missing or invalid X-Cynthia-CSRF token.",
           errorCode: "INVALID_CSRF",
         });
         return false;
@@ -1636,7 +1636,7 @@ export function createBridgeServer(options) {
     if (!wgtInfo.available || !wgtInfo.path) {
       sendAdminJson(clientRes, 400, {
         ok: false,
-        error: wgtInfo.reason || "Unsigned VoidLinkTizen.wgt not found.",
+        error: wgtInfo.reason || "Unsigned CynthiaTizen.wgt not found.",
       });
       return;
     }
@@ -1651,7 +1651,7 @@ export function createBridgeServer(options) {
           ? lanAddrs[0].address
           : "127.0.0.1";
 
-    /** @type {import("@voidlink/core").BootstrapHostPayload | null} */
+    /** @type {import("@cynthia/core").BootstrapHostPayload | null} */
     let bootstrapHost = null;
     if (autoPair) {
       let resolvedToken = loadSavedHostToken(tokenFilePath);
@@ -1934,7 +1934,7 @@ export function createBridgeServer(options) {
     if (!ipkInfo.available || !ipkInfo.path) {
       sendAdminJson(clientRes, 400, {
         ok: false,
-        error: ipkInfo.reason || "VoidLinkWebOS.ipk not found.",
+        error: ipkInfo.reason || "CynthiaWebOS.ipk not found.",
       });
       return;
     }
@@ -1949,7 +1949,7 @@ export function createBridgeServer(options) {
           ? lanAddrs[0].address
           : "127.0.0.1";
 
-    /** @type {import("@voidlink/core").BootstrapHostPayload | null} */
+    /** @type {import("@cynthia/core").BootstrapHostPayload | null} */
     let bootstrapHost = null;
     if (autoPair) {
       let resolvedToken = loadSavedHostToken(tokenFilePath);
@@ -2070,12 +2070,12 @@ export function createBridgeServer(options) {
    * Fast, timeout-bounded (~800ms) local upstream reachability probe against
    * Vibepollo (`https://127.0.0.1:47990`) for split Bridge-vs-Vibepollo health.
    * Any HTTP status (200/401/403/404) proves Vibepollo is listening and reachable.
-   * @returns {Promise<import("@voidlink/core").BridgeVibepolloHealth>}
+   * @returns {Promise<import("@cynthia/core").BridgeVibepolloHealth>}
    */
   function probeUpstreamVibepollo() {
     return new Promise((resolve) => {
       let settled = false;
-      /** @param {import("@voidlink/core").BridgeVibepolloHealth} result */
+      /** @param {import("@cynthia/core").BridgeVibepolloHealth} result */
       const finish = (result) => {
         if (settled) return;
         settled = true;
@@ -2281,10 +2281,10 @@ export function createBridgeServer(options) {
    * @param {http.ServerResponse} clientRes
    */
   async function handlePairStart(clientReq, clientRes) {
-    /** @type {import("@voidlink/core").PairStartRequest} */
+    /** @type {import("@cynthia/core").PairStartRequest} */
     let body = {};
     try {
-      body = /** @type {import("@voidlink/core").PairStartRequest} */ (await readJsonBody(clientReq));
+      body = /** @type {import("@cynthia/core").PairStartRequest} */ (await readJsonBody(clientReq));
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Invalid request";
       sendJson(clientRes, 400, { ok: false, error: msg });
@@ -2295,7 +2295,7 @@ export function createBridgeServer(options) {
     const urls = buildPairUrls(publicBaseUrl, created.pin);
     const hasSavedHostToken = Boolean(loadSavedHostToken(tokenFilePath));
 
-    /** @type {import("@voidlink/core").PairStartResponse} */
+    /** @type {import("@cynthia/core").PairStartResponse} */
     const response = {
       deviceCode: created.deviceCode,
       pin: created.pin,
@@ -2341,7 +2341,7 @@ export function createBridgeServer(options) {
       rawBody = await readJsonBody(clientReq);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Invalid request";
-      /** @type {import("@voidlink/core").PairApproveResponse} */
+      /** @type {import("@cynthia/core").PairApproveResponse} */
       const errResp = { ok: false, error: msg, errorCode: "INVALID_PIN" };
       sendJson(clientRes, 400, errResp);
       return;
@@ -2350,7 +2350,7 @@ export function createBridgeServer(options) {
     const pin = normalizePairPin(rawBody.pin);
     if (!pin) {
       const guess = pairingStore.recordInvalidPinGuess();
-      /** @type {import("@voidlink/core").PairApproveResponse} */
+      /** @type {import("@cynthia/core").PairApproveResponse} */
       const resp = guess.locked
         ? {
           ok: false,
@@ -2371,7 +2371,7 @@ export function createBridgeServer(options) {
     const session = pairingStore.findSessionByPin(pin);
     if (!session) {
       const guess = pairingStore.recordInvalidPinGuess();
-      /** @type {import("@voidlink/core").PairApproveResponse} */
+      /** @type {import("@cynthia/core").PairApproveResponse} */
       const resp = guess.locked
         ? {
           ok: false,
@@ -2390,7 +2390,7 @@ export function createBridgeServer(options) {
     }
 
     if (session.status === "locked") {
-      /** @type {import("@voidlink/core").PairApproveResponse} */
+      /** @type {import("@cynthia/core").PairApproveResponse} */
       const resp = {
         ok: false,
         error: "Pairing session is locked. Refresh the code on your TV.",
@@ -2402,7 +2402,7 @@ export function createBridgeServer(options) {
     }
 
     if (session.status === "approved") {
-      /** @type {import("@voidlink/core").PairApproveResponse} */
+      /** @type {import("@cynthia/core").PairApproveResponse} */
       const resp = {
         ok: false,
         error: "This PIN has already been approved.",
@@ -2457,7 +2457,7 @@ export function createBridgeServer(options) {
       // Do not burn the user's 5 PIN attempts if upstream Vibepollo was simply unreachable.
       if (upstreamUnreachable) {
         const rem = Math.max(0, (Number(opts.pairMaxAttempts) || PAIR_MAX_PIN_ATTEMPTS) - session.failedAttempts);
-        /** @type {import("@voidlink/core").PairApproveResponse} */
+        /** @type {import("@cynthia/core").PairApproveResponse} */
         const resp = {
           ok: false,
           error: authError,
@@ -2469,7 +2469,7 @@ export function createBridgeServer(options) {
       }
 
       const fail = pairingStore.recordSessionAuthFailure(session);
-      /** @type {import("@voidlink/core").PairApproveResponse} */
+      /** @type {import("@cynthia/core").PairApproveResponse} */
       const resp = fail.locked
         ? {
           ok: false,
@@ -2488,7 +2488,7 @@ export function createBridgeServer(options) {
     }
 
     pairingStore.approveSession(session, resolvedToken);
-    /** @type {import("@voidlink/core").PairApproveResponse} */
+    /** @type {import("@cynthia/core").PairApproveResponse} */
     const successResp = {
       ok: true,
       deviceName: session.deviceName,
@@ -2503,7 +2503,7 @@ export function createBridgeServer(options) {
 
     // Enforce strict local/private network allowlist BEFORE touching any route or state.
     if (!isAllowedBridgeClientIp(remoteIp)) {
-      /** @type {import("@voidlink/core").PairApproveResponse} */
+      /** @type {import("@cynthia/core").PairApproveResponse} */
       const forbidden = {
         ok: false,
         error: "Forbidden: bridge access is restricted to local LAN, loopback, and Tailscale networks.",
@@ -2662,7 +2662,7 @@ export function createBridgeServer(options) {
     if (reqPath === BRIDGE_PING_PATH && clientReq.method === "GET") {
       probeUpstreamVibepollo()
         .then((vibepolloHealth) => {
-          /** @type {import("@voidlink/core").BridgePingResponse} */
+          /** @type {import("@cynthia/core").BridgePingResponse} */
           const payload = {
             bridge: "ok",
             vibepollo: vibepolloHealth,
@@ -2672,7 +2672,7 @@ export function createBridgeServer(options) {
           sendJson(clientRes, 200, payload);
         })
         .catch((err) => {
-          /** @type {import("@voidlink/core").BridgePingResponse} */
+          /** @type {import("@cynthia/core").BridgePingResponse} */
           const payload = {
             bridge: "ok",
             vibepollo: {
@@ -2695,7 +2695,7 @@ export function createBridgeServer(options) {
         vibepollo: true,
         hostname: hostName,
         port: listenPort,
-        service: "voidlink-tizen-vibepollo-lan-bridge",
+        service: "cynthia-vibepollo-lan-bridge",
         upstream: `${upstreamUrl.protocol}//${upstreamUrl.hostname}:${upstreamPort}`,
         pairingSupported: true,
       });
@@ -2745,7 +2745,7 @@ export function createBridgeServer(options) {
       return;
     }
 
-    // Optional standalone VoidLink Web client static route (`GET /play` & `/play/*`)
+    // Optional standalone Cynthia Web client static route (`GET /play` & `/play/*`)
     // Strictly inherits the Bridge RFC1918 / Tailscale / loopback IP allowlist above.
     const rawPlayPath = String(clientReq.url || "/").split("?")[0];
     if (
@@ -2765,8 +2765,8 @@ export function createBridgeServer(options) {
         ...(typeof opts.webClientDir === "string" && opts.webClientDir.trim()
           ? [path.resolve(opts.webClientDir.trim())]
           : []),
-        ...(typeof process.env.VOIDLINK_WEB_DIR === "string" && process.env.VOIDLINK_WEB_DIR.trim()
-          ? [path.resolve(process.env.VOIDLINK_WEB_DIR.trim())]
+        ...(typeof process.env.CYNTHIA_WEB_DIR === "string" && process.env.CYNTHIA_WEB_DIR.trim()
+          ? [path.resolve(process.env.CYNTHIA_WEB_DIR.trim())]
           : []),
         path.join(runtimeDir, "play"),
         path.resolve(runtimeDir, "..", "web", "dist"),
@@ -2782,7 +2782,7 @@ export function createBridgeServer(options) {
       if (!webRoot) {
         sendJson(clientRes, 404, {
           ok: false,
-          error: "VoidLink Web client bundle not found. Run `pnpm build:web` to build @voidlink/web.",
+          error: "Cynthia Web client bundle not found. Run `pnpm build:web` to build @cynthia/web.",
         });
         return;
       }
@@ -3021,7 +3021,7 @@ if (isDirectCliEntrypoint()) {
   });
 
   server.listen(listenPort, listenHost, () => {
-    console.log("VoidLink Vibepollo LAN Bridge running");
+    console.log("Cynthia Vibepollo LAN Bridge running");
     console.log(`  Hostname : ${hostName}`);
     console.log(`  Upstream : ${upstreamUrl.protocol}//${upstreamUrl.hostname}:${upstreamPort}${upstreamBasePath}`);
     console.log(`  Listening: http://${listenHost}:${listenPort}`);

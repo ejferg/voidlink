@@ -10,7 +10,7 @@
  * Strictly Chrome 79+ compatible (webOS 6 through webOS 26).
  */
 
-const EMULATE_STORAGE_KEY = "voidlink_webos_emulate";
+const EMULATE_STORAGE_KEY = "cynthia_webos_emulate";
 
 function parseWebOsQueryOverride(searchStr) {
   const s = String(searchStr || "");

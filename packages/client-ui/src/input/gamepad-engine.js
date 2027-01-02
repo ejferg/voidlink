@@ -6,7 +6,7 @@
  *    uint8 triggers, gamepad_feedback rumble, Stick-Mouse mouse_move/down/up/wheel)
  *  - WS Gateway v1 / Direct v2 ("control" + "gamepad" DataChannels, protocol v2)
  *  - Per-controller remapping, inner/outer deadzone calibration, rumble gain & swap
- *  - Start + Select (750 ms hold) chord to toggle the VoidLink 10-foot Toolbox
+ *  - Start + Select (750 ms hold) chord to toggle the Cynthia 10-foot Toolbox
  *
  * Strictly Chrome 85–compatible.
  */

@@ -1,6 +1,6 @@
 /**
- * VoidLink Shared 10-Foot Client — Main Application Controller
- * One UI TV × VoidLink Hybrid UI (Samsung Tizen, LG webOS, Web)
+ * Cynthia Shared 10-Foot Client — Main Application Controller
+ * One UI TV × Cynthia Hybrid UI (Samsung Tizen, LG webOS, Web)
  *
  * Primary Transport: Native Nonary/Vibepollo WebRTC (:47990 / LAN :47991 / Vite Proxy)
  * Secondary Transport: Moonlight WS 8000 (tsoas v1 / OpenstreamCo Direct v2)
@@ -19,7 +19,7 @@ import {
   normalizeResolutionValue,
   parseResolution,
   resolveEffectiveStreamCodec,
-} from "@voidlink/core";
+} from "@cynthia/core";
 import {
   BACKENDS,
   createCoverCache,
@@ -47,15 +47,15 @@ import {
   createQrPairModal,
   createRadialMenu,
   createRemapperModal,
-  createVoidLinkToolbox,
+  createCynthiaToolbox,
   ensureAppShellMounted,
   updatePickerTriggerLabel,
-} from "./voidlink-ui/index.js";
+} from "./cynthia-ui/index.js";
 import { hydrateDataIcons, renderIcon } from "./ui/icons.js";
 import { createSettingsNavigator } from "./ui/settings-nav.js";
 import { createDefaultPlatformAdapter } from "./platform/index.js";
 
-const LEGACY_PREFS_KEYS = ["voidlink.tizen.prefs.v2", "voidlink.tizen.prefs.v1"];
+const LEGACY_PREFS_KEYS = ["cynthia.tizen.prefs.v2", "cynthia.tizen.prefs.v1"];
 
 function buildDefaultPrefs(defaultCodec) {
   return {
@@ -147,7 +147,7 @@ function firstConnectedGamepad() {
   return null;
 }
 
-export function mountVoidLinkApp(platformAdapter, mountOptions) {
+export function mountCynthiaApp(platformAdapter, mountOptions) {
   const adapter = createDefaultPlatformAdapter(platformAdapter || {});
   const mountOpts = mountOptions || {};
 
@@ -545,7 +545,7 @@ export function mountVoidLinkApp(platformAdapter, mountOptions) {
         window.close();
       }
     } catch (_err) {}
-    showToast("Exit VoidLink", "Close this browser tab to exit on desktop.", false);
+    showToast("Exit Cynthia", "Close this browser tab to exit on desktop.", false);
   }
 
   const remoteGuard = createRemoteCollisionGuard({
@@ -690,7 +690,7 @@ export function mountVoidLinkApp(platformAdapter, mountOptions) {
     },
   });
 
-  const quickDrawer = createVoidLinkToolbox({
+  const quickDrawer = createCynthiaToolbox({
     rootEl: quickDrawerEl,
     onRequestIdr: function () {
       requestIdrAction();
@@ -1050,7 +1050,7 @@ export function mountVoidLinkApp(platformAdapter, mountOptions) {
     if (watchdogBannerMsg) {
       watchdogBannerMsg.textContent =
         message ||
-        "Gaming PC is awake (VoidLink Bridge online), waiting for Vibepollo (:47990) service…";
+        "Gaming PC is awake (Cynthia Bridge online), waiting for Vibepollo (:47990) service…";
     }
     if (watchdogBanner) {
       watchdogBanner.hidden = false;
@@ -2770,7 +2770,7 @@ export function mountVoidLinkApp(platformAdapter, mountOptions) {
     }
   });
 
-  // Host store hydrates automatically from `voidlink_tizen_hosts_v1` (with migration &
+  // Host store hydrates automatically from `cynthia_tizen_hosts_v1` (with migration &
   // non-destructive dev-proxy seeding only when no hosts exist).
   applyDynamicCapabilitiesToSettings();
   syncSettingsUi();

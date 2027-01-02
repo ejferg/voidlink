@@ -1,5 +1,5 @@
 /**
- * VoidLink-Tizen — Unified Monochrome Rounded-Stroke SVG Icon Library
+ * Cynthia — Unified Monochrome Rounded-Stroke SVG Icon Library
  *
  * Single source of truth for every icon across Radial Menu, PC Toolbox,
  * Settings Rail, Floating Top Pills, Host Cards, App Grid, and Modals.

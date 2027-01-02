@@ -1,5 +1,5 @@
 /**
- * Fast Concurrent LAN Bridge Discovery for VoidLink-Tizen (Chrome 80 safe)
+ * Fast Concurrent LAN Bridge Discovery for Cynthia (Chrome 79/80 safe)
  *
  * Verified local subnet detection priority:
  *  1. Samsung Tizen TV `window.webapis.network.getIp()` -> `getGateway()` (handles dual-stack IPv6)
@@ -28,7 +28,7 @@ import {
   buildInterleavedPriorityIps,
   extractSubnetFromString,
   isRfc1918PrivateIpv4,
-} from "@voidlink/core";
+} from "@cynthia/core";
 
 export {
   COMMON_SUBNETS,
@@ -43,7 +43,7 @@ export const DEFAULT_TIMEOUT_MS = 1200;
 export const DEFAULT_CONCURRENCY = 10;
 export const INTER_SUBNET_BREATHER_MS = 180;
 
-const SAVED_HOSTS_KEY = "voidlink_tizen_hosts_v1";
+const SAVED_HOSTS_KEY = "cynthia_tizen_hosts_v1";
 
 function delayMs(ms) {
   return new Promise(function (resolve) {
@@ -165,7 +165,7 @@ export function detectTizenSystemInfoSubnet(timeoutMs) {
 
 /**
  * Extracts unique RFC1918 `/24` subnet prefixes from any previously saved hosts
- * in `voidlink_tizen_hosts_v1`.
+ * in `cynthia_tizen_hosts_v1`.
  */
 export function detectSavedHostSubnets(storageOverride, storageKeyOverride) {
   const result = [];
@@ -384,7 +384,7 @@ function normalizePlatformSubnet(raw) {
 }
 
 /**
- * Scans LAN subnets concurrently for a running VoidLink Vibepollo Bridge.
+ * Scans LAN subnets concurrently for a running Cynthia Vibepollo Bridge.
  * Returns the first discovered bridge `{ ip, hostname, port, baseUrl }` or `null`.
  */
 export async function scanLanForVibepolloBridge(options) {

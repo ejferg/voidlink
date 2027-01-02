@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Compiles `apps/bridge/installer/VoidLink-Bridge.iss` via Inno Setup 6 (`ISCC.exe`)
+ * Compiles `apps/bridge/installer/Cynthia-Bridge.iss` via Inno Setup 6 (`ISCC.exe`)
  * into a single-file Windows Setup Wizard at
- * `apps/bridge/dist/VoidLink-Bridge-Setup-x64.exe`.
+ * `apps/bridge/dist/Cynthia-Bridge-Setup-x64.exe`.
  */
 
 import { execFileSync } from "node:child_process";
@@ -14,9 +14,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(__dirname, "..");
 const distDir = resolve(appDir, "dist");
 const pkgJsonPath = resolve(appDir, "package.json");
-const issPath = resolve(appDir, "installer/VoidLink-Bridge.iss");
-const standaloneExe = resolve(distDir, "VoidLink-Bridge-Windows-x64.exe");
-const setupExe = resolve(distDir, "VoidLink-Bridge-Setup-x64.exe");
+const issPath = resolve(appDir, "installer/Cynthia-Bridge.iss");
+const standaloneExe = resolve(distDir, "Cynthia-Bridge-Windows-x64.exe");
+const setupExe = resolve(distDir, "Cynthia-Bridge-Setup-x64.exe");
 
 /** @returns {string} */
 function readPackageVersion() {
@@ -65,15 +65,15 @@ function findIsccBinary() {
   return null;
 }
 
-// 1. Ensure dist scripts/README & offline assets/VoidLinkTizen.wgt exist, and build standalone .exe if missing.
-const bundledWgt = resolve(distDir, "assets/VoidLinkTizen.wgt");
+// 1. Ensure dist scripts/README & offline assets/CynthiaTizen.wgt exist, and build standalone .exe if missing.
+const bundledWgt = resolve(distDir, "assets/CynthiaTizen.wgt");
 const unsignedPackager = resolve(appDir, "../tizen/scripts/package-unsigned-wgt.mjs");
-const workspaceReleaseWgt = resolve(appDir, "../tizen/release/VoidLinkTizen.wgt");
-const workspaceLocalWgt = resolve(appDir, "../tizen/VoidLinkTizen.wgt");
+const workspaceReleaseWgt = resolve(appDir, "../tizen/release/CynthiaTizen.wgt");
+const workspaceLocalWgt = resolve(appDir, "../tizen/CynthiaTizen.wgt");
 
-if (!existsSync(workspaceReleaseWgt) && !existsSync(workspaceLocalWgt) && !process.env.VOIDLINK_WGT_PATH) {
+if (!existsSync(workspaceReleaseWgt) && !existsSync(workspaceLocalWgt) && !process.env.CYNTHIA_WGT_PATH) {
   if (existsSync(unsignedPackager)) {
-    console.log("Unsigned VoidLinkTizen.wgt missing — building @voidlink/tizen unsigned .wgt first...");
+    console.log("Unsigned CynthiaTizen.wgt missing — building @cynthia/tizen unsigned .wgt first...");
     execFileSync(process.execPath, [unsignedPackager], {
       cwd: resolve(appDir, "../tizen"),
       stdio: "inherit",
@@ -88,7 +88,7 @@ execFileSync(process.execPath, [resolve(__dirname, "build-dist.mjs")], {
 
 if (!existsSync(bundledWgt)) {
   throw new Error(
-    `Expected offline VoidLinkTizen.wgt asset not found at ${bundledWgt}. Run \`pnpm build:wgt:unsigned\` first.`
+    `Expected offline CynthiaTizen.wgt asset not found at ${bundledWgt}. Run \`pnpm build:wgt:unsigned\` first.`
   );
 }
 
@@ -107,15 +107,15 @@ if (!isccBin) {
     [
       "Inno Setup 6 compiler (ISCC.exe) was not found on this machine.",
       "  - On Windows: install Inno Setup 6 (https://jrsoftware.org/isinfo.php) or set ISCC_PATH.",
-      "  - On macOS/Linux: push to GitHub or trigger the 'VoidLink CI & Release' workflow on windows-latest.",
+      "  - On macOS/Linux: push to GitHub or trigger the 'Cynthia CI & Release' workflow on windows-latest.",
     ].join("\n")
   );
   process.exit(1);
 }
 
-// 3. Compile VoidLink-Bridge-Setup-x64.exe with dynamic package version.
+// 3. Compile Cynthia-Bridge-Setup-x64.exe with dynamic package version.
 const version = readPackageVersion();
-console.log(`Compiling VoidLink-Bridge-Setup-x64.exe (version ${version}) using ${isccBin}...`);
+console.log(`Compiling Cynthia-Bridge-Setup-x64.exe (version ${version}) using ${isccBin}...`);
 execFileSync(isccBin, [`/DMyAppVersion=${version}`, `/O${distDir}`, issPath], {
   cwd: appDir,
   stdio: "inherit",

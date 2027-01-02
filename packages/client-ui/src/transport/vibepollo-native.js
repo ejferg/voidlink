@@ -18,7 +18,7 @@ import {
   guardTizenResolutionFps,
   normalizeVibepolloCapabilities,
   resolveEffectiveStreamCodec,
-} from "@voidlink/core";
+} from "@cynthia/core";
 import {
   applyVideoBitrateFloor,
   createPeerConnectionInstance,
@@ -108,7 +108,7 @@ async function probeBridgeWatchdog(baseUrl) {
     ) {
       const port = Number(data.vibepollo.port) || 47990;
       const err = new Error(
-        "Gaming PC is awake (VoidLink Bridge online), waiting for Vibepollo (:" +
+        "Gaming PC is awake (Cynthia Bridge online), waiting for Vibepollo (:" +
           String(port) +
           ") service…"
       );

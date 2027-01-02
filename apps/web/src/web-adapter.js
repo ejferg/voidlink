@@ -1,23 +1,23 @@
 /**
- * Standard Browser / PWA PlatformAdapter implementation for `@voidlink/client-ui`.
+ * Standard Browser / PWA PlatformAdapter implementation for `@cynthia/client-ui`.
  *
  * Designed for desktop, laptop, tablet, and LAN browser streaming (standalone
- * Vite app or served via `@voidlink/bridge` `/play` static route):
+ * Vite app or served via `@cynthia/bridge` `/play` static route):
  *  - Keyboard, mouse, Gamepad API, and Fullscreen API integration
  *  - Optional `?tv=1` / `?tv=0` sessionStorage override to preview 10-foot TV compositor mode
  *  - Defaults to HEVC (auto-negotiating down to H.264 if browser/host lacks HEVC)
  *  - Clean human-readable browser/OS device naming for RFC 8628 QR/PIN pairing
  */
 
-import { createDefaultPlatformAdapter } from "@voidlink/client-ui";
+import { createDefaultPlatformAdapter } from "@cynthia/client-ui";
 
-const TV_EMULATE_KEY = "voidlink_web_tv_emulate";
+const TV_EMULATE_KEY = "cynthia_web_tv_emulate";
 
 export const WEB_STORAGE_KEYS = Object.freeze({
-  hosts: "voidlink_web_hosts_v1",
-  prefs: "voidlink_web_settings_v1",
-  gamepadProfiles: "voidlink.web.gamepad-profiles.v1",
-  coverCacheDb: "voidlink-web-cover-cache",
+  hosts: "cynthia_web_hosts_v1",
+  prefs: "cynthia_web_settings_v1",
+  gamepadProfiles: "cynthia_web_gamepad_profiles_v1",
+  coverCacheDb: "cynthia_web_cover_cache",
 });
 
 function parseTvQueryOverride(searchStr) {
@@ -79,7 +79,7 @@ export function detectWebBrowserDeviceName(nav) {
   else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browserLabel = "Safari";
 
   const detail = osLabel ? `${osLabel} ${browserLabel}` : browserLabel;
-  return `VoidLink Web (${detail})`;
+  return `Cynthia Web (${detail})`;
 }
 
 export function isWebBackKeyEvent(event) {
@@ -99,9 +99,9 @@ export function createWebPlatformAdapter() {
 
   return createDefaultPlatformAdapter({
     id: "web",
-    appName: "VoidLink",
-    logPrefix: "[VoidLink-Web]",
-    designSystemLabel: "VoidLink Web Client",
+    appName: "Cynthia",
+    logPrefix: "[Cynthia-Web]",
+    designSystemLabel: "Cynthia Web Client",
     fpsHintText:
       "Stream refresh cadence (60 or 120 FPS depending on display & browser WebRTC support)",
     storageKeys: WEB_STORAGE_KEYS,

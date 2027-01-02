@@ -1,30 +1,38 @@
 {
-  "name": "voidlink",
+  "name": "cynthia",
   "version": "1.0.0",
   "private": true,
-  "description": "VoidLink monorepo — low-latency WebRTC PC game streaming clients (Samsung Tizen TVs) and Vibepollo LAN bridge",
+  "description": "Cynthia monorepo — low-latency WebRTC PC game streaming clients (Tizen, webOS, Web, Android TV) and Vibepollo LAN bridge",
   "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cynthia-play/cynthia.git"
+  },
+  "homepage": "https://github.com/cynthia-play/cynthia",
+  "bugs": {
+    "url": "https://github.com/cynthia-play/cynthia/issues"
+  },
   "packageManager": "pnpm@12.31.0",
   "scripts": {
-    "dev": "pnpm --filter @voidlink/tizen dev",
-    "dev:tizen": "pnpm --filter @voidlink/tizen dev",
-    "dev:webos": "pnpm --filter @voidlink/webos dev",
-    "dev:web": "pnpm --filter @voidlink/web dev",
-    "dev:bridge": "pnpm --filter @voidlink/bridge dev",
+    "dev": "pnpm --filter @cynthia/tizen dev",
+    "dev:tizen": "pnpm --filter @cynthia/tizen dev",
+    "dev:webos": "pnpm --filter @cynthia/webos dev",
+    "dev:web": "pnpm --filter @cynthia/web dev",
+    "dev:bridge": "pnpm --filter @cynthia/bridge dev",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r typecheck",
-    "build": "pnpm --filter @voidlink/core build && pnpm --filter @voidlink/client-ui build && pnpm --filter @voidlink/tizen build && pnpm --filter @voidlink/webos build && pnpm --filter @voidlink/web build && pnpm --filter @voidlink/bridge build",
-    "build:bridge:exe": "pnpm --filter @voidlink/bridge build:exe",
-    "build:bridge:installer": "pnpm --filter @voidlink/bridge build:installer",
-    "build:wgt": "pnpm --filter @voidlink/tizen build:wgt",
-    "build:wgt:unsigned": "pnpm --filter @voidlink/tizen build:wgt:unsigned",
-    "build:ipk": "pnpm --filter @voidlink/webos build:ipk",
-    "build:web": "pnpm --filter @voidlink/web build",
+    "build": "pnpm --filter @cynthia/core build && pnpm --filter @cynthia/client-ui build && pnpm --filter @cynthia/tizen build && pnpm --filter @cynthia/webos build && pnpm --filter @cynthia/web build && pnpm --filter @cynthia/bridge build",
+    "build:bridge:exe": "pnpm --filter @cynthia/bridge build:exe",
+    "build:bridge:installer": "pnpm --filter @cynthia/bridge build:installer",
+    "build:wgt": "pnpm --filter @cynthia/tizen build:wgt",
+    "build:wgt:unsigned": "pnpm --filter @cynthia/tizen build:wgt:unsigned",
+    "build:ipk": "pnpm --filter @cynthia/webos build:ipk",
+    "build:web": "pnpm --filter @cynthia/web build",
     "deploy:tv": "bash scripts/deploy-tvs.sh",
     "deploy:wgt": "bash scripts/deploy-wgt.sh",
     "ship:tv": "pnpm build:wgt && pnpm deploy:tv",
     "ship": "pnpm ship:tv",
-    "bridge": "pnpm --filter @voidlink/bridge start"
+    "bridge": "pnpm --filter @cynthia/bridge start"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",

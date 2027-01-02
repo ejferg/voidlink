@@ -6,14 +6,14 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 if [[ -n "${1:-}" ]]; then
   WGT_PATH="$1"
-elif [[ -f "$REPO_ROOT/apps/tizen/VoidLinkTizen.wgt" ]]; then
-  WGT_PATH="$REPO_ROOT/apps/tizen/VoidLinkTizen.wgt"
-elif [[ -f "$REPO_ROOT/apps/tizen/dist/VoidLinkTizen.wgt" ]]; then
-  WGT_PATH="$REPO_ROOT/apps/tizen/dist/VoidLinkTizen.wgt"
-elif [[ -f "$REPO_ROOT/VoidLinkTizen.wgt" ]]; then
-  WGT_PATH="$REPO_ROOT/VoidLinkTizen.wgt"
+elif [[ -f "$REPO_ROOT/apps/tizen/CynthiaTizen.wgt" ]]; then
+  WGT_PATH="$REPO_ROOT/apps/tizen/CynthiaTizen.wgt"
+elif [[ -f "$REPO_ROOT/apps/tizen/dist/CynthiaTizen.wgt" ]]; then
+  WGT_PATH="$REPO_ROOT/apps/tizen/dist/CynthiaTizen.wgt"
+elif [[ -f "$REPO_ROOT/CynthiaTizen.wgt" ]]; then
+  WGT_PATH="$REPO_ROOT/CynthiaTizen.wgt"
 else
-  WGT_PATH="$REPO_ROOT/apps/tizen/VoidLinkTizen.wgt"
+  WGT_PATH="$REPO_ROOT/apps/tizen/CynthiaTizen.wgt"
 fi
 
 # Optional space-separated TV IPs to auto-reconnect if not already in `sdb devices`

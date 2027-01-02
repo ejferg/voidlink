@@ -1,15 +1,15 @@
 /**
  * Zero-Dependency LG webOS `.ipk` Locator, Metadata Inspector & In-Memory
- * `bootstrap-host.json` Injector for `@voidlink/bridge`.
+ * `bootstrap-host.json` Injector for `@cynthia/bridge`.
  *
  * Uses ONLY built-in Node.js modules (`node:crypto`, `node:fs`, `node:os`,
  * `node:path`, `node:zlib`) so standalone Windows `dist/` requires zero `node_modules`.
  *
  * Resolution precedence:
- *  1. Explicit `overridePath` / `VOIDLINK_IPK_PATH` (`source: "override"`)
- *  2. Cached update (`<ipkCacheDir>/VoidLinkWebOS.ipk`, `source: "cached-update"`)
- *  3. Bundled `assets/VoidLinkWebOS.ipk` or `VoidLinkWebOS.ipk` next to the bridge (`source: "bundled"`)
- *  4. Monorepo dev outputs (`apps/webos/release/*.ipk` / `apps/webos/VoidLinkWebOS.ipk`, `source: "workspace"`)
+ *  1. Explicit `overridePath` / `CYNTHIA_IPK_PATH` (`source: "override"`)
+ *  2. Cached update (`<ipkCacheDir>/CynthiaWebOS.ipk`, `source: "cached-update"`)
+ *  3. Bundled `assets/CynthiaWebOS.ipk` or `CynthiaWebOS.ipk` next to the bridge (`source: "bundled"`)
+ *  4. Monorepo dev outputs (`apps/webos/release/*.ipk` / `apps/webos/CynthiaWebOS.ipk`, `source: "workspace"`)
  */
 
 import crypto from "node:crypto";
@@ -19,9 +19,9 @@ import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { compareSemver } from "./wgt-resolver.mjs";
 
-export const IPK_FILENAME = "VoidLinkWebOS.ipk";
-export const IPK_SHA256_FILENAME = "VoidLinkWebOS.ipk.sha256";
-export const WEBOS_DEFAULT_APP_ID = "com.voidlink.webos";
+export const IPK_FILENAME = "CynthiaWebOS.ipk";
+export const IPK_SHA256_FILENAME = "CynthiaWebOS.ipk.sha256";
+export const WEBOS_DEFAULT_APP_ID = "io.github.cynthiaplay.cynthia";
 export const BOOTSTRAP_HOST_FILENAME = "bootstrap-host.json";
 
 const AR_MAGIC = "!<arch>\n";
@@ -247,7 +247,7 @@ export function inspectIpkMetadata(ipkBuffer) {
   const appInfo = JSON.parse(appInfoEntry.content.toString("utf8"));
   const appId = typeof appInfo.id === "string" && appInfo.id.trim() ? appInfo.id.trim() : WEBOS_DEFAULT_APP_ID;
   const version = typeof appInfo.version === "string" && appInfo.version.trim() ? appInfo.version.trim() : "0.0.0";
-  const title = typeof appInfo.title === "string" && appInfo.title.trim() ? appInfo.title.trim() : "VoidLink";
+  const title = typeof appInfo.title === "string" && appInfo.title.trim() ? appInfo.title.trim() : "Cynthia";
   const appRootPrefix = appInfoEntry.name.replace(/\/appinfo\.json$/, "");
 
   const hasIndex = tarEntries.some(
@@ -273,7 +273,7 @@ export function inspectIpkMetadata(ipkBuffer) {
  * Never logs `apiToken`.
  *
  * @param {Buffer} ipkBuffer
- * @param {import("@voidlink/core").BootstrapHostPayload | null | undefined} bootstrapHost
+ * @param {import("@cynthia/core").BootstrapHostPayload | null | undefined} bootstrapHost
  * @returns {{ ipkBuffer: Buffer, appId: string, injectedBootstrap: boolean }}
  */
 export function injectBootstrapHostIntoIpk(ipkBuffer, bootstrapHost) {
@@ -339,17 +339,17 @@ export function injectBootstrapHostIntoIpk(ipkBuffer, bootstrapHost) {
 export function resolveIpkCacheDir(overrideDir) {
   const explicit =
     (typeof overrideDir === "string" && overrideDir.trim()) ||
-    (typeof process.env.VOIDLINK_IPK_CACHE_DIR === "string" &&
-      process.env.VOIDLINK_IPK_CACHE_DIR.trim()) ||
+    (typeof process.env.CYNTHIA_IPK_CACHE_DIR === "string" &&
+      process.env.CYNTHIA_IPK_CACHE_DIR.trim()) ||
     "";
   if (explicit) return path.resolve(explicit);
 
   if (process.platform === "win32") {
     const localAppData =
       process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-    return path.join(localAppData, "VoidLinkBridge", "ipk");
+    return path.join(localAppData, "CynthiaBridge", "ipk");
   }
-  return path.join(os.homedir(), ".voidlink-bridge", "ipk");
+  return path.join(os.homedir(), ".cynthia-bridge", "ipk");
 }
 
 /**
@@ -379,7 +379,7 @@ function inspectIpkCandidateFile(filePath, source) {
 }
 
 /**
- * Locates the active `VoidLinkWebOS.ipk` payload and reads its non-secret metadata.
+ * Locates the active `CynthiaWebOS.ipk` payload and reads its non-secret metadata.
  *
  * @param {{ runtimeDir: string, overridePath?: string, cacheDir?: string }} options
  */
@@ -387,7 +387,7 @@ export function resolveIpkInfo(options) {
   const runtimeDir = options.runtimeDir || process.cwd();
   const explicit =
     (typeof options.overridePath === "string" && options.overridePath.trim()) ||
-    (typeof process.env.VOIDLINK_IPK_PATH === "string" && process.env.VOIDLINK_IPK_PATH.trim()) ||
+    (typeof process.env.CYNTHIA_IPK_PATH === "string" && process.env.CYNTHIA_IPK_PATH.trim()) ||
     "";
   const cacheDir = resolveIpkCacheDir(options.cacheDir);
   const cachedPath = path.join(cacheDir, IPK_FILENAME);
@@ -429,7 +429,7 @@ export function resolveIpkInfo(options) {
   if (cachedCandidate) return { available: true, ...cachedCandidate, searchedPaths };
   if (bundledCandidate) return { available: true, ...bundledCandidate, searchedPaths };
 
-  // Monorepo dev outputs (`apps/webos/release/*.ipk` or `apps/webos/VoidLinkWebOS.ipk`)
+  // Monorepo dev outputs (`apps/webos/release/*.ipk` or `apps/webos/CynthiaWebOS.ipk`)
   const workspaceReleaseDir = path.resolve(runtimeDir, "..", "webos", "release");
   /** @type {string[]} */
   const workspacePaths = [];
@@ -460,12 +460,12 @@ export function resolveIpkInfo(options) {
     path: null,
     version: null,
     appId: WEBOS_DEFAULT_APP_ID,
-    title: "VoidLink",
+    title: "Cynthia",
     byteLength: 0,
     sha256: null,
     source: null,
     searchedPaths,
     reason:
-      "VoidLinkWebOS.ipk not found. Run `pnpm build:ipk` to package @voidlink/webos.",
+      "CynthiaWebOS.ipk not found. Run `pnpm build:ipk` to package @cynthia/webos.",
   };
 }

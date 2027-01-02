@@ -17,7 +17,7 @@ async function importWebAdapterModule() {
 
   const raw = fs.readFileSync(path.join(appDir, "src/web-adapter.js"), "utf8");
   const rewritten = raw.replace(
-    /from\s+["']@voidlink\/client-ui["']/g,
+    /from\s+["']@cynthia\/client-ui["']/g,
     `from ${JSON.stringify(stubClientUi)}`
   );
   const dataUrl = "data:text/javascript;base64," + Buffer.from(rewritten, "utf8").toString("base64");
@@ -33,7 +33,7 @@ function createMemoryStorage() {
   };
 }
 
-describe("@voidlink/web PlatformAdapter & subpath-safe static bundle", () => {
+describe("@cynthia/web PlatformAdapter & subpath-safe static bundle", () => {
   it("supports ?tv=1 / ?tv=0 override, browser/OS device naming, and Escape back key", async () => {
     const mod = await importWebAdapterModule();
     const ss = createMemoryStorage();
@@ -47,13 +47,13 @@ describe("@voidlink/web PlatformAdapter & subpath-safe static bundle", () => {
       mod.detectWebBrowserDeviceName({
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
       }),
-      "VoidLink Web (macOS Chrome)"
+      "Cynthia Web (macOS Chrome)"
     );
     assert.equal(
       mod.detectWebBrowserDeviceName({
         userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0",
       }),
-      "VoidLink Web (Windows Edge)"
+      "Cynthia Web (Windows Edge)"
     );
 
     assert.equal(mod.isWebBackKeyEvent({ keyCode: 27, key: "Escape" }), true);
@@ -61,7 +61,7 @@ describe("@voidlink/web PlatformAdapter & subpath-safe static bundle", () => {
 
     const adapter = mod.createWebPlatformAdapter();
     assert.equal(adapter.id, "web");
-    assert.equal(adapter.appName, "VoidLink");
+    assert.equal(adapter.appName, "Cynthia");
     assert.equal(adapter.isTizenWebView(), false);
     assert.equal(adapter.getDefaultCodec(), "hevc");
   });

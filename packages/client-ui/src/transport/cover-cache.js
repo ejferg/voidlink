@@ -7,7 +7,7 @@
  * object URLs in memory, and revokes object URLs cleanly on teardown.
  */
 
-const DB_NAME = "voidlink-tizen-cover-cache";
+const DB_NAME = "cynthia_tizen_cover_cache";
 const DB_VERSION = 1;
 const STORE_NAME = "covers";
 const MAX_DB_ENTRIES = 120;

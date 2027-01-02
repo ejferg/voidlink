@@ -13,8 +13,8 @@
 import net from "node:net";
 import { isPrivateOrLoopbackIpv4 } from "./tv-discovery.mjs";
 
-/** @typedef {import("@voidlink/core").SdbDeployProgressEvent} SdbDeployProgressEvent */
-/** @typedef {import("@voidlink/core").SdbDeployPhase} SdbDeployPhase */
+/** @typedef {import("@cynthia/core").SdbDeployProgressEvent} SdbDeployProgressEvent */
+/** @typedef {import("@cynthia/core").SdbDeployPhase} SdbDeployPhase */
 
 export const SDB_HEADER_BYTES = 24;
 export const SDB_PROTOCOL_VERSION = 0x01000000;
@@ -29,8 +29,8 @@ export const SDB_CMD_CLSE = 0x45534c43; // "CLSE"
 export const SDB_CMD_WRTE = 0x45545257; // "WRTE"
 
 export const SAMSUNG_WGT_PRIMARY_TMP =
-  "/home/owner/share/tmp/sdk_tools/tmp/VoidLinkTizen.wgt";
-export const SAMSUNG_WGT_FALLBACK_TMP = "/tmp/VoidLinkTizen.wgt";
+  "/home/owner/share/tmp/sdk_tools/tmp/CynthiaTizen.wgt";
+export const SAMSUNG_WGT_FALLBACK_TMP = "/tmp/CynthiaTizen.wgt";
 
 // ---------------------------------------------------------------------------
 // Low-Level 24-Byte ADB/SDB Packet Codec
@@ -246,7 +246,7 @@ export function parseTizenInstallOutput(stdout) {
       finished: true,
       ok: true,
       errorCode: null,
-      message: "Installed VoidLink on Samsung TV successfully.",
+      message: "Installed Cynthia on Samsung TV successfully.",
     };
   }
 
@@ -265,15 +265,15 @@ export function parseTizenInstallOutput(stdout) {
     ) {
       message =
         `Author certificate mismatch (error ${displayCode})${reasonSuffix}: ` +
-        "an existing VoidLink app on this TV was signed with a different author certificate. " +
-        "Delete the existing VoidLink app on your Samsung TV once and retry installation.";
+        "an existing Cynthia app on this TV was signed with a different author certificate. " +
+        "Delete the existing Cynthia app on your Samsung TV once and retry installation.";
     } else if (
       code === "-12" ||
       /SIGNATURE|Invalid format of certificate/i.test(text)
     ) {
       message =
         `Widget signature verification failed (error ${displayCode})${reasonSuffix}: ` +
-        "re-sign VoidLinkTizen.wgt with a valid Author + Distributor certificate pair.";
+        "re-sign CynthiaTizen.wgt with a valid Author + Distributor certificate pair.";
     } else if (code === "118" || /CERT|DUID/i.test(text)) {
       message =
         `Samsung certificate mismatch (error ${displayCode})${reasonSuffix}: ` +
@@ -355,7 +355,7 @@ export function createSdbClient(options) {
   const connectTimeoutMs = Math.max(500, Number(options.connectTimeoutMs) || 5000);
   const approvalTimeoutMs = Math.max(1000, Number(options.approvalTimeoutMs) || 30000);
   const approvalHintDelayMs = Math.max(100, Number(options.approvalHintDelayMs) || 1500);
-  const clientBanner = options.banner || "host::voidlink-bridge";
+  const clientBanner = options.banner || "host::cynthia-bridge";
   const createSock = options.socketFactory || net.createConnection;
 
   /** @type {any} */
@@ -941,7 +941,7 @@ export function createSdbClient(options) {
       let bytesSent = 0;
 
       emit(
-        makeProgress("uploading", 0, `Uploading VoidLink package (0%)…`, {
+        makeProgress("uploading", 0, `Uploading Cynthia package (0%)…`, {
           tvIp: host,
           bytesSent: 0,
           totalBytes,
@@ -959,7 +959,7 @@ export function createSdbClient(options) {
         bytesSent = end;
         const pct = totalBytes > 0 ? Math.round((bytesSent / totalBytes) * 100) : 100;
         emit(
-          makeProgress("uploading", pct, `Uploading VoidLink package (${pct}%)…`, {
+          makeProgress("uploading", pct, `Uploading Cynthia package (${pct}%)…`, {
             tvIp: host,
             bytesSent,
             totalBytes,
@@ -1031,10 +1031,10 @@ export function createSdbClient(options) {
     const pkgId = typeof installOpts.pkgId === "string" ? installOpts.pkgId.trim() : "";
     const timeoutMs = installOpts.timeoutMs || 120000;
 
-    emit(makeProgress("installing", 0, "Installing VoidLink on Samsung TV…", { tvIp: host }));
+    emit(makeProgress("installing", 0, "Installing Cynthia on Samsung TV…", { tvIp: host }));
 
     const installCommands = [
-      `0 vd_appinstall ${pkgId || "VoidLink"} ${remoteWgtPath}`,
+      `0 vd_appinstall ${pkgId || "Cynthia"} ${remoteWgtPath}`,
       pkgId ? `0 was_install ${pkgId} ${remoteWgtPath}` : `0 was_install ${remoteWgtPath}`,
       `pkgcmd -i -t wgt -p ${remoteWgtPath} -q`,
     ];
@@ -1052,7 +1052,7 @@ export function createSdbClient(options) {
               makeProgress(
                 "installing",
                 parsed.percent,
-                `Installing VoidLink on Samsung TV (${parsed.percent}%)…`,
+                `Installing Cynthia on Samsung TV (${parsed.percent}%)…`,
                 { tvIp: host }
               )
             );

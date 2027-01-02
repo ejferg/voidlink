@@ -1,6 +1,6 @@
 /**
  * Core environment-agnostic domain types and resolution helpers shared across
- * VoidLink clients (Tizen, future clients) and the Vibepollo LAN bridge.
+ * Cynthia clients (Tizen, webOS, Web, Android) and the Vibepollo LAN bridge.
  */
 
 export type HostBackend = "vibepollo-native" | "ws-gateway";
